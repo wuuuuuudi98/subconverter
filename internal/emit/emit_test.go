@@ -1430,6 +1430,19 @@ wg-hex-ks = type=wireguard-private-key, key=` + hexPriv + `
 		if !strings.Contains(chainOut, "underlying-proxy=ExternalGroup") {
 			t.Errorf("External group underlying-proxy should be preserved:\n%s", chainOut)
 		}
+
+		// 6. TUIC v5 without CongestionController must not emit empty congestion_control= param,
+		// and base64-wrapped hex WireGuard key normalizes consistently in model/emit.
+		tuicNoCC := baseProxy(model.ProxyTUIC, "tuic-nocc", "t.example.com", 8443)
+		tuicNoCC.TUIC = &model.TUICConfig{Version: 5, UUID: testUUID, Password: "pw"}
+		tuicOut, tuicRep := emit.ExportMixed([]model.Proxy{tuicNoCC}, true)
+		if tuicRep.ExportedNodes != 1 || strings.Contains(tuicOut, "congestion_control=") {
+			t.Errorf("TUIC v5 without CongestionController emitted unexpected param: %s", tuicOut)
+		}
+		b64WrappedHex := base64.StdEncoding.EncodeToString([]byte(hexPriv))
+		if got := model.NormalizeWireGuardKey(b64WrappedHex); got != wantPrivB64 {
+			t.Errorf("NormalizeWireGuardKey(base64(hex)) = %q, want %q", got, wantPrivB64)
+		}
 	})
 
 	t.Run("ExportMihomo has no duplicate tls key for Reality, HTTPS, SOCKS5-TLS", func(t *testing.T) {

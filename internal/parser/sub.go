@@ -117,7 +117,7 @@ func parseSubscriptionText(s string, allowBase64 bool) (ParseResult, bool) {
 	}
 
 	if allowBase64 {
-		if decoded, ok := decodeSubscriptionBase64(s); ok {
+		if decoded, ok := decodeBase64(s); ok {
 			decoded = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(decoded), "\uFEFF"))
 			if decoded != "" {
 				if res, ok := parseSubscriptionText(decoded, false); ok {
@@ -131,14 +131,6 @@ func parseSubscriptionText(s string, allowBase64 bool) (ParseResult, bool) {
 	}
 
 	return ParseResult{}, false
-}
-
-func decodeSubscriptionBase64(s string) (string, bool) {
-	decoded, ok := decodeBase64(s)
-	if !ok {
-		return "", false
-	}
-	return decoded, true
 }
 
 func containsKnownLink(text string) bool {
@@ -155,7 +147,8 @@ func parseLines(text string) ParseResult {
 	var res ParseResult
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") ||
+			strings.HasPrefix(line, "STATUS=") || strings.HasPrefix(line, "REMARKS=") {
 			continue
 		}
 		if p, ok := ParseLink(line); ok {

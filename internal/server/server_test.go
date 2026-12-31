@@ -1276,6 +1276,12 @@ func TestSubEndpointE2E(t *testing.T) {
 		if recBrowser.Code != http.StatusOK {
 			t.Fatalf("browser UA status = %d body=%s", recBrowser.Code, recBrowser.Body.String())
 		}
+		recSurge := env.do(http.MethodGet, "/sub?target=surge&ver=6&url="+uu, nil, map[string]string{
+			"User-Agent": "Surge iOS/3200",
+		})
+		if recSurge.Code != http.StatusOK {
+			t.Fatalf("surge UA status = %d body=%s", recSurge.Code, recSurge.Body.String())
+		}
 		recCustom := env.do(http.MethodGet, "/sub?target=mihomo&url="+uu, nil, map[string]string{
 			"User-Agent": "CustomClient/1.2",
 		})
@@ -1285,8 +1291,8 @@ func TestSubEndpointE2E(t *testing.T) {
 
 		obs.mu.Lock()
 		defer obs.mu.Unlock()
-		if len(obs.userAgents) != 2 || obs.userAgents[0] != "clash.meta" || obs.userAgents[1] != "CustomClient/1.2" {
-			t.Errorf("upstream observed UAs = %v, want [clash.meta CustomClient/1.2]", obs.userAgents)
+		if len(obs.userAgents) != 3 || obs.userAgents[0] != "clash.meta" || obs.userAgents[1] != "clash.meta" || obs.userAgents[2] != "CustomClient/1.2" {
+			t.Errorf("upstream observed UAs = %v, want [clash.meta clash.meta CustomClient/1.2]", obs.userAgents)
 		}
 	})
 

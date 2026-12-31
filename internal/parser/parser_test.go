@@ -1122,4 +1122,37 @@ my-wg-key = type=wireguard-private-key, base64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 			t.Fatalf("SIP008 per-node tolerance mismatch: %+v", res2)
 		}
 	})
+
+	t.Run("Shadowrocket base64 VLESS and STATUS metadata line", func(t *testing.T) {
+		srAuth := b64std("auto:" + testUUID + "@sr.example.com:443")
+		subText := strings.Join([]string{
+			"STATUS=↑0GB,↓1GB,TOT:100GB",
+			"REMARKS=TestPlan",
+			"vless://" + srAuth + "?tfo=1&remark=SR-VLESS&tls=1&xtls=2&sni=sni.example.com&pbk=srpubkey&sid=0123abcd&fp=chrome",
+		}, "\r\n")
+		res := ParseSubscription(b64std(subText))
+		if len(res.Nodes) != 1 || res.BadLines != 0 {
+			t.Fatalf("Shadowrocket VLESS parse got %d nodes bad=%d, want 1/0", len(res.Nodes), res.BadLines)
+		}
+		n := res.Nodes[0]
+		if n.Type != model.ProxyVLESS || n.Name != "SR-VLESS" || n.Server != "sr.example.com" || n.Port != 443 ||
+			n.VLESS == nil || n.VLESS.UUID != testUUID || n.VLESS.Flow != "xtls-rprx-vision" ||
+			n.TLS.Reality == nil || n.TLS.Reality.PublicKey != "srpubkey" || n.TLS.Reality.ShortID != "0123abcd" ||
+			n.TLS.SNI != "sni.example.com" || n.TLS.ClientFingerprint != "chrome" {
+			t.Fatalf("Shadowrocket VLESS fields mismatch: %+v %+v %+v", n, n.VLESS, n.TLS)
+		}
+	})
+
+	t.Run("Empty Clash proxies and empty Surge [Proxy] yield zero BadLines", func(t *testing.T) {
+		emptyClash := "mixed-port: 7890\nproxies: []\nrules:\n  - MATCH,DIRECT\n"
+		rc := ParseSubscription(emptyClash)
+		if len(rc.Nodes) != 0 || rc.BadLines != 0 {
+			t.Fatalf("empty Clash YAML got nodes=%d bad=%d, want 0/0", len(rc.Nodes), rc.BadLines)
+		}
+		emptySurge := "[General]\nloglevel = notify\n[Proxy]\n\n[Rule]\nFINAL,DIRECT\n"
+		rs := ParseSubscription(emptySurge)
+		if len(rs.Nodes) != 0 || rs.BadLines != 0 {
+			t.Fatalf("empty Surge conf got nodes=%d bad=%d, want 0/0", len(rs.Nodes), rs.BadLines)
+		}
+	})
 }

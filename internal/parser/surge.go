@@ -2,7 +2,6 @@ package parser
 
 import (
 	"encoding/base64"
-	"encoding/hex"
 	"strconv"
 	"strings"
 
@@ -145,6 +144,9 @@ func parseSurge(raw string) (ParseResult, bool) {
 	}
 
 	if len(proxyLines) == 0 {
+		if strings.Contains(raw, "[Proxy]") {
+			return ParseResult{}, true
+		}
 		return ParseResult{}, false
 	}
 
@@ -506,7 +508,7 @@ func parseSurgeWireGuard(name string, rest []string, wgSections map[string][]sur
 	for _, sl := range lines {
 		switch sl.key {
 		case "private-key":
-			cfg.PrivateKey = normalizeWireGuardKey(unquoteSurge(sl.val))
+			cfg.PrivateKey = model.NormalizeWireGuardKey(unquoteSurge(sl.val))
 		case "private-key-keystore-name":
 			ksName := unquoteSurge(sl.val)
 			entry, exists := keystore[ksName]
@@ -520,7 +522,7 @@ func parseSurgeWireGuard(name string, rest []string, wgSections map[string][]sur
 			if rawKey == "" {
 				rawKey = strings.TrimSpace(entry.decoded)
 			}
-			cfg.PrivateKey = normalizeWireGuardKey(rawKey)
+			cfg.PrivateKey = model.NormalizeWireGuardKey(rawKey)
 		case "self-ip":
 			cfg.SelfIP = unquoteSurge(sl.val)
 		case "self-ip-v6":
@@ -553,8 +555,8 @@ func parseSurgeWireGuard(name string, rest []string, wgSections map[string][]sur
 				peer := model.WireGuardPeer{
 					Server:       host,
 					Port:         port,
-					PublicKey:    normalizeWireGuardKey(pkv["public-key"]),
-					PreSharedKey: normalizeWireGuardKey(pkv["preshared-key"]),
+					PublicKey:    model.NormalizeWireGuardKey(pkv["public-key"]),
+					PreSharedKey: model.NormalizeWireGuardKey(pkv["preshared-key"]),
 				}
 				if aips := pkv["allowed-ips"]; aips != "" {
 					for _, a := range strings.Split(aips, ",") {
@@ -671,7 +673,7 @@ func applySurgeCommonParams(p *model.Proxy, kv map[string]string) {
 		p.TLS.SkipCertVerify = model.BoolPtr(b)
 	}
 	if alpn := kv["alpn"]; alpn != "" {
-		p.TLS.ALPN = splitALPN(alpn)
+		p.TLS.ALPN = splitCSV(alpn)
 	}
 	if fp := kv["client-fingerprint"]; fp != "" {
 		p.TLS.ClientFingerprint = fp
@@ -857,32 +859,6 @@ func firstNonEmptyString(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-// normalizeWireGuardKey converts 64-char hex WireGuard keys (including base64-encoded hex)
-// into standard 44-char base64 expected by WireGuard/mihomo.
-func normalizeWireGuardKey(raw string) string {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return ""
-	}
-	if len(s) == 64 {
-		if b, err := hex.DecodeString(s); err == nil && len(b) == 32 {
-			return base64.StdEncoding.EncodeToString(b)
-		}
-	}
-	if b, ok := decodeBase64Bytes(s); ok {
-		if len(b) == 32 {
-			return base64.StdEncoding.EncodeToString(b)
-		}
-		trimmed := strings.TrimSpace(string(b))
-		if len(trimmed) == 64 {
-			if hb, err := hex.DecodeString(trimmed); err == nil && len(hb) == 32 {
-				return base64.StdEncoding.EncodeToString(hb)
-			}
-		}
-	}
-	return s
 }
 
 func unquoteSurge(s string) string {

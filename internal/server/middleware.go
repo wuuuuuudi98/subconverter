@@ -29,7 +29,7 @@ func withMiddleware(next http.Handler, logMgr *logging.Manager) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
 		ctx := context.WithValue(r.Context(), requestIDKey, reqID)
-		rw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		rw := &statusWriter{ResponseWriter: w}
 
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -54,15 +54,11 @@ func withMiddleware(next http.Handler, logMgr *logging.Manager) http.Handler {
 
 type statusWriter struct {
 	http.ResponseWriter
-	status int
-	wrote  bool
+	wrote bool
 }
 
 func (s *statusWriter) WriteHeader(code int) {
-	if !s.wrote {
-		s.status = code
-		s.wrote = true
-	}
+	s.wrote = true
 	s.ResponseWriter.WriteHeader(code)
 }
 

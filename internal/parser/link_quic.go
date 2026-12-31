@@ -72,7 +72,6 @@ func parseHysteria2(link string) (model.Proxy, bool) {
 	p.Hysteria2.ObfsPassword = q.Get("obfs-password")
 	p.Hysteria2.Up = formatBandwidth(q.Get("up"), q.Get("upmbps"))
 	p.Hysteria2.Down = formatBandwidth(q.Get("down"), q.Get("downmbps"))
-	p.TLS.Fingerprint = q.Get("pinSHA256")
 	applyTLSQuery(&p.TLS, q, "insecure", "allowInsecure")
 	applyCommonQuery(&p, q)
 	return p, true
@@ -141,16 +140,10 @@ func parseTUIC(link string) (model.Proxy, bool) {
 		TLS:    model.TLSConfig{Enabled: true},
 		TUIC:   cfg,
 	}
-	if sni := q.Get("sni"); sni != "" {
-		p.TLS.SNI = sni
-	}
 	if v := firstQuery(q, "disable_sni", "disable-sni"); v != "" {
 		if b, ok := parseBool(v); ok {
 			p.TLS.DisableSNI = b
 		}
-	}
-	if alpn := q.Get("alpn"); alpn != "" {
-		p.TLS.ALPN = splitALPN(alpn)
 	}
 	applyTLSQuery(&p.TLS, q, "allow_insecure", "allow-insecure", "insecure", "allowInsecure")
 	applyCommonQuery(&p, q)

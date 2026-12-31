@@ -86,7 +86,7 @@ func vmessFromJSON(m map[string]any) model.Proxy {
 		p.TLS.Enabled = true
 	}
 	p.TLS.SNI = jsonString(m, "sni")
-	p.TLS.ALPN = splitALPN(jsonString(m, "alpn"))
+	p.TLS.ALPN = splitCSV(jsonString(m, "alpn"))
 	p.TLS.ClientFingerprint = jsonString(m, "fp")
 	if ai := strings.ToLower(jsonString(m, "allowInsecure", "allow_insecure")); ai != "" {
 		if b, ok := parseBool(ai); ok {
@@ -172,7 +172,7 @@ func parseVLESS(link string) (model.Proxy, bool) {
 	}
 	port, ok := parsePort(u.Port())
 	if !ok || uuid == "" || u.Hostname() == "" {
-		return model.Proxy{}, false
+		return parseShadowrocketVLESS(link)
 	}
 	q := u.Query()
 	network := strings.ToLower(q.Get("type"))
@@ -223,6 +223,111 @@ func parseVLESS(link string) (model.Proxy, bool) {
 			PublicKey: q.Get("pbk"),
 			ShortID:   q.Get("sid"),
 		}
+	}
+	applyTLSQuery(&p.TLS, q, "allowInsecure", "insecure")
+	applyCommonQuery(&p, q)
+	return p, true
+}
+
+// parseShadowrocketVLESS parses Shadowrocket-style vless://<base64(cipher:uuid@host:port)>?remark=...&tls=1&xtls=2&pbk=... links.
+func parseShadowrocketVLESS(link string) (model.Proxy, bool) {
+	rest := strings.TrimPrefix(link, "vless://")
+	name := fragmentName(rest)
+	if idx := strings.IndexByte(rest, '#'); idx >= 0 {
+		rest = rest[:idx]
+	}
+	query := ""
+	if idx := strings.IndexByte(rest, '?'); idx >= 0 {
+		query = rest[idx+1:]
+		rest = rest[:idx]
+	}
+	decoded, ok := decodeBase64(rest)
+	if !ok {
+		return model.Proxy{}, false
+	}
+	at := strings.LastIndexByte(decoded, '@')
+	if at <= 0 {
+		return model.Proxy{}, false
+	}
+	userPart := decoded[:at]
+	hostport := decoded[at+1:]
+	uuid := userPart
+	if _, after, hasColon := strings.Cut(userPart, ":"); hasColon {
+		uuid = after
+	}
+	uuid = strings.TrimSpace(uuid)
+	host, port, ok := parseHostPort(hostport)
+	if !ok || uuid == "" {
+		return model.Proxy{}, false
+	}
+
+	q, _ := url.ParseQuery(query)
+	if name == "" {
+		name = firstQuery(q, "remark", "remarks")
+	}
+
+	network := strings.ToLower(firstQuery(q, "type", "obfs"))
+	switch network {
+	case "", "none", "raw":
+		network = "tcp"
+	case "websocket":
+		network = "ws"
+	}
+
+	flow := q.Get("flow")
+	if flow == "" {
+		switch strings.TrimSpace(q.Get("xtls")) {
+		case "2":
+			flow = "xtls-rprx-vision"
+		case "1":
+			flow = "xtls-rprx-direct"
+		}
+	}
+
+	enc := q.Get("encryption")
+	if enc == "" {
+		enc = "none"
+	}
+
+	p := model.Proxy{
+		Type:   model.ProxyVLESS,
+		Name:   name,
+		Server: host,
+		Port:   port,
+		VLESS: &model.VLESSConfig{
+			UUID:       uuid,
+			Flow:       flow,
+			Encryption: enc,
+		},
+		Transport: model.TransportConfig{
+			Network: network,
+			Path:    q.Get("path"),
+			Host:    firstQuery(q, "host", "obfsParam"),
+		},
+	}
+	if p.Transport.Host != "" {
+		p.Transport.Headers = map[string]string{"Host": p.Transport.Host}
+	}
+	if network == "grpc" {
+		p.Transport.ServiceName = firstQuery(q, "serviceName", "service_name", "path")
+		p.Transport.Path = ""
+	}
+
+	if tlsFlag, ok := parseBool(q.Get("tls")); ok && tlsFlag {
+		p.TLS.Enabled = true
+	}
+	if sec := strings.ToLower(q.Get("security")); sec == "tls" || sec == "reality" {
+		p.TLS.Enabled = true
+	}
+	if pbk := q.Get("pbk"); pbk != "" {
+		p.TLS.Enabled = true
+		p.TLS.Reality = &model.RealityConfig{
+			PublicKey: pbk,
+			ShortID:   q.Get("sid"),
+		}
+	}
+	if sni := firstQuery(q, "sni", "peer", "servername"); sni != "" {
+		p.TLS.SNI = sni
 	}
 	applyTLSQuery(&p.TLS, q, "allowInsecure", "insecure")
 	applyCommonQuery(&p, q)

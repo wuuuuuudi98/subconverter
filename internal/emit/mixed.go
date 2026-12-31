@@ -3,7 +3,6 @@ package emit
 import (
 	"encoding/base64"
 	"encoding/json"
-	"net"
 	"net/url"
 	"sort"
 	"strconv"
@@ -34,14 +33,6 @@ func ExportMixed(nodes []model.Proxy, rawLinks bool) (string, report.Report) {
 		return text, rep
 	}
 	return base64.StdEncoding.EncodeToString([]byte(text)), rep
-}
-
-func shareEndpoint(host string, port int) string {
-	host = strings.TrimSpace(host)
-	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
-		host = "[" + host + "]"
-	}
-	return net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
 }
 
 func b64ShareStd(s string) string {
@@ -167,82 +158,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 
 	switch n.Type {
 	case model.ProxySS:
-		cfg := n.SS
-		if cfg == nil || strings.TrimSpace(cfg.Cipher) == "" {
-			return "", "missing_cipher"
-		}
-		if cfg.Cipher != "none" && cfg.Password == "" {
-			return "", "missing_password"
-		}
-		if n.TLS.Fingerprint != "" {
-			return "", "cert_pinning_not_supported"
-		}
-		if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-			return "", "ech_not_supported"
-		}
-		userinfoB64 := base64.RawURLEncoding.EncodeToString([]byte(cfg.Cipher + ":" + cfg.Password))
-		q := url.Values{}
-		putBoolPtrQuery(q, "udp", n.UDP)
-		if cfg.UDPOverTCP {
-			q.Set("udp-over-tcp", "1")
-		}
-		if n.TLS.ShadowTLS != nil {
-			if cfg.Plugin != "" && !strings.EqualFold(cfg.Plugin, "shadow-tls") && !strings.EqualFold(cfg.Plugin, "shadowtls") {
-				return "", "ss_plugin_shadow_tls_conflict"
-			}
-			st := n.TLS.ShadowTLS
-			if len(st.ExtraOpts) > 0 {
-				return "", "shadow_tls_extra_opts_unsupported"
-			}
-			ver := st.Version
-			if ver == 0 {
-				ver = 2
-			}
-			parts := []string{"shadow-tls", "version=" + strconv.Itoa(ver)}
-			if st.Password != "" {
-				parts = append(parts, "password="+escapeSIP002Plugin(st.Password))
-			}
-			sni := firstNonEmpty(st.SNI, n.TLS.SNI)
-			if sni != "" {
-				parts = append(parts, "sni="+escapeSIP002Plugin(sni))
-			}
-			q.Set("plugin", strings.Join(parts, ";"))
-		} else if cfg.Plugin != "" {
-			plugin := cfg.Plugin
-			if strings.EqualFold(plugin, "obfs") {
-				mode := firstNonEmpty(cfg.PluginOpts["mode"], cfg.PluginOpts["obfs"])
-				host := firstNonEmpty(cfg.PluginOpts["host"], cfg.PluginOpts["obfs-host"])
-				uri := firstNonEmpty(cfg.PluginOpts["uri"], cfg.PluginOpts["obfs-uri"])
-				parts := []string{"obfs"}
-				if mode != "" {
-					parts = append(parts, "mode="+escapeSIP002Plugin(mode))
-				}
-				if host != "" {
-					parts = append(parts, "host="+escapeSIP002Plugin(host))
-				}
-				if uri != "" {
-					parts = append(parts, "uri="+escapeSIP002Plugin(uri))
-				}
-				plugin = strings.Join(parts, ";")
-			} else if len(cfg.PluginOpts) > 0 {
-				parts := []string{escapeSIP002Plugin(plugin)}
-				keys := make([]string, 0, len(cfg.PluginOpts))
-				for k := range cfg.PluginOpts {
-					keys = append(keys, k)
-				}
-				sort.Strings(keys)
-				for _, k := range keys {
-					parts = append(parts, escapeSIP002Plugin(k)+"="+escapeSIP002Plugin(cfg.PluginOpts[k]))
-				}
-				plugin = strings.Join(parts, ";")
-			}
-			q.Set("plugin", plugin)
-		}
-		u := "ss://" + userinfoB64 + "@" + shareEndpoint(n.Server, n.Port)
-		if qs := q.Encode(); qs != "" {
-			u += "?" + qs
-		}
-		return u + "#" + frag, ""
+		return buildShareSS(n, frag)
 
 	case model.ProxySSR:
 		cfg := n.SSR
@@ -351,7 +267,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   "vless",
 			User:     url.User(cfg.UUID),
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
@@ -373,7 +289,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   "trojan",
 			User:     url.User(cfg.Password),
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
@@ -417,80 +333,14 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   "hysteria2",
 			User:     url.User(cfg.Password),
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
 		return u.String(), ""
 
 	case model.ProxyTUIC:
-		cfg := n.TUIC
-		if cfg == nil {
-			return "", "missing_tuic_credentials"
-		}
-		if n.TLS.Fingerprint != "" {
-			return "", "cert_pinning_not_supported"
-		}
-		if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-			return "", "ech_not_supported"
-		}
-		ver := cfg.Version
-		if ver == 0 {
-			if cfg.Token != "" && cfg.UUID == "" {
-				ver = 4
-			} else {
-				ver = 5
-			}
-		}
-		q := url.Values{}
-		var user *url.Userinfo
-		if ver == 4 {
-			if cfg.Token == "" {
-				return "", "missing_token"
-			}
-			user = url.User(cfg.Token)
-		} else if ver == 5 {
-			if cfg.UUID == "" || cfg.Password == "" {
-				return "", "missing_tuic_credentials"
-			}
-			user = url.UserPassword(cfg.UUID, cfg.Password)
-			q.Set("congestion_control", cfg.CongestionController)
-		} else {
-			return "", "tuic_version_unsupported"
-		}
-		if cfg.CongestionController != "" {
-			q.Set("congestion_control", cfg.CongestionController)
-		}
-		if cfg.UDPRelayMode != "" {
-			q.Set("udp_relay_mode", cfg.UDPRelayMode)
-		}
-		if cfg.ReduceRTT != nil {
-			q.Set("reduce_rtt", strconv.FormatBool(*cfg.ReduceRTT))
-		}
-		if cfg.Ports != "" {
-			q.Set("ports", cfg.Ports)
-		}
-		if cfg.HopInterval != "" {
-			q.Set("hop-interval", cfg.HopInterval)
-		}
-		if n.TLS.SNI != "" {
-			q.Set("sni", n.TLS.SNI)
-		}
-		if len(n.TLS.ALPN) > 0 {
-			q.Set("alpn", strings.Join(n.TLS.ALPN, ","))
-		}
-		if n.TLS.SkipCertVerify != nil {
-			q.Set("allow_insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
-		}
-		putBoolPtrQuery(q, "udp", n.UDP)
-		u := &url.URL{
-			Scheme:   "tuic",
-			User:     user,
-			Host:     shareEndpoint(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
+		return buildShareTUIC(n, name)
 
 	case model.ProxyAnyTLS:
 		cfg := n.AnyTLS
@@ -503,7 +353,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   "anytls",
 			User:     url.User(cfg.Password),
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
@@ -535,7 +385,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   scheme,
 			User:     user,
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
@@ -566,7 +416,7 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   scheme,
 			User:     user,
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
@@ -595,68 +445,14 @@ func buildShareLink(n model.Proxy, name string) (string, string) {
 		u := &url.URL{
 			Scheme:   "snell",
 			User:     url.User(cfg.PSK),
-			Host:     shareEndpoint(n.Server, n.Port),
+			Host:     joinHostPort(n.Server, n.Port),
 			RawQuery: q.Encode(),
 			Fragment: name,
 		}
 		return u.String(), ""
 
 	case model.ProxyWireGuard:
-		cfg := n.WireGuard
-		if cfg == nil || cfg.PrivateKey == "" {
-			return "", "missing_private_key"
-		}
-		if cfg.AmneziaWG {
-			return "", "amneziawg_not_supported"
-		}
-		if len(cfg.Peers) > 0 {
-			return "", "wireguard_multi_peer_unsupported"
-		}
-		if strings.TrimSpace(cfg.PublicKey) == "" {
-			return "", "missing_public_key"
-		}
-		q := url.Values{}
-		q.Set("publickey", normalizeWGKeyBase64(cfg.PublicKey))
-		if cfg.PreSharedKey != "" {
-			q.Set("presharedkey", normalizeWGKeyBase64(cfg.PreSharedKey))
-		}
-		if len(cfg.AllowedIPs) > 0 {
-			q.Set("allowedips", strings.Join(cfg.AllowedIPs, ","))
-		}
-		if len(cfg.Reserved) > 0 {
-			parts := make([]string, 0, len(cfg.Reserved))
-			for _, r := range cfg.Reserved {
-				parts = append(parts, strconv.Itoa(r))
-			}
-			q.Set("reserved", strings.Join(parts, ","))
-		}
-		addr := []string{}
-		if cfg.SelfIP != "" {
-			addr = append(addr, cfg.SelfIP)
-		}
-		if cfg.SelfIPv6 != "" {
-			addr = append(addr, cfg.SelfIPv6)
-		}
-		if len(addr) > 0 {
-			q.Set("address", strings.Join(addr, ","))
-		}
-		if cfg.MTU > 0 {
-			q.Set("mtu", strconv.Itoa(cfg.MTU))
-		}
-		if cfg.KeepAlive > 0 {
-			q.Set("keepalive", strconv.Itoa(cfg.KeepAlive))
-		}
-		if len(cfg.DNS) > 0 {
-			q.Set("dns", strings.Join(cfg.DNS, ","))
-		}
-		u := &url.URL{
-			Scheme:   "wireguard",
-			User:     url.User(normalizeWGKeyBase64(cfg.PrivateKey)),
-			Host:     shareEndpoint(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
+		return buildShareWireGuard(n, name)
 
 	case model.ProxyHysteria:
 		return "", "hysteria_not_supported"
@@ -693,4 +489,208 @@ func shareCommonInvalid(n model.Proxy) string {
 		return "shadow_tls_not_supported"
 	}
 	return ""
+}
+
+func buildShareSS(n model.Proxy, frag string) (string, string) {
+	cfg := n.SS
+	if cfg == nil || strings.TrimSpace(cfg.Cipher) == "" {
+		return "", "missing_cipher"
+	}
+	if cfg.Cipher != "none" && cfg.Password == "" {
+		return "", "missing_password"
+	}
+	if n.TLS.Fingerprint != "" {
+		return "", "cert_pinning_not_supported"
+	}
+	if n.TLS.ECH != nil && n.TLS.ECH.Enable {
+		return "", "ech_not_supported"
+	}
+	userinfoB64 := base64.RawURLEncoding.EncodeToString([]byte(cfg.Cipher + ":" + cfg.Password))
+	q := url.Values{}
+	putBoolPtrQuery(q, "udp", n.UDP)
+	if cfg.UDPOverTCP {
+		q.Set("udp-over-tcp", "1")
+	}
+	if n.TLS.ShadowTLS != nil {
+		if cfg.Plugin != "" && !strings.EqualFold(cfg.Plugin, "shadow-tls") && !strings.EqualFold(cfg.Plugin, "shadowtls") {
+			return "", "ss_plugin_shadow_tls_conflict"
+		}
+		st := n.TLS.ShadowTLS
+		if len(st.ExtraOpts) > 0 {
+			return "", "shadow_tls_extra_opts_unsupported"
+		}
+		ver := st.Version
+		if ver == 0 {
+			ver = 2
+		}
+		parts := []string{"shadow-tls", "version=" + strconv.Itoa(ver)}
+		if st.Password != "" {
+			parts = append(parts, "password="+escapeSIP002Plugin(st.Password))
+		}
+		if sni := firstNonEmpty(st.SNI, n.TLS.SNI); sni != "" {
+			parts = append(parts, "sni="+escapeSIP002Plugin(sni))
+		}
+		q.Set("plugin", strings.Join(parts, ";"))
+	} else if cfg.Plugin != "" {
+		plugin := cfg.Plugin
+		if isSSOBFSPlugin(plugin) {
+			mode, host, uri := extractSSOBFS(cfg.PluginOpts)
+			parts := []string{"obfs"}
+			if mode != "" {
+				parts = append(parts, "mode="+escapeSIP002Plugin(mode))
+			}
+			if host != "" {
+				parts = append(parts, "host="+escapeSIP002Plugin(host))
+			}
+			if uri != "" {
+				parts = append(parts, "uri="+escapeSIP002Plugin(uri))
+			}
+			plugin = strings.Join(parts, ";")
+		} else if len(cfg.PluginOpts) > 0 {
+			parts := []string{escapeSIP002Plugin(plugin)}
+			keys := make([]string, 0, len(cfg.PluginOpts))
+			for k := range cfg.PluginOpts {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				parts = append(parts, escapeSIP002Plugin(k)+"="+escapeSIP002Plugin(cfg.PluginOpts[k]))
+			}
+			plugin = strings.Join(parts, ";")
+		}
+		q.Set("plugin", plugin)
+	}
+	u := "ss://" + userinfoB64 + "@" + joinHostPort(n.Server, n.Port)
+	if qs := q.Encode(); qs != "" {
+		u += "?" + qs
+	}
+	return u + "#" + frag, ""
+}
+
+func buildShareTUIC(n model.Proxy, name string) (string, string) {
+	cfg := n.TUIC
+	if cfg == nil {
+		return "", "missing_tuic_credentials"
+	}
+	if n.TLS.Fingerprint != "" {
+		return "", "cert_pinning_not_supported"
+	}
+	if n.TLS.ECH != nil && n.TLS.ECH.Enable {
+		return "", "ech_not_supported"
+	}
+	ver := cfg.Version
+	if ver == 0 {
+		if cfg.Token != "" && cfg.UUID == "" {
+			ver = 4
+		} else {
+			ver = 5
+		}
+	}
+	q := url.Values{}
+	var user *url.Userinfo
+	switch ver {
+	case 4:
+		if cfg.Token == "" {
+			return "", "missing_token"
+		}
+		user = url.User(cfg.Token)
+	case 5:
+		if cfg.UUID == "" || cfg.Password == "" {
+			return "", "missing_tuic_credentials"
+		}
+		user = url.UserPassword(cfg.UUID, cfg.Password)
+	default:
+		return "", "tuic_version_unsupported"
+	}
+	if cfg.CongestionController != "" {
+		q.Set("congestion_control", cfg.CongestionController)
+	}
+	if cfg.UDPRelayMode != "" {
+		q.Set("udp_relay_mode", cfg.UDPRelayMode)
+	}
+	if cfg.ReduceRTT != nil {
+		q.Set("reduce_rtt", strconv.FormatBool(*cfg.ReduceRTT))
+	}
+	if cfg.Ports != "" {
+		q.Set("ports", cfg.Ports)
+	}
+	if cfg.HopInterval != "" {
+		q.Set("hop-interval", cfg.HopInterval)
+	}
+	if n.TLS.SNI != "" {
+		q.Set("sni", n.TLS.SNI)
+	}
+	if len(n.TLS.ALPN) > 0 {
+		q.Set("alpn", strings.Join(n.TLS.ALPN, ","))
+	}
+	if n.TLS.SkipCertVerify != nil {
+		q.Set("allow_insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
+	}
+	putBoolPtrQuery(q, "udp", n.UDP)
+	u := &url.URL{
+		Scheme:   "tuic",
+		User:     user,
+		Host:     joinHostPort(n.Server, n.Port),
+		RawQuery: q.Encode(),
+		Fragment: name,
+	}
+	return u.String(), ""
+}
+
+func buildShareWireGuard(n model.Proxy, name string) (string, string) {
+	cfg := n.WireGuard
+	if cfg == nil || cfg.PrivateKey == "" {
+		return "", "missing_private_key"
+	}
+	if cfg.AmneziaWG {
+		return "", "amneziawg_not_supported"
+	}
+	if len(cfg.Peers) > 0 {
+		return "", "wireguard_multi_peer_unsupported"
+	}
+	if strings.TrimSpace(cfg.PublicKey) == "" {
+		return "", "missing_public_key"
+	}
+	q := url.Values{}
+	q.Set("publickey", model.NormalizeWireGuardKey(cfg.PublicKey))
+	if cfg.PreSharedKey != "" {
+		q.Set("presharedkey", model.NormalizeWireGuardKey(cfg.PreSharedKey))
+	}
+	if len(cfg.AllowedIPs) > 0 {
+		q.Set("allowedips", strings.Join(cfg.AllowedIPs, ","))
+	}
+	if len(cfg.Reserved) > 0 {
+		parts := make([]string, 0, len(cfg.Reserved))
+		for _, r := range cfg.Reserved {
+			parts = append(parts, strconv.Itoa(r))
+		}
+		q.Set("reserved", strings.Join(parts, ","))
+	}
+	var addr []string
+	if cfg.SelfIP != "" {
+		addr = append(addr, cfg.SelfIP)
+	}
+	if cfg.SelfIPv6 != "" {
+		addr = append(addr, cfg.SelfIPv6)
+	}
+	if len(addr) > 0 {
+		q.Set("address", strings.Join(addr, ","))
+	}
+	if cfg.MTU > 0 {
+		q.Set("mtu", strconv.Itoa(cfg.MTU))
+	}
+	if cfg.KeepAlive > 0 {
+		q.Set("keepalive", strconv.Itoa(cfg.KeepAlive))
+	}
+	if len(cfg.DNS) > 0 {
+		q.Set("dns", strings.Join(cfg.DNS, ","))
+	}
+	u := &url.URL{
+		Scheme:   "wireguard",
+		User:     url.User(model.NormalizeWireGuardKey(cfg.PrivateKey)),
+		Host:     joinHostPort(n.Server, n.Port),
+		RawQuery: q.Encode(),
+		Fragment: name,
+	}
+	return u.String(), ""
 }

@@ -205,24 +205,7 @@ func applySSPlugin(p *model.Proxy, pluginRaw string, q url.Values) {
 		return
 	case "obfs", "obfs-local", "simple-obfs":
 		p.SS.Plugin = "obfs"
-		if v, ok := opts["obfs"]; ok {
-			if _, hasMode := opts["mode"]; !hasMode {
-				opts["mode"] = v
-			}
-			delete(opts, "obfs")
-		}
-		if v, ok := opts["obfs-host"]; ok {
-			if _, hasHost := opts["host"]; !hasHost {
-				opts["host"] = v
-			}
-			delete(opts, "obfs-host")
-		}
-		if v, ok := opts["obfs-uri"]; ok {
-			if _, hasURI := opts["uri"]; !hasURI {
-				opts["uri"] = v
-			}
-			delete(opts, "obfs-uri")
-		}
+		opts = normalizeOBFSOpts(opts)
 	default:
 		p.SS.Plugin = name
 	}

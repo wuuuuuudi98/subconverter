@@ -318,11 +318,15 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 }
 
 func upstreamUserAgent(clientUA string) string {
+	lower := strings.ToLower(clientUA)
+	// Surge / Shadowrocket UAs often receive legacy airport templates that omit VLESS/AnyTLS or Subscription-UserInfo.
+	if strings.Contains(lower, "surge") || strings.Contains(lower, "shadowrocket") {
+		return "clash.meta"
+	}
 	if !strings.Contains(clientUA, "Mozilla/") {
 		return clientUA
 	}
-	lower := strings.ToLower(clientUA)
-	for _, token := range []string{"clash", "mihomo", "meta", "surge", "stash", "shadowrocket", "v2ray", "quantumult", "loon", "sing-box", "subconverter", "curl"} {
+	for _, token := range []string{"clash", "mihomo", "meta", "stash", "v2ray", "quantumult", "loon", "sing-box", "subconverter", "curl"} {
 		if strings.Contains(lower, token) {
 			return clientUA
 		}

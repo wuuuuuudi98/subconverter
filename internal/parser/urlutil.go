@@ -12,22 +12,11 @@ import (
 )
 
 func decodeBase64(s string) (string, bool) {
-	compact := strings.Map(func(r rune) rune {
-		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
-			return -1
-		}
-		return r
-	}, s)
-	if compact == "" {
+	b, ok := decodeBase64Bytes(s)
+	if !ok || !utf8.Valid(b) {
 		return "", false
 	}
-	compact = strings.TrimRight(compact, "=")
-	for _, raw := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
-		if b, err := raw.DecodeString(compact); err == nil && utf8.Valid(b) {
-			return string(b), true
-		}
-	}
-	return "", false
+	return string(b), true
 }
 
 func decodeBase64Bytes(s string) ([]byte, bool) {
@@ -86,7 +75,7 @@ func unescapeOnce(s string) string {
 	return s
 }
 
-func splitALPN(s string) []string {
+func splitCSV(s string) []string {
 	if strings.TrimSpace(s) == "" {
 		return nil
 	}
@@ -99,6 +88,22 @@ func splitALPN(s string) []string {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+func normalizeOBFSOpts(opts map[string]string) map[string]string {
+	out := make(map[string]string, len(opts))
+	for k, v := range opts {
+		out[k] = v
+	}
+	for oldKey, newKey := range map[string]string{"obfs": "mode", "obfs-host": "host", "obfs-uri": "uri"} {
+		if v, ok := out[oldKey]; ok {
+			if _, has := out[newKey]; !has {
+				out[newKey] = v
+			}
+			delete(out, oldKey)
+		}
 	}
 	return out
 }
@@ -157,7 +162,7 @@ func applyTLSQuery(t *model.TLSConfig, q url.Values, insecureKeys ...string) {
 		}
 	}
 	if alpn := q.Get("alpn"); alpn != "" {
-		t.ALPN = splitALPN(alpn)
+		t.ALPN = splitCSV(alpn)
 	}
 	if fp := q.Get("fp"); fp != "" {
 		t.ClientFingerprint = fp

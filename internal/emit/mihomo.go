@@ -81,40 +81,15 @@ func buildMihomoNodes(nodes []model.Proxy) ([]*yamlMap, []string, report.Report,
 		cands = append(cands, candidate{origName: orig, name: name, node: n})
 	}
 
-	for {
-		exportedByOrig := make(map[string][]string, len(cands))
-		exportedFinal := make(map[string]bool, len(cands))
-		for _, c := range cands {
-			exportedByOrig[c.origName] = append(exportedByOrig[c.origName], c.name)
-			exportedFinal[c.name] = true
-		}
-		changed := false
-		kept := make([]candidate, 0, len(cands))
-		for _, c := range cands {
-			up := c.node.UnderlyingProxy
-			if up == "" || inputNames[up] == 0 {
-				kept = append(kept, c)
-				continue
-			}
-			finals := exportedByOrig[up]
-			if len(finals) == 1 {
-				c.node.UnderlyingProxy = finals[0]
-				kept = append(kept, c)
-			} else if len(finals) > 1 {
-				rep.AddSkip("underlying_proxy_ambiguous")
-				changed = true
-			} else if exportedFinal[up] {
-				kept = append(kept, c)
-			} else {
-				rep.AddSkip("underlying_proxy_missing")
-				changed = true
-			}
-		}
-		cands = kept
-		if !changed {
-			break
-		}
-	}
+	cands = resolveProxyChains(
+		cands,
+		inputNames,
+		func(c candidate) string { return c.origName },
+		func(c candidate) string { return c.name },
+		func(c candidate) string { return c.node.UnderlyingProxy },
+		func(c *candidate, target string) { c.node.UnderlyingProxy = target },
+		&rep,
+	)
 
 	exported := make([]*yamlMap, 0, len(cands))
 	names := make([]string, 0, len(cands))
@@ -302,28 +277,21 @@ func buildMihomoProxy(n model.Proxy, name string) (*yamlMap, error) {
 		if cfg.Plugin != "" {
 			pluginName := strings.ToLower(strings.TrimSpace(cfg.Plugin))
 			opts := map[string]string{}
-			for k, v := range cfg.PluginOpts {
-				opts[k] = v
-			}
-			if pluginName == "obfs-local" || pluginName == "simple-obfs" || pluginName == "obfs" {
+			if isSSOBFSPlugin(pluginName) {
 				pluginName = "obfs"
-				if v, ok := opts["obfs"]; ok {
-					if _, has := opts["mode"]; !has {
-						opts["mode"] = v
-					}
-					delete(opts, "obfs")
+				mode, host, uri := extractSSOBFS(cfg.PluginOpts)
+				if mode != "" {
+					opts["mode"] = mode
 				}
-				if v, ok := opts["obfs-host"]; ok {
-					if _, has := opts["host"]; !has {
-						opts["host"] = v
-					}
-					delete(opts, "obfs-host")
+				if host != "" {
+					opts["host"] = host
 				}
-				if v, ok := opts["obfs-uri"]; ok {
-					if _, has := opts["uri"]; !has {
-						opts["uri"] = v
-					}
-					delete(opts, "obfs-uri")
+				if uri != "" {
+					opts["uri"] = uri
+				}
+			} else {
+				for k, v := range cfg.PluginOpts {
+					opts[k] = v
 				}
 			}
 			m.put("plugin", pluginName)
@@ -696,11 +664,11 @@ func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
 	if cfg == nil {
 		cfg = &model.WireGuardConfig{}
 	}
-	m.put("private-key", normalizeWGKeyBase64(cfg.PrivateKey))
+	m.put("private-key", model.NormalizeWireGuardKey(cfg.PrivateKey))
 	m.putIf("ip", cfg.SelfIP != "", cfg.SelfIP)
 	m.putIf("ipv6", cfg.SelfIPv6 != "", cfg.SelfIPv6)
-	m.putIf("public-key", cfg.PublicKey != "", normalizeWGKeyBase64(cfg.PublicKey))
-	m.putIf("pre-shared-key", cfg.PreSharedKey != "", normalizeWGKeyBase64(cfg.PreSharedKey))
+	m.putIf("public-key", cfg.PublicKey != "", model.NormalizeWireGuardKey(cfg.PublicKey))
+	m.putIf("pre-shared-key", cfg.PreSharedKey != "", model.NormalizeWireGuardKey(cfg.PreSharedKey))
 	allowed := cfg.AllowedIPs
 	if len(allowed) == 0 {
 		allowed = []string{"0.0.0.0/0", "::/0"}
@@ -729,11 +697,11 @@ func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
 			item := map[string]any{
 				"server":      p.Server,
 				"port":        p.Port,
-				"public-key":  normalizeWGKeyBase64(p.PublicKey),
+				"public-key":  model.NormalizeWireGuardKey(p.PublicKey),
 				"allowed-ips": p.AllowedIPs,
 			}
 			if p.PreSharedKey != "" {
-				item["pre-shared-key"] = normalizeWGKeyBase64(p.PreSharedKey)
+				item["pre-shared-key"] = model.NormalizeWireGuardKey(p.PreSharedKey)
 			}
 			if len(p.Reserved) > 0 {
 				item["reserved"] = p.Reserved

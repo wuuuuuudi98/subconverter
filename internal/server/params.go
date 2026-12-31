@@ -118,16 +118,9 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 		p.Excludes = append(p.Excludes, re)
 	}
 
-	if vals, ok := q["skip_failed"]; ok {
-		raw := ""
-		if len(vals) > 0 {
-			raw = strings.TrimSpace(vals[0])
-		}
-		b, err := strconv.ParseBool(raw)
-		if err != nil {
-			return convertParams{}, errors.New("invalid skip_failed value")
-		}
-		p.SkipFailed = b
+	var boolErr error
+	if p.SkipFailed, boolErr = parseBoolQuery(q, "skip_failed", false); boolErr != nil {
+		return convertParams{}, boolErr
 	}
 
 	if r.Method != http.MethodPost {
@@ -144,28 +137,11 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 		}
 	}
 
-	if vals, ok := q["list"]; ok {
-		raw := ""
-		if len(vals) > 0 {
-			raw = strings.TrimSpace(vals[0])
-		}
-		b, err := strconv.ParseBool(raw)
-		if err != nil {
-			return convertParams{}, errors.New("invalid list value")
-		}
-		p.List = b
+	if p.List, boolErr = parseBoolQuery(q, "list", false); boolErr != nil {
+		return convertParams{}, boolErr
 	}
-
-	if vals, ok := q["strict"]; ok {
-		raw := ""
-		if len(vals) > 0 {
-			raw = strings.TrimSpace(vals[0])
-		}
-		b, err := strconv.ParseBool(raw)
-		if err != nil {
-			return convertParams{}, errors.New("invalid strict value")
-		}
-		p.Strict = b
+	if p.Strict, boolErr = parseBoolQuery(q, "strict", true); boolErr != nil {
+		return convertParams{}, boolErr
 	}
 
 	if vals, ok := q["filename"]; ok && len(vals) > 0 {
@@ -173,6 +149,22 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 	}
 
 	return p, nil
+}
+
+func parseBoolQuery(q url.Values, key string, def bool) (bool, error) {
+	vals, ok := q[key]
+	if !ok {
+		return def, nil
+	}
+	raw := ""
+	if len(vals) > 0 {
+		raw = strings.TrimSpace(vals[0])
+	}
+	b, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, errors.New("invalid " + key + " value")
+	}
+	return b, nil
 }
 
 func sanitizeFilename(s string) string {

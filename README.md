@@ -151,7 +151,7 @@ curl "$BASE/sub?target=surge&ver=6&url=$SRC_A&interval=86400&strict=false"
 说明：
 
 - **`url` 规则**：仅 `GET` / `HEAD` 必填，支持重复 `url=`、单个参数内 `|` 分隔，或两者混用。每个值经 `|` 拆分并去除首尾空白后不能为空，scheme 必须是 `http` 或 `https`；展开后的上游总数必须为 `1..10` 个，超过 10 个返回 `400`。多个源按顺序拉取并合并节点，首个非空的上游 `Subscription-UserInfo` 会透传到响应头。
-- **浏览器 UA 拉取上游自动切换**：服务端拉取上游时，若客户端请求的 `User-Agent` 包含 `Mozilla/` 且（不区分大小写）不含 `clash`、`mihomo`、`meta`、`surge`、`stash`、`shadowrocket`、`v2ray`、`quantumult`、`loon`、`sing-box`、`subconverter`、`curl` 中任一标识（典型如普通浏览器直接打开链接或「测试并预览」），请求上游会自动改用 `User-Agent: clash.meta`（促使上游返回信息更完整的 Clash/mihomo YAML，便于解析）；否则原样透传客户端 UA。
+- **拉取上游 UA 智能切换**：服务端拉取上游时，若客户端请求的 `User-Agent` 包含 `Surge` / `Shadowrocket`（避免上游机场按旧模板裁掉 VLESS/AnyTLS 节点或省略 `Subscription-UserInfo`），或属于普通浏览器（含 `Mozilla/` 且不含 `clash`、`mihomo`、`meta`、`stash`、`v2ray`、`quantumult`、`loon`、`sing-box`、`subconverter`、`curl`），请求上游会自动改用 `User-Agent: clash.meta`（促使上游返回完整协议与流量头，再由本服务按目标客户端及 Surge 5/6 分档精确导出）；其余自定义客户端 UA 原样透传。
 - **`SUBCONVERTER_ALLOW_GET_FETCH=false`** 时 `GET / HEAD /sub` 与 `GET / HEAD /api/convert` 均返回 `403`。
 - **自动刷新间隔 `interval`（秒）**：非负整数，对 `POST` 不生效。`target=surge`（或 `surge` 推断结果）、非 `list=true` 且 `interval > 0` 时，在输出首行写入 `#!MANAGED-CONFIG <完整请求URL> interval=<秒> strict=<strict值>`（URL 按 `X-Forwarded-Proto` / TLS 推导 http/https）；`target=mihomo`（含 `clash`/`clashr` 别名，含 `list=true`）且 `interval > 0` 时写入 `profile-update-interval: <小时>` 响应头（`ceil(interval/3600)`，最小 1）；`target=mixed` 不生成额外托管行或刷新头，客户端按自身订阅刷新策略更新即可。
 - **`target=auto` 与 UA 推断规则**：显式 `target=auto` 或未传 `target` 时按请求 UA 推断——UA 含 `surge`（不区分大小写）→ `surge`；含 `clash` / `mihomo` / `meta` / `stash`（不区分大小写）→ `mihomo`；含 `shadowrocket` / `v2ray` / `quantumult` / `nekobox`（不区分大小写）→ `mixed`；其余情况默认 `mihomo`。

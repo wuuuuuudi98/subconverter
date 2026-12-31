@@ -17,6 +17,8 @@ const (
 	SessionCookieName = "subconverter_admin_session"
 	loginWindow       = 5 * time.Minute
 	maxLoginFailures  = 10
+	maxSessions       = 256
+	maxRateIPs        = 4096
 )
 
 type sessionEntry struct {
@@ -119,6 +121,9 @@ func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, 
 	if !userOK || !passOK || expectedPass == "" {
 		rw, ok := a.rates[ip]
 		if !ok {
+			if len(a.rates) >= maxRateIPs {
+				evictOldestRate(a.rates)
+			}
 			rw = &rateWindow{}
 			a.rates[ip] = rw
 		}
@@ -126,6 +131,10 @@ func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, 
 		return time.Time{}, false
 	}
 	delete(a.rates, ip)
+
+	if len(a.sessions) >= maxSessions {
+		evictOldestSession(a.sessions)
+	}
 
 	rawToken := make([]byte, 32)
 	if _, err := rand.Read(rawToken); err != nil {
@@ -186,4 +195,37 @@ func (a *Authenticator) Logout(w http.ResponseWriter, r *http.Request) {
 		Secure:   isRequestHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 	})
+}
+
+func evictOldestSession(sessions map[string]sessionEntry) {
+	var oldestKey string
+	var oldestExp time.Time
+	for k, v := range sessions {
+		if oldestKey == "" || v.ExpiresAt.Before(oldestExp) {
+			oldestKey = k
+			oldestExp = v.ExpiresAt
+		}
+	}
+	if oldestKey != "" {
+		delete(sessions, oldestKey)
+	}
+}
+
+func evictOldestRate(rates map[string]*rateWindow) {
+	var oldestIP string
+	var oldestTime time.Time
+	for ip, rw := range rates {
+		if len(rw.Failures) == 0 {
+			delete(rates, ip)
+			return
+		}
+		last := rw.Failures[len(rw.Failures)-1]
+		if oldestIP == "" || last.Before(oldestTime) {
+			oldestIP = ip
+			oldestTime = last
+		}
+	}
+	if oldestIP != "" {
+		delete(rates, oldestIP)
+	}
 }

@@ -26,7 +26,64 @@ var (
 	ErrPrivateIP        = errors.New("upstream resolved to a blocked private or local IP")
 )
 
-var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnatPrefix      = netip.MustParsePrefix("100.64.0.0/10")
+	publicTransport  = newPooledTransport(false)
+	privateTransport = newPooledTransport(true)
+)
+
+func newPooledTransport(allowPrivate bool) *http.Transport {
+	dialer := &net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
+	return &http.Transport{
+		Proxy:                 nil, // Never silently route through proxy when enforcing SSRF IP checks
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		DialContext: func(dialCtx context.Context, network, address string) (net.Conn, error) {
+			if allowPrivate {
+				return dialer.DialContext(dialCtx, network, address)
+			}
+			host, port, splitErr := net.SplitHostPort(address)
+			if splitErr != nil {
+				return nil, ErrInvalidScheme
+			}
+			ips, lookupErr := net.DefaultResolver.LookupIPAddr(dialCtx, host)
+			if lookupErr != nil || len(ips) == 0 {
+				return nil, errors.New("upstream DNS lookup failed")
+			}
+			var allowed []netip.Addr
+			for _, ipAddr := range ips {
+				addr, ok := netip.AddrFromSlice(ipAddr.IP)
+				if !ok {
+					continue
+				}
+				addr = addr.Unmap()
+				if isBlockedIP(addr) {
+					return nil, ErrPrivateIP
+				}
+				allowed = append(allowed, addr)
+			}
+			if len(allowed) == 0 {
+				return nil, ErrPrivateIP
+			}
+			var lastErr error
+			for _, addr := range allowed {
+				conn, dialErr := dialer.DialContext(dialCtx, network, net.JoinHostPort(addr.String(), port))
+				if dialErr == nil {
+					return conn, nil
+				}
+				lastErr = dialErr
+			}
+			return nil, lastErr
+		},
+	}
+}
 
 type Result struct {
 	Body       []byte
@@ -69,56 +126,10 @@ func FetchWithOptions(ctx context.Context, rawURL, userAgent string, timeout tim
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	dialer := &net.Dialer{
-		Timeout:   timeout,
-		KeepAlive: 30 * time.Second,
+	transport := publicTransport
+	if opts.AllowPrivate {
+		transport = privateTransport
 	}
-	transport := &http.Transport{
-		Proxy:                 nil, // Never silently route through proxy when enforcing SSRF IP checks
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          4,
-		IdleConnTimeout:       15 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		DialContext: func(dialCtx context.Context, network, address string) (net.Conn, error) {
-			if opts.AllowPrivate {
-				return dialer.DialContext(dialCtx, network, address)
-			}
-			host, port, splitErr := net.SplitHostPort(address)
-			if splitErr != nil {
-				return nil, ErrInvalidScheme
-			}
-			ips, lookupErr := net.DefaultResolver.LookupIPAddr(dialCtx, host)
-			if lookupErr != nil || len(ips) == 0 {
-				return nil, errors.New("upstream DNS lookup failed")
-			}
-			var allowed []netip.Addr
-			for _, ipAddr := range ips {
-				addr, ok := netip.AddrFromSlice(ipAddr.IP)
-				if !ok {
-					continue
-				}
-				addr = addr.Unmap()
-				if isBlockedIP(addr) {
-					return nil, ErrPrivateIP
-				}
-				allowed = append(allowed, addr)
-			}
-			if len(allowed) == 0 {
-				return nil, ErrPrivateIP
-			}
-			var lastErr error
-			for _, addr := range allowed {
-				conn, dialErr := dialer.DialContext(dialCtx, network, net.JoinHostPort(addr.String(), port))
-				if dialErr == nil {
-					return conn, nil
-				}
-				lastErr = dialErr
-			}
-			return nil, lastErr
-		},
-	}
-	defer transport.CloseIdleConnections()
 
 	client := &http.Client{
 		Timeout:   timeout,

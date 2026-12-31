@@ -35,18 +35,23 @@ func parseClashYAML(raw string) (ParseResult, bool) {
 	}
 
 	var doc struct {
-		Proxies    []yaml.Node `yaml:"proxies"`
-		LegacyList []yaml.Node `yaml:"Proxy"`
+		Proxies    *[]yaml.Node `yaml:"proxies"`
+		LegacyList *[]yaml.Node `yaml:"Proxy"`
 	}
 	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
 		return ParseResult{}, false
 	}
-	entries := doc.Proxies
-	if len(entries) == 0 {
-		entries = doc.LegacyList
+	var entries []yaml.Node
+	switch {
+	case doc.Proxies != nil:
+		entries = *doc.Proxies
+	case doc.LegacyList != nil:
+		entries = *doc.LegacyList
+	default:
+		return ParseResult{}, false
 	}
 	if len(entries) == 0 {
-		return ParseResult{}, false
+		return ParseResult{}, true
 	}
 
 	var res ParseResult
@@ -518,32 +523,6 @@ func parseClashShadowTLS(p *model.Proxy, raw map[string]any) *model.ShadowTLSCon
 		}
 	}
 	return st
-}
-
-func normalizeOBFSOpts(opts map[string]string) map[string]string {
-	out := make(map[string]string, len(opts))
-	for k, v := range opts {
-		out[k] = v
-	}
-	if v, ok := out["obfs"]; ok {
-		if _, has := out["mode"]; !has {
-			out["mode"] = v
-		}
-		delete(out, "obfs")
-	}
-	if v, ok := out["obfs-host"]; ok {
-		if _, has := out["host"]; !has {
-			out["host"] = v
-		}
-		delete(out, "obfs-host")
-	}
-	if v, ok := out["obfs-uri"]; ok {
-		if _, has := out["uri"]; !has {
-			out["uri"] = v
-		}
-		delete(out, "obfs-uri")
-	}
-	return out
 }
 
 func parseClashTransport(p *model.Proxy, m map[string]any) {

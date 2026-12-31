@@ -1,6 +1,10 @@
 package model
 
-import "strings"
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"strings"
+)
 
 // Target represents the conversion output target.
 type Target string
@@ -45,6 +49,43 @@ const (
 // BoolPtr allocates a tri-state boolean pointer.
 func BoolPtr(v bool) *bool {
 	return &v
+}
+
+// NormalizeWireGuardKey converts 64-char hex WireGuard keys (including base64-encoded hex)
+// into standard 44-char base64 expected by WireGuard and mihomo.
+func NormalizeWireGuardKey(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if len(s) == 64 {
+		if b, err := hex.DecodeString(s); err == nil && len(b) == 32 {
+			return base64.StdEncoding.EncodeToString(b)
+		}
+	}
+	compact := strings.TrimRight(strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, s), "=")
+	for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+		b, err := enc.DecodeString(compact)
+		if err != nil {
+			continue
+		}
+		if len(b) == 32 {
+			return base64.StdEncoding.EncodeToString(b)
+		}
+		trimmed := strings.TrimSpace(string(b))
+		if len(trimmed) == 64 {
+			if hb, err := hex.DecodeString(trimmed); err == nil && len(hb) == 32 {
+				return base64.StdEncoding.EncodeToString(hb)
+			}
+		}
+		break
+	}
+	return s
 }
 
 // Proxy is the normalized 3-layer intermediate proxy model.

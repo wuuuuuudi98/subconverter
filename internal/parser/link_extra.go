@@ -158,20 +158,6 @@ func parseIntList(s string) []int {
 	return out
 }
 
-func parseStringList(s string) []string {
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if t := strings.TrimSpace(p); t != "" {
-			out = append(out, t)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
 func parseWireGuard(link string) (model.Proxy, bool) {
 	u, err := url.Parse(link)
 	if err != nil || u.Hostname() == "" {
@@ -198,7 +184,7 @@ func parseWireGuard(link string) (model.Proxy, bool) {
 		PrivateKey:   priv,
 		PublicKey:    firstQuery(q, "publickey", "public-key", "public_key"),
 		PreSharedKey: firstQuery(q, "presharedkey", "preshared-key", "preshared_key"),
-		AllowedIPs:   parseStringList(firstQuery(q, "allowedips", "allowed-ips", "allowed_ips")),
+		AllowedIPs:   splitCSV(firstQuery(q, "allowedips", "allowed-ips", "allowed_ips")),
 		Reserved:     parseIntList(q.Get("reserved")),
 	}
 	if cfg.PublicKey == "" {
