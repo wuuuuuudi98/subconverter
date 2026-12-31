@@ -20,7 +20,7 @@ const (
 	DefaultMaxSizeBytes = 20 * 1024 * 1024 // 20 MB per log file
 	DefaultMaxBackups   = 5
 	DefaultMaxAge       = 14 * 24 * time.Hour
-	activeLogFilename   = "subconv.log"
+	activeLogFilename   = "subconverter.log"
 )
 
 // Options configures the rotating file logger.
@@ -376,7 +376,7 @@ func (w *RotatingFileWriter) pruneBackupsLocked(base, ext string) {
 
 func (w *RotatingFileWriter) warnWriteError(err error) {
 	w.warnOnce.Do(func() {
-		fmt.Fprintf(os.Stderr, "[subconv] warning: disk log write failed (continuing in-memory): %v\n", err)
+		fmt.Fprintf(os.Stderr, "[subconverter] warning: disk log write failed (continuing in-memory): %v\n", err)
 	})
 }
 

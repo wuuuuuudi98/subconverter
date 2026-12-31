@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func cleanInline(s string) string {

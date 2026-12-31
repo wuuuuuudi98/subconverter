@@ -6,8 +6,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"subconv/internal/model"
-	"subconv/internal/report"
+	"subconverter/internal/model"
+	"subconverter/internal/report"
 )
 
 type yamlMap struct {

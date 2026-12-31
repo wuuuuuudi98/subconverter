@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 const maxURLsPerRequest = 10

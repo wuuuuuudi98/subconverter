@@ -18,30 +18,30 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"subconv/internal/admin"
-	"subconv/internal/config"
-	"subconv/internal/logging"
-	"subconv/internal/metrics"
-	"subconv/internal/server"
+	"subconverter/internal/admin"
+	"subconverter/internal/config"
+	"subconverter/internal/logging"
+	"subconverter/internal/metrics"
+	"subconverter/internal/server"
 )
 
 const (
 	testUUID = "11111111-2222-3333-4444-555555555555"
 )
 
-var subconvEnvKeys = []string{
-	"SUBCONV_ENV_FILE",
-	"SUBCONV_ADDR",
-	"SUBCONV_LOG_DIR",
-	"SUBCONV_LOG_LEVEL",
-	"SUBCONV_ALLOW_GET_FETCH",
-	"SUBCONV_ALLOW_PRIVATE_FETCH",
-	"SUBCONV_MAX_BODY_MB",
-	"SUBCONV_FETCH_TIMEOUT_SEC",
-	"SUBCONV_ADMIN_ENABLED",
-	"SUBCONV_ADMIN_PATH",
-	"SUBCONV_ADMIN_USER",
-	"SUBCONV_ADMIN_SESSION_TTL",
+var subconverterEnvKeys = []string{
+	"SUBCONVERTER_ENV_FILE",
+	"SUBCONVERTER_ADDR",
+	"SUBCONVERTER_LOG_DIR",
+	"SUBCONVERTER_LOG_LEVEL",
+	"SUBCONVERTER_ALLOW_GET_FETCH",
+	"SUBCONVERTER_ALLOW_PRIVATE_FETCH",
+	"SUBCONVERTER_MAX_BODY_MB",
+	"SUBCONVERTER_FETCH_TIMEOUT_SEC",
+	"SUBCONVERTER_ADMIN_ENABLED",
+	"SUBCONVERTER_ADMIN_PATH",
+	"SUBCONVERTER_ADMIN_USER",
+	"SUBCONVERTER_ADMIN_SESSION_TTL",
 }
 
 type testEnv struct {
@@ -56,16 +56,16 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T, envContent string) *testEnv {
 	t.Helper()
-	for _, k := range subconvEnvKeys {
+	for _, k := range subconverterEnvKeys {
 		t.Setenv(k, "")
 	}
 
 	baseDir := t.TempDir()
 	envPath := filepath.Join(baseDir, ".env")
 	if envContent == "" {
-		envContent = "SUBCONV_LOG_LEVEL=info\nSUBCONV_ALLOW_PRIVATE_FETCH=true\n"
-	} else if !strings.Contains(envContent, "SUBCONV_ALLOW_PRIVATE_FETCH") {
-		envContent += "\nSUBCONV_ALLOW_PRIVATE_FETCH=true\n"
+		envContent = "SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ALLOW_PRIVATE_FETCH=true\n"
+	} else if !strings.Contains(envContent, "SUBCONVERTER_ALLOW_PRIVATE_FETCH") {
+		envContent += "\nSUBCONVERTER_ALLOW_PRIVATE_FETCH=true\n"
 	}
 	if err := os.WriteFile(envPath, []byte(envContent), 0o600); err != nil {
 		t.Fatalf("write .env: %v", err)
@@ -136,7 +136,7 @@ func vlessLink(name string) string {
 }
 
 func TestPOSTConvertFormatsAndHeaders(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
 	upstreamHits := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upstreamHits++
@@ -267,7 +267,7 @@ func TestPOSTConvertFormatsAndHeaders(t *testing.T) {
 }
 
 func TestConvertParameterAndMethodErrors(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\nSUBCONV_MAX_BODY_MB=1\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_MAX_BODY_MB=1\n")
 	validBody := ssLink("valid-node", "")
 
 	cases := []struct {
@@ -364,7 +364,7 @@ func TestGETAndHEADConvertIntegration(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
 	u1 := url.QueryEscape(upstream.URL + "/sub1")
 	u2 := url.QueryEscape(upstream.URL + "/sub2")
 
@@ -497,7 +497,7 @@ func TestGETAndHEADConvertIntegration(t *testing.T) {
 }
 
 func TestAdminLoginRateLimit(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
 	badBody := []byte(`{"username":"admin","password":"definitely-wrong-password"}`)
 
 	for i := 1; i <= 11; i++ {
@@ -519,7 +519,7 @@ func TestAdminLoginRateLimit(t *testing.T) {
 }
 
 func TestAdminFullFlow(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\nSUBCONV_ALLOW_GET_FETCH=true\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ALLOW_GET_FETCH=true\n")
 
 	t.Run("unauthenticated admin APIs return 401", func(t *testing.T) {
 		cases := []struct {
@@ -615,7 +615,7 @@ func TestAdminFullFlow(t *testing.T) {
 	}
 
 	// Hot reload .env: edit file and confirm hot fields refresh and admin password stays unchanged.
-	if err := os.WriteFile(env.envPath, []byte("SUBCONV_LOG_LEVEL=info\nSUBCONV_ALLOW_GET_FETCH=true\nSUBCONV_MAX_BODY_MB=37\n"), 0o600); err != nil {
+	if err := os.WriteFile(env.envPath, []byte("SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ALLOW_GET_FETCH=true\nSUBCONVERTER_MAX_BODY_MB=37\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	reloadRec := env.do(http.MethodPost, "/api/admin/reload-env", nil, cookieHdr)
@@ -660,7 +660,7 @@ func TestAdminFullFlow(t *testing.T) {
 }
 
 func TestAdminDisabledReturns404(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\nSUBCONV_ADMIN_ENABLED=false\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ADMIN_ENABLED=false\n")
 	for _, target := range []struct{ method, path string }{
 		{http.MethodGet, "/admin"},
 		{http.MethodGet, "/admin/"},
@@ -689,10 +689,10 @@ func TestZeroBusinessDiskWritesAndLogRedaction(t *testing.T) {
 	secretVLESS := "vless://" + secretUUID + "@secret-vless.example.com:443?security=tls#secret-vless"
 
 	envPath := filepath.Join(envDir, ".env")
-	if err := os.WriteFile(envPath, []byte("SUBCONV_LOG_LEVEL=info\nSUBCONV_ALLOW_PRIVATE_FETCH=true\n"), 0o600); err != nil {
+	if err := os.WriteFile(envPath, []byte("SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ALLOW_PRIVATE_FETCH=true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range subconvEnvKeys {
+	for _, k := range subconverterEnvKeys {
 		t.Setenv(k, "")
 	}
 
@@ -816,18 +816,18 @@ func TestZeroBusinessDiskWritesAndLogRedaction(t *testing.T) {
 		t.Errorf("unexpected cache directory in original cwd: %s", info.ModTime())
 	}
 
-	rawLog, err := os.ReadFile(filepath.Join(workDir, "logs", "subconv.log"))
+	rawLog, err := os.ReadFile(filepath.Join(workDir, "logs", "subconverter.log"))
 	if err != nil {
-		t.Fatalf("read subconv.log: %v", err)
+		t.Fatalf("read subconverter.log: %v", err)
 	}
 	logText := string(rawLog)
 	if logText == "" {
-		t.Fatal("subconv.log is empty")
+		t.Fatal("subconverter.log is empty")
 	}
 
 	for _, secret := range []string{secretToken, secretNodePass, secretUUID, adminPass, "ss-pass"} {
 		if strings.Contains(logText, secret) {
-			t.Errorf("log redaction failure: secret %q found in subconv.log", secret)
+			t.Errorf("log redaction failure: secret %q found in subconverter.log", secret)
 		}
 	}
 
@@ -850,7 +850,7 @@ func TestZeroBusinessDiskWritesAndLogRedaction(t *testing.T) {
 }
 
 func TestSSRFPrivateIPBlockedByDefault(t *testing.T) {
-	env := newTestEnv(t, "SUBCONV_LOG_LEVEL=info\nSUBCONV_ALLOW_PRIVATE_FETCH=false\n")
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_ALLOW_PRIVATE_FETCH=false\n")
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, ssLink("local-ssrf", ""))
 	}))
@@ -919,8 +919,8 @@ func TestGetURLCountCapAndAdminPathConflict(t *testing.T) {
 
 	dir := t.TempDir()
 	badEnv := filepath.Join(dir, ".env")
-	_ = os.WriteFile(badEnv, []byte("SUBCONV_ADMIN_PATH=/api/admin\n"), 0o600)
+	_ = os.WriteFile(badEnv, []byte("SUBCONVERTER_ADMIN_PATH=/api/admin\n"), 0o600)
 	if _, _, err := config.Load(config.Overrides{EnvFile: badEnv}); err == nil {
-		t.Errorf("expected config.Load error for reserved SUBCONV_ADMIN_PATH=/api/admin")
+		t.Errorf("expected config.Load error for reserved SUBCONVERTER_ADMIN_PATH=/api/admin")
 	}
 }

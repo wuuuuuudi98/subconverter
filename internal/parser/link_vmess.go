@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func jsonString(m map[string]any, keys ...string) string {

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	DefaultUserAgent = "subconv/1.0"
+	DefaultUserAgent = "subconverter/1.0"
 	maxRedirects     = 5
 )
 

@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"subconv/internal/config"
+	"subconverter/internal/config"
 )
 
 const (
-	SessionCookieName = "subconv_admin_session"
+	SessionCookieName = "subconverter_admin_session"
 	loginWindow       = 5 * time.Minute
 	maxLoginFailures  = 10
 )

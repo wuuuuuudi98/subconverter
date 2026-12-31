@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func parseSOCKS(link string) (model.Proxy, bool) {

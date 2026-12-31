@@ -1,4 +1,4 @@
-module subconv
+module subconverter
 
 go 1.21
 

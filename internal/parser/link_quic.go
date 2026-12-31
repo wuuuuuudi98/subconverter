@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func formatBandwidth(primary, mbps string) string {

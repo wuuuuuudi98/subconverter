@@ -3,7 +3,7 @@ package emit
 import (
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 type vlessTransportRule struct {

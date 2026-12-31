@@ -7,23 +7,23 @@ import (
 	"testing"
 )
 
-var allSubconvEnvKeys = []string{
-	"SUBCONV_ENV_FILE",
-	"SUBCONV_ADDR",
-	"SUBCONV_LOG_DIR",
-	"SUBCONV_LOG_LEVEL",
-	"SUBCONV_ALLOW_GET_FETCH",
-	"SUBCONV_MAX_BODY_MB",
-	"SUBCONV_FETCH_TIMEOUT_SEC",
-	"SUBCONV_ADMIN_ENABLED",
-	"SUBCONV_ADMIN_PATH",
-	"SUBCONV_ADMIN_USER",
-	"SUBCONV_ADMIN_SESSION_TTL",
+var allSubconverterEnvKeys = []string{
+	"SUBCONVERTER_ENV_FILE",
+	"SUBCONVERTER_ADDR",
+	"SUBCONVERTER_LOG_DIR",
+	"SUBCONVERTER_LOG_LEVEL",
+	"SUBCONVERTER_ALLOW_GET_FETCH",
+	"SUBCONVERTER_MAX_BODY_MB",
+	"SUBCONVERTER_FETCH_TIMEOUT_SEC",
+	"SUBCONVERTER_ADMIN_ENABLED",
+	"SUBCONVERTER_ADMIN_PATH",
+	"SUBCONVERTER_ADMIN_USER",
+	"SUBCONVERTER_ADMIN_SESSION_TTL",
 }
 
-func clearSubconvEnv(t *testing.T) {
+func clearSubconverterEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range allSubconvEnvKeys {
+	for _, k := range allSubconverterEnvKeys {
 		t.Setenv(k, "")
 	}
 }
@@ -43,13 +43,13 @@ func intPtr(n int) *int       { return &n }
 func TestParseEnvFile(t *testing.T) {
 	path := writeEnv(t,
 		"\uFEFF# top comment\r\n"+
-			"SUBCONV_ADDR=:18080\r\n"+
-			"export SUBCONV_LOG_LEVEL=\"debug\"\n"+
-			"SUBCONV_ADMIN_USER='operator'\n"+
-			"SUBCONV_MAX_BODY_MB=42 # inline comment\n"+
-			"SUBCONV_FETCH_TIMEOUT_SEC=30# no space hash kept\n"+
-			"   export   SUBCONV_LOG_DIR   =   \"C:/logs with space\"   \n"+
-			"# SUBCONV_ADMIN_ENABLED=false\n"+
+			"SUBCONVERTER_ADDR=:18080\r\n"+
+			"export SUBCONVERTER_LOG_LEVEL=\"debug\"\n"+
+			"SUBCONVERTER_ADMIN_USER='operator'\n"+
+			"SUBCONVERTER_MAX_BODY_MB=42 # inline comment\n"+
+			"SUBCONVERTER_FETCH_TIMEOUT_SEC=30# no space hash kept\n"+
+			"   export   SUBCONVERTER_LOG_DIR   =   \"C:/logs with space\"   \n"+
+			"# SUBCONVERTER_ADMIN_ENABLED=false\n"+
 			"INVALID_LINE_WITHOUT_EQUALS\n"+
 			"=missing_key\n",
 	)
@@ -59,22 +59,22 @@ func TestParseEnvFile(t *testing.T) {
 		t.Fatalf("ParseEnvFile() err=%v loaded=%v", err, loaded)
 	}
 	want := map[string]string{
-		"SUBCONV_ADDR":              ":18080",
-		"SUBCONV_LOG_LEVEL":         "debug",
-		"SUBCONV_ADMIN_USER":        "operator",
-		"SUBCONV_MAX_BODY_MB":       "42",
-		"SUBCONV_FETCH_TIMEOUT_SEC": "30# no space hash kept",
+		"SUBCONVERTER_ADDR":              ":18080",
+		"SUBCONVERTER_LOG_LEVEL":         "debug",
+		"SUBCONVERTER_ADMIN_USER":        "operator",
+		"SUBCONVERTER_MAX_BODY_MB":       "42",
+		"SUBCONVERTER_FETCH_TIMEOUT_SEC": "30# no space hash kept",
 	}
 	for k, v := range want {
 		if vals[k] != v {
 			t.Errorf("vals[%q] = %q, want %q", k, vals[k], v)
 		}
 	}
-	if vals["SUBCONV_LOG_DIR"] != "C:/logs with space" {
-		t.Errorf("padded export/quoted SUBCONV_LOG_DIR = %q", vals["SUBCONV_LOG_DIR"])
+	if vals["SUBCONVERTER_LOG_DIR"] != "C:/logs with space" {
+		t.Errorf("padded export/quoted SUBCONVERTER_LOG_DIR = %q", vals["SUBCONVERTER_LOG_DIR"])
 	}
-	if _, exists := vals["SUBCONV_ADMIN_ENABLED"]; exists {
-		t.Errorf("commented key parsed: %q", vals["SUBCONV_ADMIN_ENABLED"])
+	if _, exists := vals["SUBCONVERTER_ADMIN_ENABLED"]; exists {
+		t.Errorf("commented key parsed: %q", vals["SUBCONVERTER_ADMIN_ENABLED"])
 	}
 
 	missing, loaded, err := ParseEnvFile(filepath.Join(t.TempDir(), "nonexistent.env"))
@@ -85,11 +85,11 @@ func TestParseEnvFile(t *testing.T) {
 
 func TestLoadPrecedenceAndPassword(t *testing.T) {
 	t.Run("OS env overrides .env and CLI overrides OS env", func(t *testing.T) {
-		clearSubconvEnv(t)
-		envPath := writeEnv(t, "SUBCONV_ADDR=:17001\nSUBCONV_LOG_LEVEL=warn\nSUBCONV_MAX_BODY_MB=33\nSUBCONV_ADMIN_USER=fileuser\n")
+		clearSubconverterEnv(t)
+		envPath := writeEnv(t, "SUBCONVERTER_ADDR=:17001\nSUBCONVERTER_LOG_LEVEL=warn\nSUBCONVERTER_MAX_BODY_MB=33\nSUBCONVERTER_ADMIN_USER=fileuser\n")
 
-		t.Setenv("SUBCONV_ADDR", ":17002")
-		t.Setenv("SUBCONV_LOG_LEVEL", "info")
+		t.Setenv("SUBCONVERTER_ADDR", ":17002")
+		t.Setenv("SUBCONVERTER_LOG_LEVEL", "info")
 
 		m, pw, err := Load(Overrides{EnvFile: envPath, LogLevel: "ERROR"})
 		if err != nil {
@@ -114,8 +114,8 @@ func TestLoadPrecedenceAndPassword(t *testing.T) {
 	})
 
 	t.Run("runtime password is random and at least 24 chars", func(t *testing.T) {
-		clearSubconvEnv(t)
-		envPath := writeEnv(t, "SUBCONV_LOG_LEVEL=info\n")
+		clearSubconverterEnv(t)
+		envPath := writeEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
 		m1, pw1, err := Load(Overrides{EnvFile: envPath})
 		if err != nil {
 			t.Fatal(err)
@@ -136,8 +136,8 @@ func TestLoadPrecedenceAndPassword(t *testing.T) {
 	})
 
 	t.Run("no password generated when admin disabled", func(t *testing.T) {
-		clearSubconvEnv(t)
-		envPath := writeEnv(t, "SUBCONV_ADMIN_ENABLED=false\n")
+		clearSubconverterEnv(t)
+		envPath := writeEnv(t, "SUBCONVERTER_ADMIN_ENABLED=false\n")
 		m, pw, err := Load(Overrides{EnvFile: envPath})
 		if err != nil {
 			t.Fatal(err)
@@ -170,8 +170,8 @@ func TestUpdateRuntimeValidation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			clearSubconvEnv(t)
-			envPath := writeEnv(t, "SUBCONV_LOG_LEVEL=info\n")
+			clearSubconverterEnv(t)
+			envPath := writeEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
 			m, _, err := Load(Overrides{EnvFile: envPath})
 			if err != nil {
 				t.Fatal(err)
@@ -194,8 +194,8 @@ func TestUpdateRuntimeValidation(t *testing.T) {
 }
 
 func TestReloadEnvAndHooks(t *testing.T) {
-	clearSubconvEnv(t)
-	envPath := writeEnv(t, "SUBCONV_ADDR=:18080\nSUBCONV_LOG_LEVEL=info\nSUBCONV_MAX_BODY_MB=20\n")
+	clearSubconverterEnv(t)
+	envPath := writeEnv(t, "SUBCONVERTER_ADDR=:18080\nSUBCONVERTER_LOG_LEVEL=info\nSUBCONVERTER_MAX_BODY_MB=20\n")
 
 	m, pw, err := Load(Overrides{EnvFile: envPath, Addr: ":19090"})
 	if err != nil {
@@ -212,7 +212,7 @@ func TestReloadEnvAndHooks(t *testing.T) {
 		return nil
 	})
 
-	if err := os.WriteFile(envPath, []byte("SUBCONV_ADDR=:29999\nSUBCONV_LOG_LEVEL=debug\nSUBCONV_MAX_BODY_MB=55\n"), 0o600); err != nil {
+	if err := os.WriteFile(envPath, []byte("SUBCONVERTER_ADDR=:29999\nSUBCONVERTER_LOG_LEVEL=debug\nSUBCONVERTER_MAX_BODY_MB=55\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

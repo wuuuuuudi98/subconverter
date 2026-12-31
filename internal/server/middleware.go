@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"subconv/internal/logging"
+	"subconverter/internal/logging"
 )
 
 type contextKey int

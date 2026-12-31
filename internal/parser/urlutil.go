@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func decodeBase64(s string) (string, bool) {

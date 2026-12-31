@@ -7,9 +7,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"subconv/internal/emit"
-	"subconv/internal/model"
-	"subconv/internal/report"
+	"subconverter/internal/emit"
+	"subconverter/internal/model"
+	"subconverter/internal/report"
 )
 
 const (

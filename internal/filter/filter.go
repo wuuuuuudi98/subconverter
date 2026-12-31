@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func Apply(nodes []model.Proxy, includes, excludes []*regexp.Regexp) []model.Proxy {

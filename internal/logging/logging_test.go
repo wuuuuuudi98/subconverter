@@ -87,7 +87,7 @@ func TestSanitizeLogValue(t *testing.T) {
 func TestRotatingFileWriter(t *testing.T) {
 	dir := t.TempDir()
 	const maxSize = 80
-	w, err := NewRotatingFileWriter(dir, "subconv.log", maxSize, 2, time.Hour)
+	w, err := NewRotatingFileWriter(dir, "subconverter.log", maxSize, 2, time.Hour)
 	if err != nil {
 		t.Fatalf("NewRotatingFileWriter: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestRotatingFileWriter(t *testing.T) {
 	}
 
 	// On Windows, removing the file succeeds only if the handle is fully released.
-	activePath := filepath.Join(dir, "subconv.log")
+	activePath := filepath.Join(dir, "subconverter.log")
 	if _, err := os.Stat(activePath); err != nil {
 		t.Fatalf("active log missing after close: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestRotatingFileWriter(t *testing.T) {
 	backupCount := 0
 	totalFiles := 0
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "subconv-") && strings.HasSuffix(e.Name(), ".log") {
+		if strings.HasPrefix(e.Name(), "subconverter-") && strings.HasSuffix(e.Name(), ".log") {
 			backupCount++
 		}
 		if strings.HasSuffix(e.Name(), ".log") {
@@ -146,7 +146,7 @@ func TestRotatingFileWriter(t *testing.T) {
 
 func TestRotatingFileWriterReopenAfterClose(t *testing.T) {
 	dir := t.TempDir()
-	w, err := NewRotatingFileWriter(dir, "subconv.log", 1024, 2, time.Hour)
+	w, err := NewRotatingFileWriter(dir, "subconverter.log", 1024, 2, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestRotatingFileWriterReopenAfterClose(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "subconv.log"))
+	data, err := os.ReadFile(filepath.Join(dir, "subconverter.log"))
 	if err != nil {
 		t.Fatal(err)
 	}

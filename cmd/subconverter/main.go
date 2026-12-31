@@ -12,17 +12,17 @@ import (
 	"syscall"
 	"time"
 
-	"subconv/internal/config"
-	"subconv/internal/logging"
-	"subconv/internal/metrics"
-	"subconv/internal/server"
+	"subconverter/internal/config"
+	"subconverter/internal/logging"
+	"subconverter/internal/metrics"
+	"subconverter/internal/server"
 )
 
 func main() {
-	envFile := flag.String("env-file", "", "path to .env configuration file (default .env or SUBCONV_ENV_FILE)")
-	addr := flag.String("addr", "", "HTTP listen address (overrides SUBCONV_ADDR)")
-	logDir := flag.String("log-dir", "", "log directory (overrides SUBCONV_LOG_DIR)")
-	logLevel := flag.String("log-level", "", "log level: debug|info|warn|error (overrides SUBCONV_LOG_LEVEL)")
+	envFile := flag.String("env-file", "", "path to .env configuration file (default .env or SUBCONVERTER_ENV_FILE)")
+	addr := flag.String("addr", "", "HTTP listen address (overrides SUBCONVERTER_ADDR)")
+	logDir := flag.String("log-dir", "", "log directory (overrides SUBCONVERTER_LOG_DIR)")
+	logLevel := flag.String("log-level", "", "log level: debug|info|warn|error (overrides SUBCONVERTER_LOG_LEVEL)")
 	flag.Parse()
 
 	cfgMgr, generatedPassword, err := config.Load(config.Overrides{
@@ -32,7 +32,7 @@ func main() {
 		LogLevel: *logLevel,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "subconv: failed to load config: %v\n", err)
+		fmt.Fprintf(os.Stderr, "subconverter: failed to load config: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -43,7 +43,7 @@ func main() {
 		AlsoStderr: true,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "subconv: failed to init logging: %v\n", err)
+		fmt.Fprintf(os.Stderr, "subconverter: failed to init logging: %v\n", err)
 		os.Exit(1)
 	}
 	defer logMgr.Close()
@@ -53,7 +53,7 @@ func main() {
 	if cfg.AdminEnabled {
 		adminURL := buildAdminURL(cfg.Addr, cfg.AdminPath)
 		fmt.Fprintln(os.Stdout, "============================================================")
-		fmt.Fprintln(os.Stdout, " subconv Admin Dashboard")
+		fmt.Fprintln(os.Stdout, " subconverter Admin Dashboard")
 		fmt.Fprintf(os.Stdout, "   Admin URL : %s\n", adminURL)
 		fmt.Fprintf(os.Stdout, "   Username  : %s\n", cfg.AdminUser)
 		fmt.Fprintf(os.Stdout, "   Password  : %s\n", generatedPassword)

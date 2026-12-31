@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"subconv/internal/config"
-	"subconv/internal/logging"
-	"subconv/internal/metrics"
+	"subconverter/internal/config"
+	"subconverter/internal/logging"
+	"subconverter/internal/metrics"
 )
 
 type Handler struct {

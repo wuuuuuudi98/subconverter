@@ -3,7 +3,7 @@ package parser
 import (
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 type ParseResult struct {

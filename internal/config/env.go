@@ -76,7 +76,7 @@ type Manager struct {
 func Load(ov Overrides) (*Manager, string, error) {
 	envFile := strings.TrimSpace(ov.EnvFile)
 	if envFile == "" {
-		if fromEnv := strings.TrimSpace(os.Getenv("SUBCONV_ENV_FILE")); fromEnv != "" {
+		if fromEnv := strings.TrimSpace(os.Getenv("SUBCONVERTER_ENV_FILE")); fromEnv != "" {
 			envFile = fromEnv
 		} else {
 			envFile = ".env"
@@ -315,16 +315,16 @@ func buildConfig(ov Overrides) (Config, error) {
 	cfg := Config{
 		EnvFile:           ov.EnvFile,
 		EnvFileLoaded:     loaded,
-		Addr:              get("SUBCONV_ADDR", DefaultAddr),
-		LogDir:            get("SUBCONV_LOG_DIR", DefaultLogDir),
-		LogLevel:          strings.ToLower(get("SUBCONV_LOG_LEVEL", DefaultLogLevel)),
+		Addr:              get("SUBCONVERTER_ADDR", DefaultAddr),
+		LogDir:            get("SUBCONVERTER_LOG_DIR", DefaultLogDir),
+		LogLevel:          strings.ToLower(get("SUBCONVERTER_LOG_LEVEL", DefaultLogLevel)),
 		AllowGetFetch:     DefaultAllowGetFetch,
 		AllowPrivateFetch: DefaultAllowPrivateFetch,
 		MaxBodyMB:         DefaultMaxBodyMB,
 		FetchTimeoutSec:   DefaultFetchTimeoutSec,
 		AdminEnabled:      DefaultAdminEnabled,
-		AdminPath:         get("SUBCONV_ADMIN_PATH", DefaultAdminPath),
-		AdminUser:         get("SUBCONV_ADMIN_USER", DefaultAdminUser),
+		AdminPath:         get("SUBCONVERTER_ADMIN_PATH", DefaultAdminPath),
+		AdminUser:         get("SUBCONVERTER_ADMIN_USER", DefaultAdminUser),
 		AdminSessionTTL:   DefaultAdminSessionTTL,
 		LastReloadedAt:    time.Now().UTC(),
 	}
@@ -340,45 +340,45 @@ func buildConfig(ov Overrides) (Config, error) {
 	}
 
 	if !isValidLogLevel(cfg.LogLevel) {
-		return Config{}, fmt.Errorf("invalid SUBCONV_LOG_LEVEL %q", cfg.LogLevel)
+		return Config{}, fmt.Errorf("invalid SUBCONVERTER_LOG_LEVEL %q", cfg.LogLevel)
 	}
 
-	if raw := get("SUBCONV_ALLOW_GET_FETCH", ""); raw != "" {
+	if raw := get("SUBCONVERTER_ALLOW_GET_FETCH", ""); raw != "" {
 		b, err := strconv.ParseBool(raw)
 		if err != nil {
-			return Config{}, fmt.Errorf("invalid SUBCONV_ALLOW_GET_FETCH %q: %w", raw, err)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_ALLOW_GET_FETCH %q: %w", raw, err)
 		}
 		cfg.AllowGetFetch = b
 	}
 
-	if raw := get("SUBCONV_ALLOW_PRIVATE_FETCH", ""); raw != "" {
+	if raw := get("SUBCONVERTER_ALLOW_PRIVATE_FETCH", ""); raw != "" {
 		b, err := strconv.ParseBool(raw)
 		if err != nil {
-			return Config{}, fmt.Errorf("invalid SUBCONV_ALLOW_PRIVATE_FETCH %q: %w", raw, err)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_ALLOW_PRIVATE_FETCH %q: %w", raw, err)
 		}
 		cfg.AllowPrivateFetch = b
 	}
 
-	if raw := get("SUBCONV_MAX_BODY_MB", ""); raw != "" {
+	if raw := get("SUBCONVERTER_MAX_BODY_MB", ""); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 100 {
-			return Config{}, fmt.Errorf("invalid SUBCONV_MAX_BODY_MB %q (must be 1..100)", raw)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_MAX_BODY_MB %q (must be 1..100)", raw)
 		}
 		cfg.MaxBodyMB = n
 	}
 
-	if raw := get("SUBCONV_FETCH_TIMEOUT_SEC", ""); raw != "" {
+	if raw := get("SUBCONVERTER_FETCH_TIMEOUT_SEC", ""); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 120 {
-			return Config{}, fmt.Errorf("invalid SUBCONV_FETCH_TIMEOUT_SEC %q (must be 1..120)", raw)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_FETCH_TIMEOUT_SEC %q (must be 1..120)", raw)
 		}
 		cfg.FetchTimeoutSec = n
 	}
 
-	if raw := get("SUBCONV_ADMIN_ENABLED", ""); raw != "" {
+	if raw := get("SUBCONVERTER_ADMIN_ENABLED", ""); raw != "" {
 		b, err := strconv.ParseBool(raw)
 		if err != nil {
-			return Config{}, fmt.Errorf("invalid SUBCONV_ADMIN_ENABLED %q: %w", raw, err)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_ADMIN_ENABLED %q: %w", raw, err)
 		}
 		cfg.AdminEnabled = b
 	}
@@ -386,13 +386,13 @@ func buildConfig(ov Overrides) (Config, error) {
 	cfg.AdminPath = normalizeAdminPath(cfg.AdminPath)
 	if cfg.AdminPath == "/api/convert" || cfg.AdminPath == "/healthz" || cfg.AdminPath == "/" ||
 		cfg.AdminPath == "/index.html" || cfg.AdminPath == "/api/admin" || strings.HasPrefix(cfg.AdminPath, "/api/admin/") {
-		return Config{}, fmt.Errorf("invalid SUBCONV_ADMIN_PATH %q: conflicts with reserved route", cfg.AdminPath)
+		return Config{}, fmt.Errorf("invalid SUBCONVERTER_ADMIN_PATH %q: conflicts with reserved route", cfg.AdminPath)
 	}
 
-	if raw := get("SUBCONV_ADMIN_SESSION_TTL", ""); raw != "" {
+	if raw := get("SUBCONVERTER_ADMIN_SESSION_TTL", ""); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil || d < time.Minute || d > 7*24*time.Hour {
-			return Config{}, fmt.Errorf("invalid SUBCONV_ADMIN_SESSION_TTL %q (must be 1m..168h)", raw)
+			return Config{}, fmt.Errorf("invalid SUBCONVERTER_ADMIN_SESSION_TTL %q (must be 1m..168h)", raw)
 		}
 		cfg.AdminSessionTTL = d
 	}

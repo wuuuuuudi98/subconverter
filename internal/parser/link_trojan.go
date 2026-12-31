@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func parseTrojan(link string) (model.Proxy, bool) {

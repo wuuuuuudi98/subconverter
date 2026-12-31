@@ -1,0 +1,30 @@
+services:
+  subconverter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: subconverter:latest
+    container_name: subconverter
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    environment:
+      # 固定容器内部监听与日志目录，宿主机映射端口请通过 HOST_PORT 调整
+      SUBCONVERTER_ADDR: ":8080"
+      SUBCONVERTER_LOG_DIR: "/app/logs"
+      TZ: "${TZ:-Asia/Shanghai}"
+    # 只读根文件系统，从容器层强制保证仅 /app/logs 允许写入
+    read_only: true
+    volumes:
+      # 只读挂载 .env：支持宿主机修改后在 /admin 一键热重载，且容器无法改写 .env
+      - ./.env:/app/.env:ro
+      - subconverter_logs:/app/logs
+      # 如需挂载宿主机日志目录，请替换上一行并先执行: mkdir -p ./logs && chown -R 10001:10001 ./logs
+      # - ./logs:/app/logs
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  subconverter_logs:

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"subconv/internal/model"
-	"subconv/internal/report"
+	"subconverter/internal/model"
+	"subconverter/internal/report"
 )
 
 // Snapshot is a JSON-safe runtime metrics view for the Admin dashboard.

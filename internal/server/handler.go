@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"subconv/internal/admin"
-	"subconv/internal/config"
-	"subconv/internal/emit"
-	"subconv/internal/fetch"
-	"subconv/internal/filter"
-	"subconv/internal/logging"
-	"subconv/internal/metrics"
-	"subconv/internal/model"
-	"subconv/internal/parser"
-	"subconv/internal/report"
+	"subconverter/internal/admin"
+	"subconverter/internal/config"
+	"subconverter/internal/emit"
+	"subconverter/internal/fetch"
+	"subconverter/internal/filter"
+	"subconverter/internal/logging"
+	"subconverter/internal/metrics"
+	"subconverter/internal/model"
+	"subconverter/internal/parser"
+	"subconverter/internal/report"
 )
 
 func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store) http.Handler {

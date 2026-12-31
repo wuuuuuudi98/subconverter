@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"subconv/internal/model"
-	"subconv/internal/report"
+	"subconverter/internal/model"
+	"subconverter/internal/report"
 )
 
 const (

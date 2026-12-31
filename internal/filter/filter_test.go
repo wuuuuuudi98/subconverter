@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"subconv/internal/model"
+	"subconverter/internal/model"
 )
 
 func node(name string) model.Proxy {
