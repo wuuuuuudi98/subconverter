@@ -26,20 +26,33 @@ type surgeNodeResult struct {
 	degrades []string
 }
 
-func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (string, report.Report) {
-	policy := surgePolicyFor(ver)
+type surgeNodesBuild struct {
+	proxyLines    []string
+	exportedNames []string
+	wgBlocks      []surgeWireGuardBlock
+	keystoreLines map[string]string
+	keystoreOrder []string
+}
+
+func buildSurgeNodes(nodes []model.Proxy, policy surgePolicy, listOnly bool) (surgeNodesBuild, report.Report) {
 	rep := report.New()
+	out := surgeNodesBuild{keystoreLines: make(map[string]string)}
+
+	inputNames := make(map[string]int, len(nodes))
+	for i, n := range nodes {
+		inputNames[defaultNodeName(n, i)]++
+	}
+
+	type candidate struct {
+		idx      int
+		origName string
+		name     string
+		node     model.Proxy
+		res      surgeNodeResult
+	}
 
 	usedProxyNames := make(map[string]bool)
-	usedWGSections := make(map[string]bool)
-	usedKeystores := make(map[string]bool)
-	keystoreByPEM := make(map[string]string)
-
-	var proxyLines []string
-	var exportedNames []string
-	var wgBlocks []surgeWireGuardBlock
-	keystoreLines := make(map[string]string)
-	var keystoreOrder []string
+	var cands []candidate
 
 	for i, n := range nodes {
 		baseName := defaultNodeName(n, i)
@@ -48,26 +61,84 @@ func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (s
 			rep.AddSkip(reason)
 			continue
 		}
-
+		if listOnly {
+			if res.wgLines != nil {
+				rep.AddSkip("surge_list_wireguard_unsupported")
+				continue
+			}
+			if res.pem != "" {
+				rep.AddSkip("surge_list_keystore_unsupported")
+				continue
+			}
+		}
 		proxyName := dedupName(baseName, usedProxyNames)
-		args := append([]string(nil), res.args...)
+		cands = append(cands, candidate{idx: i, origName: baseName, name: proxyName, node: n, res: res})
+	}
+
+	// Fixed-point validation and rewrite of underlying-proxy references within this batch.
+	for {
+		exportedByOrig := make(map[string][]string, len(cands))
+		exportedFinal := make(map[string]bool, len(cands))
+		for _, c := range cands {
+			exportedByOrig[c.origName] = append(exportedByOrig[c.origName], c.name)
+			exportedFinal[c.name] = true
+		}
+		changed := false
+		kept := make([]candidate, 0, len(cands))
+		for _, c := range cands {
+			up := c.node.UnderlyingProxy
+			if up == "" || inputNames[up] == 0 {
+				kept = append(kept, c)
+				continue
+			}
+			finals := exportedByOrig[up]
+			if len(finals) == 1 {
+				if finals[0] != up {
+					c.node.UnderlyingProxy = finals[0]
+					if rebuilt, reason := buildSurgeNode(policy, c.node); reason == "" {
+						c.res = rebuilt
+					}
+				}
+				kept = append(kept, c)
+			} else if len(finals) > 1 {
+				rep.AddSkip("underlying_proxy_ambiguous")
+				changed = true
+			} else if exportedFinal[up] {
+				kept = append(kept, c)
+			} else {
+				rep.AddSkip("underlying_proxy_missing")
+				changed = true
+			}
+		}
+		cands = kept
+		if !changed {
+			break
+		}
+	}
+
+	usedWGSections := make(map[string]bool)
+	usedKeystores := make(map[string]bool)
+	keystoreByPEM := make(map[string]string)
+
+	for _, c := range cands {
+		args := append([]string(nil), c.res.args...)
 
 		wgSecName := ""
-		if res.wgLines != nil {
-			secBase := sanitizeToken(baseName, "wireguard")
+		if c.res.wgLines != nil {
+			secBase := sanitizeToken(c.origName, "wireguard")
 			wgSecName = dedupName(secBase, usedWGSections)
-			wgBlocks = append(wgBlocks, surgeWireGuardBlock{sectionName: wgSecName, lines: res.wgLines})
+			out.wgBlocks = append(out.wgBlocks, surgeWireGuardBlock{sectionName: wgSecName, lines: c.res.wgLines})
 		}
 
 		ksEntryName := ""
-		if res.pem != "" {
-			ksName, ok := keystoreByPEM[res.pem]
+		if c.res.pem != "" {
+			ksName, ok := keystoreByPEM[c.res.pem]
 			if !ok {
-				ksBase := "ssh-" + sanitizeToken(baseName, strconv.Itoa(i+1))
+				ksBase := "ssh-" + sanitizeToken(c.origName, strconv.Itoa(c.idx+1))
 				ksName = dedupName(ksBase, usedKeystores)
-				keystoreByPEM[res.pem] = ksName
-				keystoreLines[ksName] = ksName + " = type=openssh-private-key, base64=" + base64.StdEncoding.EncodeToString([]byte(res.pem))
-				keystoreOrder = append(keystoreOrder, ksName)
+				keystoreByPEM[c.res.pem] = ksName
+				out.keystoreLines[ksName] = ksName + " = type=openssh-private-key, base64=" + base64.StdEncoding.EncodeToString([]byte(c.res.pem))
+				out.keystoreOrder = append(out.keystoreOrder, ksName)
 			}
 			ksEntryName = ksName
 		}
@@ -82,14 +153,52 @@ func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (s
 			args[j] = a
 		}
 
-		line := surgePolicyName(proxyName) + " = " + strings.Join(args, ", ")
-		proxyLines = append(proxyLines, line)
-		exportedNames = append(exportedNames, proxyName)
+		line := surgePolicyName(c.name) + " = " + strings.Join(args, ", ")
+		out.proxyLines = append(out.proxyLines, line)
+		out.exportedNames = append(out.exportedNames, c.name)
 		rep.AddExported()
-		for _, d := range res.degrades {
+		for _, d := range c.res.degrades {
 			rep.AddDegrade(d)
 		}
 	}
+
+	return out, rep
+}
+
+func writeSurgeAuxSections(b *strings.Builder, nb surgeNodesBuild) {
+	if len(nb.wgBlocks) > 0 {
+		for _, blk := range nb.wgBlocks {
+			b.WriteString("\n[WireGuard ")
+			b.WriteString(blk.sectionName)
+			b.WriteString("]\n")
+			for _, l := range blk.lines {
+				b.WriteString(l)
+				b.WriteString("\n")
+			}
+		}
+	}
+
+	if len(nb.keystoreOrder) > 0 {
+		b.WriteString("\n[Keystore]\n")
+		for _, name := range nb.keystoreOrder {
+			b.WriteString(nb.keystoreLines[name])
+			b.WriteString("\n")
+		}
+	}
+}
+
+func ExportSurgeList(nodes []model.Proxy, ver model.SurgeVer) (string, report.Report) {
+	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), true)
+	var b strings.Builder
+	for _, l := range nb.proxyLines {
+		b.WriteString(l)
+		b.WriteString("\n")
+	}
+	return b.String(), rep
+}
+
+func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (string, report.Report) {
+	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), false)
 
 	var b strings.Builder
 	if strings.TrimSpace(managedLine) != "" {
@@ -102,7 +211,7 @@ func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (s
 	b.WriteString("dns-server = 223.5.5.5, 119.29.29.29\n\n")
 
 	b.WriteString("[Proxy]\n")
-	for _, l := range proxyLines {
+	for _, l := range nb.proxyLines {
 		b.WriteString(l)
 		b.WriteString("\n")
 	}
@@ -110,7 +219,7 @@ func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (s
 
 	b.WriteString("[Proxy Group]\n")
 	groupItems := []string{"select", "DIRECT"}
-	for _, name := range exportedNames {
+	for _, name := range nb.exportedNames {
 		groupItems = append(groupItems, surgeValue(name))
 	}
 	b.WriteString("Proxy = " + strings.Join(groupItems, ", ") + "\n\n")
@@ -119,25 +228,7 @@ func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (s
 	b.WriteString("GEOIP,CN,DIRECT\n")
 	b.WriteString("FINAL,Proxy\n")
 
-	if len(wgBlocks) > 0 {
-		for _, blk := range wgBlocks {
-			b.WriteString("\n[WireGuard ")
-			b.WriteString(blk.sectionName)
-			b.WriteString("]\n")
-			for _, l := range blk.lines {
-				b.WriteString(l)
-				b.WriteString("\n")
-			}
-		}
-	}
-
-	if len(keystoreOrder) > 0 {
-		b.WriteString("\n[Keystore]\n")
-		for _, name := range keystoreOrder {
-			b.WriteString(keystoreLines[name])
-			b.WriteString("\n")
-		}
-	}
+	writeSurgeAuxSections(&b, nb)
 
 	return b.String(), rep
 }
@@ -150,9 +241,21 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 		if strings.TrimSpace(n.Server) == "" {
 			return res, "missing_server"
 		}
+		if hasLineControlChar(n.Server) {
+			return res, "invalid_control_char"
+		}
+		if hasSurgeDelimiter(n.Server) {
+			return res, "invalid_server"
+		}
 		if !n.ValidPort() {
 			return res, "invalid_port"
 		}
+	}
+	if hasSurgeControlFields(n) {
+		return res, "invalid_control_char"
+	}
+	if n.TLS.ShadowTLS != nil && len(n.TLS.ShadowTLS.ExtraOpts) > 0 {
+		return res, "shadow_tls_extra_opts_unsupported"
 	}
 	if reason := p.protocolSkipReason(n.Type); reason != "" {
 		return res, reason
@@ -721,10 +824,30 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 		if cfg.PrivateKey == "" {
 			return res, "missing_private_key"
 		}
+		if hasLineControlChar(cfg.PrivateKey) {
+			return res, "invalid_control_char"
+		}
+		if hasSurgeWGKeyDelimiter(cfg.PrivateKey) {
+			return res, "invalid_wireguard_field"
+		}
 		selfIP := stripCIDR(cfg.SelfIP)
 		selfIPv6 := stripCIDR(cfg.SelfIPv6)
 		if selfIP == "" && selfIPv6 == "" {
 			return res, "wireguard_missing_self_ip"
+		}
+		if hasLineControlChar(selfIP) || hasLineControlChar(selfIPv6) {
+			return res, "invalid_control_char"
+		}
+		if hasSurgeDelimiter(selfIP) || hasSurgeDelimiter(selfIPv6) {
+			return res, "invalid_wireguard_field"
+		}
+		for _, d := range cfg.DNS {
+			if hasLineControlChar(d) {
+				return res, "invalid_control_char"
+			}
+			if hasSurgeDelimiter(d) {
+				return res, "invalid_wireguard_field"
+			}
 		}
 		mtu := cfg.MTU
 		if mtu != 0 && (mtu < 576 || mtu > 1420) {
@@ -798,6 +921,17 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 		for _, ps := range peers {
 			if ps.pub == "" {
 				return res, "missing_public_key"
+			}
+			if hasLineControlChar(ps.host) || hasLineControlChar(ps.pub) || hasLineControlChar(ps.psk) {
+				return res, "invalid_control_char"
+			}
+			if hasSurgeDelimiter(ps.host) || hasSurgeWGKeyDelimiter(ps.pub) || hasSurgeWGKeyDelimiter(ps.psk) {
+				return res, "invalid_wireguard_field"
+			}
+			for _, a := range ps.allowed {
+				if hasLineControlChar(a) {
+					return res, "invalid_control_char"
+				}
 			}
 			allowed := ps.allowed
 			if len(allowed) == 0 {
@@ -1044,6 +1178,96 @@ func commonSurgeArgs(n model.Proxy, allowInterface bool) []string {
 		args = append(args, surgeParam("interface", n.InterfaceName))
 	}
 	return args
+}
+
+func hasSurgeControlFields(n model.Proxy) bool {
+	if hasLineControlChar(n.Name) || hasLineControlChar(n.UnderlyingProxy) || hasLineControlChar(n.InterfaceName) ||
+		hasLineControlChar(n.TLS.SNI) || hasLineControlChar(n.TLS.ClientFingerprint) || hasLineControlChar(n.TLS.Fingerprint) ||
+		hasLineControlChar(n.TLS.ServerCertVerifyName) {
+		return true
+	}
+	for _, a := range n.TLS.ALPN {
+		if hasLineControlChar(a) {
+			return true
+		}
+	}
+	if n.TLS.ECH != nil && hasLineControlChar(n.TLS.ECH.Config) {
+		return true
+	}
+	if n.TLS.Reality != nil && (hasLineControlChar(n.TLS.Reality.PublicKey) || hasLineControlChar(n.TLS.Reality.ShortID) || hasLineControlChar(n.TLS.Reality.MLDSA65Verify)) {
+		return true
+	}
+	if n.TLS.ShadowTLS != nil && (hasLineControlChar(n.TLS.ShadowTLS.Password) || hasLineControlChar(n.TLS.ShadowTLS.SNI)) {
+		return true
+	}
+	if hasLineControlChar(n.Transport.Path) || hasLineControlChar(n.Transport.Host) || hasLineControlChar(n.Transport.ServiceName) ||
+		hasLineControlChar(n.Transport.GRPCMode) || hasLineControlChar(n.Transport.GRPCAuthority) ||
+		hasLineControlChar(n.Transport.XHTTPHost) || hasLineControlChar(n.Transport.XHTTPMode) {
+		return true
+	}
+	for k, v := range n.Transport.Headers {
+		if hasLineControlChar(k) || hasLineControlChar(v) {
+			return true
+		}
+	}
+	if n.SS != nil {
+		if hasLineControlChar(n.SS.Cipher) || hasLineControlChar(n.SS.Password) || hasLineControlChar(n.SS.Plugin) {
+			return true
+		}
+		for k, v := range n.SS.PluginOpts {
+			if hasLineControlChar(k) || hasLineControlChar(v) {
+				return true
+			}
+		}
+	}
+	if n.VMess != nil && (hasLineControlChar(n.VMess.UUID) || hasLineControlChar(n.VMess.Cipher)) {
+		return true
+	}
+	if n.VLESS != nil && (hasLineControlChar(n.VLESS.UUID) || hasLineControlChar(n.VLESS.Flow) || hasLineControlChar(n.VLESS.Encryption)) {
+		return true
+	}
+	if n.Trojan != nil && hasLineControlChar(n.Trojan.Password) {
+		return true
+	}
+	if n.Snell != nil && (hasLineControlChar(n.Snell.PSK) || hasLineControlChar(n.Snell.ObfsMode) || hasLineControlChar(n.Snell.ObfsHost) || hasLineControlChar(n.Snell.Mode)) {
+		return true
+	}
+	if n.HTTP != nil {
+		if hasLineControlChar(n.HTTP.Username) || hasLineControlChar(n.HTTP.Password) {
+			return true
+		}
+		for k, v := range n.HTTP.Headers {
+			if hasLineControlChar(k) || hasLineControlChar(v) {
+				return true
+			}
+		}
+	}
+	if n.SOCKS5 != nil && (hasLineControlChar(n.SOCKS5.Username) || hasLineControlChar(n.SOCKS5.Password)) {
+		return true
+	}
+	if n.Hysteria2 != nil && (hasLineControlChar(n.Hysteria2.Password) || hasLineControlChar(n.Hysteria2.Ports) || hasLineControlChar(n.Hysteria2.HopInterval) || hasLineControlChar(n.Hysteria2.ObfsPassword)) {
+		return true
+	}
+	if n.TUIC != nil && (hasLineControlChar(n.TUIC.Token) || hasLineControlChar(n.TUIC.UUID) || hasLineControlChar(n.TUIC.Password) || hasLineControlChar(n.TUIC.Ports) || hasLineControlChar(n.TUIC.HopInterval)) {
+		return true
+	}
+	if n.AnyTLS != nil && hasLineControlChar(n.AnyTLS.Password) {
+		return true
+	}
+	if n.SSH != nil {
+		if hasLineControlChar(n.SSH.Username) || hasLineControlChar(n.SSH.Password) {
+			return true
+		}
+		for _, hk := range n.SSH.HostKeys {
+			if hasLineControlChar(hk) {
+				return true
+			}
+		}
+	}
+	if n.TrustTunnel != nil && (hasLineControlChar(n.TrustTunnel.Username) || hasLineControlChar(n.TrustTunnel.Password)) {
+		return true
+	}
+	return false
 }
 
 func firstNonEmpty(vals ...string) string {

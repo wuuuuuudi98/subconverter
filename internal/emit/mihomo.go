@@ -16,6 +16,12 @@ type yamlMap struct {
 }
 
 func (m *yamlMap) put(key string, val any) {
+	for i, k := range m.keys {
+		if k == key {
+			m.vals[i] = val
+			return
+		}
+	}
 	m.keys = append(m.keys, key)
 	m.vals = append(m.vals, val)
 }
@@ -50,25 +56,98 @@ type mihomoConfig struct {
 	Rules       []string   `yaml:"rules"`
 }
 
-func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
+func buildMihomoNodes(nodes []model.Proxy) ([]*yamlMap, []string, report.Report, error) {
 	rep := report.New()
-	exported := make([]*yamlMap, 0, len(nodes))
-	names := make([]string, 0, len(nodes))
+	inputNames := make(map[string]int, len(nodes))
+	for i, n := range nodes {
+		inputNames[defaultNodeName(n, i)]++
+	}
+
+	type candidate struct {
+		origName string
+		name     string
+		node     model.Proxy
+	}
 	usedNames := make(map[string]bool)
+	cands := make([]candidate, 0, len(nodes))
 
 	for i, n := range nodes {
 		if reason := mihomoNodeInvalid(n); reason != "" {
 			rep.AddSkip(reason)
 			continue
 		}
-		name := dedupName(defaultNodeName(n, i), usedNames)
-		m, err := buildMihomoProxy(n, name)
+		orig := defaultNodeName(n, i)
+		name := dedupName(orig, usedNames)
+		cands = append(cands, candidate{origName: orig, name: name, node: n})
+	}
+
+	for {
+		exportedByOrig := make(map[string][]string, len(cands))
+		exportedFinal := make(map[string]bool, len(cands))
+		for _, c := range cands {
+			exportedByOrig[c.origName] = append(exportedByOrig[c.origName], c.name)
+			exportedFinal[c.name] = true
+		}
+		changed := false
+		kept := make([]candidate, 0, len(cands))
+		for _, c := range cands {
+			up := c.node.UnderlyingProxy
+			if up == "" || inputNames[up] == 0 {
+				kept = append(kept, c)
+				continue
+			}
+			finals := exportedByOrig[up]
+			if len(finals) == 1 {
+				c.node.UnderlyingProxy = finals[0]
+				kept = append(kept, c)
+			} else if len(finals) > 1 {
+				rep.AddSkip("underlying_proxy_ambiguous")
+				changed = true
+			} else if exportedFinal[up] {
+				kept = append(kept, c)
+			} else {
+				rep.AddSkip("underlying_proxy_missing")
+				changed = true
+			}
+		}
+		cands = kept
+		if !changed {
+			break
+		}
+	}
+
+	exported := make([]*yamlMap, 0, len(cands))
+	names := make([]string, 0, len(cands))
+	for _, c := range cands {
+		m, err := buildMihomoProxy(c.node, c.name)
 		if err != nil {
-			return "", rep, err
+			return nil, nil, rep, err
 		}
 		exported = append(exported, m)
-		names = append(names, name)
+		names = append(names, c.name)
 		rep.AddExported()
+	}
+	return exported, names, rep, nil
+}
+
+func ExportMihomoList(nodes []model.Proxy) (string, report.Report, error) {
+	exported, _, rep, err := buildMihomoNodes(nodes)
+	if err != nil {
+		return "", rep, err
+	}
+	out, err := yaml.Marshal(struct {
+		Proxies []*yamlMap `yaml:"proxies"`
+	}{Proxies: exported})
+	if err != nil {
+		return "", rep, err
+	}
+	return string(out), rep, nil
+}
+
+func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
+	exported, names, rep, err := buildMihomoNodes(nodes)
+	if err != nil {
+		return "", rep, err
 	}
 
 	dns := &yamlMap{}
@@ -161,6 +240,9 @@ func mihomoNodeInvalid(n model.Proxy) string {
 		if n.WireGuard == nil || n.WireGuard.PrivateKey == "" {
 			return "missing_private_key"
 		}
+		if n.WireGuard.AmneziaWG && len(n.WireGuard.AmneziaWGOpts) == 0 {
+			return "amneziawg_missing_options"
+		}
 	case model.ProxySSH:
 		if n.SSH == nil || n.SSH.Username == "" {
 			return "missing_username"
@@ -248,6 +330,44 @@ func buildMihomoProxy(n model.Proxy, name string) (*yamlMap, error) {
 			if len(opts) > 0 {
 				m.put("plugin-opts", opts)
 			}
+		} else if st := n.TLS.ShadowTLS; st != nil {
+			ver := st.Version
+			if ver == 0 {
+				ver = 2
+			}
+			opts := map[string]any{"version": ver}
+			if st.Password != "" {
+				opts["password"] = st.Password
+			}
+			host := st.SNI
+			if host == "" {
+				host = n.TLS.SNI
+			}
+			if host != "" {
+				opts["host"] = host
+			}
+			if n.TLS.ClientFingerprint != "" {
+				opts["client-fingerprint"] = n.TLS.ClientFingerprint
+			}
+			if n.TLS.Fingerprint != "" {
+				opts["fingerprint"] = n.TLS.Fingerprint
+			}
+			if n.TLS.ServerCertVerifyName != "" {
+				opts["name-cert-verify"] = n.TLS.ServerCertVerifyName
+			}
+			if len(n.TLS.ALPN) > 0 {
+				opts["alpn"] = n.TLS.ALPN
+			}
+			if n.TLS.SkipCertVerify != nil {
+				opts["skip-cert-verify"] = *n.TLS.SkipCertVerify
+			}
+			for k, v := range st.ExtraOpts {
+				if _, exists := opts[k]; !exists {
+					opts[k] = v
+				}
+			}
+			m.put("plugin", "shadow-tls")
+			m.put("plugin-opts", opts)
 		}
 		if cfg.UDPOverTCP {
 			m.put("udp-over-tcp", true)
@@ -465,12 +585,15 @@ func putCommonTLSMihomo(m *yamlMap, n model.Proxy) {
 		if n.TLS.Reality.ShortID != "" {
 			r["short-id"] = n.TLS.Reality.ShortID
 		}
+		if n.TLS.Reality.MLDSA65Verify != "" {
+			r["mldsa65-verify"] = n.TLS.Reality.MLDSA65Verify
+		}
 		m.put("reality-opts", r)
-		if n.Type == model.ProxyVLESS || n.Type == model.ProxyVMess || n.Type == model.ProxyTrojan {
+		if !n.TLS.Enabled && (n.Type == model.ProxyVLESS || n.Type == model.ProxyVMess || n.Type == model.ProxyTrojan) {
 			m.put("tls", true)
 		}
 	}
-	if st := n.TLS.ShadowTLS; st != nil {
+	if st := n.TLS.ShadowTLS; st != nil && n.Type != model.ProxySS {
 		ver := st.Version
 		if ver == 0 {
 			ver = 2
@@ -480,7 +603,19 @@ func putCommonTLSMihomo(m *yamlMap, n model.Proxy) {
 			opts["password"] = st.Password
 		}
 		if st.SNI != "" {
-			opts["sni"] = st.SNI
+			opts["host"] = st.SNI
+			if n.TLS.SNI == "" {
+				if n.Type == model.ProxyTrojan || n.Type == model.ProxyHysteria2 || n.Type == model.ProxyTUIC || n.Type == model.ProxyAnyTLS {
+					m.put("sni", st.SNI)
+				} else {
+					m.put("servername", st.SNI)
+				}
+			}
+		}
+		for k, v := range st.ExtraOpts {
+			if _, exists := opts[k]; !exists {
+				opts[k] = v
+			}
 		}
 		m.put("shadow-tls-opts", opts)
 	}
@@ -561,11 +696,11 @@ func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
 	if cfg == nil {
 		cfg = &model.WireGuardConfig{}
 	}
-	m.put("private-key", cfg.PrivateKey)
+	m.put("private-key", normalizeWGKeyBase64(cfg.PrivateKey))
 	m.putIf("ip", cfg.SelfIP != "", cfg.SelfIP)
 	m.putIf("ipv6", cfg.SelfIPv6 != "", cfg.SelfIPv6)
-	m.putIf("public-key", cfg.PublicKey != "", cfg.PublicKey)
-	m.putIf("pre-shared-key", cfg.PreSharedKey != "", cfg.PreSharedKey)
+	m.putIf("public-key", cfg.PublicKey != "", normalizeWGKeyBase64(cfg.PublicKey))
+	m.putIf("pre-shared-key", cfg.PreSharedKey != "", normalizeWGKeyBase64(cfg.PreSharedKey))
 	allowed := cfg.AllowedIPs
 	if len(allowed) == 0 {
 		allowed = []string{"0.0.0.0/0", "::/0"}
@@ -585,8 +720,8 @@ func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
 	if len(cfg.DNS) > 0 {
 		m.put("dns", cfg.DNS)
 	}
-	if cfg.AmneziaWG {
-		m.put("amnezia-wg-option", map[string]any{"jc": 3})
+	if len(cfg.AmneziaWGOpts) > 0 {
+		m.put("amnezia-wg-option", cfg.AmneziaWGOpts)
 	}
 	if len(cfg.Peers) > 0 {
 		peers := make([]map[string]any, 0, len(cfg.Peers))
@@ -594,11 +729,11 @@ func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
 			item := map[string]any{
 				"server":      p.Server,
 				"port":        p.Port,
-				"public-key":  p.PublicKey,
+				"public-key":  normalizeWGKeyBase64(p.PublicKey),
 				"allowed-ips": p.AllowedIPs,
 			}
 			if p.PreSharedKey != "" {
-				item["pre-shared-key"] = p.PreSharedKey
+				item["pre-shared-key"] = normalizeWGKeyBase64(p.PreSharedKey)
 			}
 			if len(p.Reserved) > 0 {
 				item["reserved"] = p.Reserved

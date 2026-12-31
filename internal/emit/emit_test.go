@@ -1,6 +1,7 @@
 package emit_test
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"subconverter/internal/emit"
 	"subconverter/internal/model"
+	"subconverter/internal/parser"
 	"subconverter/internal/report"
 )
 
@@ -1038,5 +1040,515 @@ func TestReviewRegressionEmitFixes(t *testing.T) {
 		if !strings.Contains(out, "host: xh.example.com") {
 			t.Errorf("expected xhttp-opts.host in mihomo output:\n%s", out)
 		}
+	})
+}
+
+func mixedRoundTripNodes() []model.Proxy {
+	ss := baseProxy(model.ProxySS, "rt-ss", "ss.example.com", 8388)
+	ss.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "sspw", Plugin: "obfs", PluginOpts: map[string]string{"mode": "http", "host": "obfs.example.com"}}
+
+	ssr := baseProxy(model.ProxySSR, "rt-ssr", "ssr.example.com", 8389)
+	ssr.SSR = &model.SSRConfig{Cipher: "aes-256-cfb", Password: "ssrpw", Protocol: "auth_sha1_v4", Obfs: "tls1.2_ticket_auth"}
+
+	vm := baseProxy(model.ProxyVMess, "rt-vmess", "vm.example.com", 443)
+	vm.TLS.Enabled = true
+	vm.VMess = &model.VMessConfig{UUID: testUUID, Cipher: "auto"}
+	vm.Transport = model.TransportConfig{Network: "ws", Path: "/ws", Host: "ws.example.com"}
+
+	vl := baseProxy(model.ProxyVLESS, "rt-vless-reality", "vl.example.com", 443)
+	vl.VLESS = &model.VLESSConfig{UUID: testUUID, Flow: "xtls-rprx-vision", Encryption: "none"}
+	vl.TLS.Reality = &model.RealityConfig{PublicKey: "realitypk", ShortID: "abcd"}
+
+	tj := baseProxy(model.ProxyTrojan, "rt-trojan", "tj.example.com", 443)
+	tj.Trojan = &model.TrojanConfig{Password: "tjpw"}
+	tj.TLS.Enabled = true
+	tj.TLS.SNI = "tj.example.com"
+
+	hy2 := baseProxy(model.ProxyHysteria2, "rt-hy2", "hy2.example.com", 443)
+	hy2.Hysteria2 = &model.Hysteria2Config{Password: "hypw", Obfs: "salamander", ObfsPassword: "hyobfs"}
+
+	t4 := baseProxy(model.ProxyTUIC, "rt-tuic4", "t4.example.com", 8443)
+	t4.TUIC = &model.TUICConfig{Version: 4, Token: "tok4"}
+
+	t5 := baseProxy(model.ProxyTUIC, "rt-tuic5", "t5.example.com", 8443)
+	t5.TUIC = &model.TUICConfig{Version: 5, UUID: testUUID, Password: "t5pw"}
+
+	at := baseProxy(model.ProxyAnyTLS, "rt-anytls", "at.example.com", 443)
+	at.AnyTLS = &model.AnyTLSConfig{Password: "atpw"}
+
+	sn := baseProxy(model.ProxySnell, "rt-snell", "sn.example.com", 8388)
+	sn.Snell = &model.SnellConfig{PSK: "snpsk", Version: 4}
+
+	httpP := baseProxy(model.ProxyHTTP, "rt-http", "http.example.com", 8080)
+	httpP.HTTP = &model.HTTPConfig{Username: "hu", Password: "hp"}
+
+	s5 := baseProxy(model.ProxySOCKS5, "rt-socks5", "s5.example.com", 1080)
+	s5.SOCKS5 = &model.SOCKS5Config{Username: "su", Password: "sp"}
+
+	wg := baseProxy(model.ProxyWireGuard, "rt-wg", "wg.example.com", 51820)
+	wg.WireGuard = &model.WireGuardConfig{PrivateKey: "wgpriv", PublicKey: "wgpub", SelfIP: "10.0.0.2/32"}
+
+	return []model.Proxy{ss, ssr, vm, vl, tj, hy2, t4, t5, at, sn, httpP, s5, wg}
+}
+
+func TestExportMixedBase64RawAndRoundTrip(t *testing.T) {
+	nodes := mixedRoundTripNodes()
+
+	ssh := baseProxy(model.ProxySSH, "skip-ssh", "ssh.example.com", 22)
+	ssh.SSH = &model.SSHConfig{Username: "u", Password: "p"}
+	tt := baseProxy(model.ProxyTrustTunnel, "skip-tt", "tt.example.com", 443)
+	tt.TrustTunnel = &model.TrustTunnelConfig{Username: "u"}
+	hy1 := baseProxy(model.ProxyHysteria, "skip-hy1", "hy1.example.com", 443)
+	badPort := baseProxy(model.ProxySS, "skip-badport", "bad.example.com", 0)
+	badPort.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "x"}
+	nodes = append(nodes, ssh, tt, hy1, badPort)
+
+	t.Run("rawLinks=false returns base64 and roundtrips", func(t *testing.T) {
+		out, rep := emit.ExportMixed(nodes, false)
+		if rep.ExportedNodes != 13 || rep.SkippedNodes != 4 {
+			t.Fatalf("report = %+v, want 13 exported 4 skipped", rep)
+		}
+		for reason, want := range map[string]int{
+			"ssh_not_supported":         1,
+			"trusttunnel_not_supported": 1,
+			"hysteria_not_supported":    1,
+			"invalid_port":              1,
+		} {
+			if rep.SkippedByReason[reason] != want {
+				t.Errorf("SkippedByReason[%q] = %d, want %d", reason, rep.SkippedByReason[reason], want)
+			}
+		}
+		raw, err := base64.StdEncoding.DecodeString(out)
+		if err != nil {
+			t.Fatalf("ExportMixed output not base64: %v", err)
+		}
+		pr := parser.ParseSubscription(string(raw))
+		if len(pr.Nodes) != 13 || pr.BadLines != 0 {
+			t.Fatalf("roundtrip parsed %d nodes bad=%d, want 13/0", len(pr.Nodes), pr.BadLines)
+		}
+		byName := map[string]model.Proxy{}
+		for _, p := range pr.Nodes {
+			byName[p.Name] = p
+		}
+		for _, orig := range mixedRoundTripNodes() {
+			got, ok := byName[orig.Name]
+			if !ok {
+				t.Errorf("missing node %q after mixed roundtrip", orig.Name)
+				continue
+			}
+			if got.Type != orig.Type || got.Server != orig.Server || got.Port != orig.Port {
+				t.Errorf("node %q identity mismatch: got %s/%s/%d, want %s/%s/%d", orig.Name, got.Type, got.Server, got.Port, orig.Type, orig.Server, orig.Port)
+			}
+		}
+		if got := byName["rt-vless-reality"]; got.TLS.Reality == nil || got.TLS.Reality.PublicKey != "realitypk" || got.VLESS.Flow != "xtls-rprx-vision" {
+			t.Errorf("reality roundtrip mismatch: %+v", got.TLS)
+		}
+		if got := byName["rt-ss"]; got.SS.Plugin != "obfs" || got.SS.PluginOpts["mode"] != "http" {
+			t.Errorf("ss obfs roundtrip mismatch: %+v", got.SS)
+		}
+	})
+
+	t.Run("rawLinks=true returns plain share links", func(t *testing.T) {
+		out, rep := emit.ExportMixed(mixedRoundTripNodes(), true)
+		if rep.ExportedNodes != 13 || strings.HasPrefix(out, "c3M6Ly8") {
+			t.Fatalf("rawLinks=true should return plain text, rep=%+v out=%.60s", rep, out)
+		}
+		lines := strings.Split(out, "\n")
+		if len(lines) != 13 {
+			t.Fatalf("plain link lines = %d, want 13", len(lines))
+		}
+		for i, scheme := range []string{"ss://", "ssr://", "vmess://", "vless://", "trojan://"} {
+			if !strings.HasPrefix(lines[i], scheme) {
+				t.Errorf("line %d = %q..., want prefix %s", i, lines[i][:min(12, len(lines[i]))], scheme)
+			}
+		}
+		pr := parser.ParseSubscription(out)
+		if len(pr.Nodes) != 13 || pr.BadLines != 0 {
+			t.Errorf("reparse raw links got %d nodes bad=%d", len(pr.Nodes), pr.BadLines)
+		}
+	})
+}
+
+func TestExportMihomoListAndSurgeList(t *testing.T) {
+	ss := baseProxy(model.ProxySS, "list-ss", "ss.example.com", 8388)
+	ss.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+
+	wg := baseProxy(model.ProxyWireGuard, "list-wg", "wg.example.com", 51820)
+	wg.WireGuard = &model.WireGuardConfig{
+		PrivateKey: "wgpriv", SelfIP: "10.0.0.2/32", PublicKey: "wgpub",
+		AllowedIPs: []string{"0.0.0.0/0"}, MTU: 1380,
+	}
+
+	pem := "-----BEGIN OPENSSH PRIVATE KEY-----\nlist-key\n-----END OPENSSH PRIVATE KEY-----"
+	ssh := baseProxy(model.ProxySSH, "list-ssh", "ssh.example.com", 22)
+	ssh.SSH = &model.SSHConfig{Username: "admin", PrivateKey: pem}
+
+	bad := baseProxy(model.ProxyVLESS, "list-bad-vless", "bad.example.com", 443) // missing UUID
+
+	t.Run("ExportMihomoList has only proxies key", func(t *testing.T) {
+		out, rep, err := emit.ExportMihomoList([]model.Proxy{ss, wg, ssh, bad})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rep.ExportedNodes != 3 || rep.SkippedNodes != 1 {
+			t.Fatalf("ExportMihomoList report = %+v", rep)
+		}
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if len(doc) != 1 {
+			t.Errorf("ExportMihomoList top-level keys = %v, want only [proxies]", doc)
+		}
+		proxies, ok := doc["proxies"].([]any)
+		if !ok || len(proxies) != 3 {
+			t.Errorf("ExportMihomoList proxies count = %T/%v, want 3 items", doc["proxies"], doc["proxies"])
+		}
+		if !strings.Contains(out, "type: wireguard") || !strings.Contains(out, "type: ssh") {
+			t.Errorf("ExportMihomoList missing expected proxy types:\n%s", out)
+		}
+	})
+
+	t.Run("ExportSurgeList emits self-contained bare lines and skips section-dependent nodes", func(t *testing.T) {
+		sshPw := baseProxy(model.ProxySSH, "list-ssh-pw", "ssh2.example.com", 22)
+		sshPw.SSH = &model.SSHConfig{Username: "admin", Password: "pw"}
+
+		out, rep := emit.ExportSurgeList([]model.Proxy{ss, sshPw, wg, ssh, bad}, model.SurgeVer6)
+		if rep.ExportedNodes != 2 || rep.SkippedNodes != 3 {
+			t.Fatalf("ExportSurgeList report = %+v", rep)
+		}
+		if rep.SkippedByReason["surge_list_wireguard_unsupported"] != 1 || rep.SkippedByReason["surge_list_keystore_unsupported"] != 1 || rep.SkippedByReason["missing_uuid"] != 1 {
+			t.Fatalf("ExportSurgeList skipped reasons = %+v", rep.SkippedByReason)
+		}
+		for _, banned := range []string{"[General]", "[Rule]", "[Proxy]\n", "[WireGuard", "[Keystore]", "MANAGED-CONFIG", "bad-vless"} {
+			if strings.Contains(out, banned) {
+				t.Errorf("ExportSurgeList must not contain %q:\n%s", banned, out)
+			}
+		}
+		for _, want := range []string{
+			"list-ss = ss, ss.example.com, 8388,",
+			"list-ssh-pw = ssh, ssh2.example.com, 22,",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("ExportSurgeList missing %q:\n%s", want, out)
+			}
+		}
+
+		back := parser.ParseSubscription(out)
+		if len(back.Nodes) != 2 || back.BadLines != 0 {
+			t.Errorf("ExportSurgeList roundtrip got %d nodes bad=%d, want 2/0:\n%s", len(back.Nodes), back.BadLines, out)
+		}
+	})
+
+	t.Run("Independent review P1 regression: Surge control chars, Mixed params, Mihomo ShadowTLS & AmneziaWG", func(t *testing.T) {
+		// 1. Surge rejects newline / control character injection
+		injSS := baseProxy(model.ProxySS, "inj-ss", "evil.example.com\n[Rule]\nFINAL,DIRECT", 8388)
+		injSS.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+		injWG := baseProxy(model.ProxyWireGuard, "inj-wg", "wg.example.com", 51820)
+		injWG.WireGuard = &model.WireGuardConfig{PrivateKey: "priv\n[Rule]\nFINAL,DIRECT", SelfIP: "10.0.0.2/32", PublicKey: "pub"}
+		_, sRep := emit.ExportSurge([]model.Proxy{injSS, injWG}, model.SurgeVer6, "")
+		if sRep.ExportedNodes != 0 || sRep.SkippedByReason["invalid_control_char"] != 2 {
+			t.Fatalf("expected Surge control char rejection, rep=%+v", sRep)
+		}
+
+		// 2. Mixed preserves SS ShadowTLS and skips non-expressible cert pinning / Trojan ShadowTLS / AmneziaWG
+		ssST := baseProxy(model.ProxySS, "ss-st", "ss.example.com", 8388)
+		ssST.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+		ssST.TLS = model.TLSConfig{Enabled: true, ShadowTLS: &model.ShadowTLSConfig{Version: 3, Password: "stpw", SNI: "st.example.com"}}
+		vmPin := baseProxy(model.ProxyVMess, "vm-pin", "vm.example.com", 443)
+		vmPin.VMess = &model.VMessConfig{UUID: testUUID, Cipher: "auto"}
+		vmPin.TLS = model.TLSConfig{Enabled: true, Fingerprint: "deadbeef"}
+		tjST := baseProxy(model.ProxyTrojan, "tj-st", "tj.example.com", 443)
+		tjST.Trojan = &model.TrojanConfig{Password: "pw"}
+		tjST.TLS = model.TLSConfig{Enabled: true, ShadowTLS: &model.ShadowTLSConfig{Version: 3, Password: "stpw", SNI: "st.example.com"}}
+		wgAmn := baseProxy(model.ProxyWireGuard, "wg-amn", "wg.example.com", 51820)
+		wgAmn.WireGuard = &model.WireGuardConfig{PrivateKey: "priv", PublicKey: "pub", SelfIP: "10.0.0.2/32", AmneziaWG: true, AmneziaWGOpts: map[string]any{"jc": 5, "jmin": 10}}
+
+		mixOut, mixRep := emit.ExportMixed([]model.Proxy{ssST, vmPin, tjST, wgAmn}, true)
+		if mixRep.ExportedNodes != 1 || mixRep.SkippedByReason["cert_pinning_not_supported"] != 1 ||
+			mixRep.SkippedByReason["shadow_tls_not_supported"] != 1 || mixRep.SkippedByReason["amneziawg_not_supported"] != 1 {
+			t.Fatalf("Mixed P1 skip report mismatch: %+v\n%s", mixRep, mixOut)
+		}
+		backST := parser.ParseSubscription(mixOut)
+		if len(backST.Nodes) != 1 || backST.Nodes[0].TLS.ShadowTLS == nil || backST.Nodes[0].TLS.ShadowTLS.SNI != "st.example.com" || backST.Nodes[0].TLS.ShadowTLS.Version != 3 {
+			t.Fatalf("Mixed SS ShadowTLS roundtrip mismatch: %+v", backST)
+		}
+
+		// 3. Mihomo SS ShadowTLS uses plugin: shadow-tls + plugin-opts.host; AmneziaWG preserves exact options
+		miOut, miRep, err := emit.ExportMihomo([]model.Proxy{ssST, wgAmn})
+		if err != nil || miRep.ExportedNodes != 2 {
+			t.Fatalf("ExportMihomo err=%v rep=%+v", err, miRep)
+		}
+		if !strings.Contains(miOut, "plugin: shadow-tls") || !strings.Contains(miOut, "host: st.example.com") || strings.Contains(miOut, "shadow-tls-opts") {
+			t.Errorf("Mihomo SS ShadowTLS format mismatch:\n%s", miOut)
+		}
+		if !strings.Contains(miOut, "jc: 5") || !strings.Contains(miOut, "jmin: 10") {
+			t.Errorf("Mihomo AmneziaWG options not preserved:\n%s", miOut)
+		}
+		wgAmnNoOpts := baseProxy(model.ProxyWireGuard, "wg-amn-empty", "wg.example.com", 51820)
+		wgAmnNoOpts.WireGuard = &model.WireGuardConfig{PrivateKey: "priv", PublicKey: "pub", SelfIP: "10.0.0.2/32", AmneziaWG: true}
+		_, miRep2, err := emit.ExportMihomo([]model.Proxy{wgAmnNoOpts})
+		if err != nil || miRep2.ExportedNodes != 0 || miRep2.SkippedByReason["amneziawg_missing_options"] != 1 {
+			t.Fatalf("expected amneziawg_missing_options skip, err=%v rep=%+v", err, miRep2)
+		}
+	})
+
+	t.Run("Round 2 P1/P2 regression: Surge delimiters, SIP002 ShadowTLS escaping, ShadowTLS cert opts, hex WG keys, proxy chains", func(t *testing.T) {
+		// 1. Surge delimiter rejection on server and WireGuard fields
+		delimSS := baseProxy(model.ProxySS, "delim-ss", "evil.example.com,obfs=http", 8388)
+		delimSS.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+		delimWG := baseProxy(model.ProxyWireGuard, "delim-wg", "wg.example.com", 51820)
+		delimWG.WireGuard = &model.WireGuardConfig{PrivateKey: "priv,extra=1", SelfIP: "10.0.0.2/32", PublicKey: "pub"}
+		_, sRep := emit.ExportSurge([]model.Proxy{delimSS, delimWG}, model.SurgeVer6, "")
+		if sRep.ExportedNodes != 0 || sRep.SkippedByReason["invalid_server"] != 1 || sRep.SkippedByReason["invalid_wireguard_field"] != 1 {
+			t.Fatalf("expected Surge delimiter rejections, rep=%+v", sRep)
+		}
+
+		// 2. Mixed SIP002 ShadowTLS password byte-for-byte roundtrip with ';', '=', ':', '\', leading/trailing spaces
+		specialPw := " p;w:x=\\1 "
+		ssSpecial := baseProxy(model.ProxySS, "ss-st-esc", "ss.example.com", 8388)
+		ssSpecial.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "sspw"}
+		ssSpecial.TLS = model.TLSConfig{Enabled: true, ShadowTLS: &model.ShadowTLSConfig{Version: 3, Password: specialPw, SNI: "st.example.com"}}
+		mixOut, mixRep := emit.ExportMixed([]model.Proxy{ssSpecial}, true)
+		if mixRep.ExportedNodes != 1 {
+			t.Fatalf("ExportMixed special ShadowTLS rep=%+v", mixRep)
+		}
+		if !strings.Contains(mixOut, "%5C%3A") {
+			t.Errorf("SIP002 plugin must escape ':' in password: %s", mixOut)
+		}
+		back := parser.ParseSubscription(mixOut)
+		if len(back.Nodes) != 1 || back.Nodes[0].TLS.ShadowTLS == nil || back.Nodes[0].TLS.ShadowTLS.Password != specialPw {
+			t.Fatalf("SIP002 ShadowTLS password mismatch: got %q, want %q (link=%s)",
+				func() string {
+					if len(back.Nodes) == 1 && back.Nodes[0].TLS.ShadowTLS != nil {
+						return back.Nodes[0].TLS.ShadowTLS.Password
+					}
+					return "<missing>"
+				}(), specialPw, mixOut)
+		}
+
+		// 3. Mihomo SS ShadowTLS preserves plugin-opts cert verification & plugin-scoped skip-cert-verify overrides top-level
+		clashST := `proxies:
+  - name: ss-st-cert
+    type: ss
+    server: ss.example.com
+    port: 8388
+    cipher: aes-256-gcm
+    password: sspw
+    skip-cert-verify: true
+    plugin: shadow-tls
+    plugin-opts:
+      host: st.example.com
+      password: stpw
+      version: 3
+      skip-cert-verify: false
+      fingerprint: abcdef123456
+      name-cert-verify: verify.example.com
+      client-fingerprint: chrome
+      alpn: [h2, http/1.1]
+`
+		stParsed := parser.ParseSubscription(clashST)
+		if len(stParsed.Nodes) != 1 || stParsed.Nodes[0].TLS.Fingerprint != "abcdef123456" ||
+			stParsed.Nodes[0].TLS.ServerCertVerifyName != "verify.example.com" ||
+			stParsed.Nodes[0].TLS.SkipCertVerify == nil || *stParsed.Nodes[0].TLS.SkipCertVerify {
+			t.Fatalf("Clash SS ShadowTLS cert opts parse mismatch: %+v", stParsed.Nodes)
+		}
+		stMihomo, stRep, err := emit.ExportMihomo(stParsed.Nodes)
+		if err != nil || stRep.ExportedNodes != 1 {
+			t.Fatalf("ExportMihomo SS ShadowTLS err=%v rep=%+v", err, stRep)
+		}
+		var stDoc struct {
+			Proxies []map[string]any `yaml:"proxies"`
+		}
+		if err := yaml.Unmarshal([]byte(stMihomo), &stDoc); err != nil || len(stDoc.Proxies) != 1 {
+			t.Fatalf("unmarshal SS ShadowTLS mihomo failed: %v\n%s", err, stMihomo)
+		}
+		po, _ := stDoc.Proxies[0]["plugin-opts"].(map[string]any)
+		if scv, ok := po["skip-cert-verify"].(bool); !ok || scv {
+			t.Errorf("plugin-opts.skip-cert-verify = %#v, want false (must override top-level true)", po["skip-cert-verify"])
+		}
+		for _, want := range []string{"plugin: shadow-tls", "fingerprint: abcdef123456", "name-cert-verify: verify.example.com", "client-fingerprint: chrome"} {
+			if !strings.Contains(stMihomo, want) {
+				t.Errorf("Mihomo SS ShadowTLS missing %q:\n%s", want, stMihomo)
+			}
+		}
+
+		// 4. Surge hex WireGuard Keystore private key & hex peer public key -> standard 44-char base64 in mihomo
+		hexPriv := "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+		hexPub := "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00112233445566778899aabbccddeeff"
+		wantPrivB64 := "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+		wantPubB64 := "8PHy8/T19vf4+fr7/P3+/wARIjNEVWZ3iJmqu8zd7v8="
+		surgeHexWG := `[Proxy]
+wg-hex = wireguard, section-name=wg-hex-sec
+
+[WireGuard wg-hex-sec]
+private-key-keystore-name = wg-hex-ks
+self-ip = 10.0.0.2
+peer = (public-key = ` + hexPub + `, allowed-ips = "0.0.0.0/0", endpoint = 1.2.3.4:51820)
+
+[Keystore]
+wg-hex-ks = type=wireguard-private-key, key=` + hexPriv + `
+`
+		wgParsed := parser.ParseSubscription(surgeHexWG)
+		if len(wgParsed.Nodes) != 1 || wgParsed.Nodes[0].WireGuard == nil {
+			t.Fatalf("Surge hex WireGuard parse failed: %+v", wgParsed)
+		}
+		if wgParsed.Nodes[0].WireGuard.PrivateKey != wantPrivB64 || wgParsed.Nodes[0].WireGuard.PublicKey != wantPubB64 {
+			t.Fatalf("Surge hex WireGuard key normalization mismatch: priv=%q pub=%q",
+				wgParsed.Nodes[0].WireGuard.PrivateKey, wgParsed.Nodes[0].WireGuard.PublicKey)
+		}
+		wgMihomo, wgRep, err := emit.ExportMihomo(wgParsed.Nodes)
+		if err != nil || wgRep.ExportedNodes != 1 {
+			t.Fatalf("ExportMihomo hex WireGuard err=%v rep=%+v", err, wgRep)
+		}
+		if !strings.Contains(wgMihomo, "private-key: "+wantPrivB64) || !strings.Contains(wgMihomo, "public-key: "+wantPubB64) {
+			t.Errorf("Mihomo hex WireGuard base64 keys missing:\n%s", wgMihomo)
+		}
+		// Standard 44-char base64 WireGuard keys (ending with '=') must also export cleanly to Surge
+		wgSurge, wgSurgeRep := emit.ExportSurge(wgParsed.Nodes, model.SurgeVer6, "")
+		if wgSurgeRep.ExportedNodes != 1 || wgSurgeRep.SkippedNodes != 0 {
+			t.Fatalf("ExportSurge standard base64 WireGuard failed: rep=%+v\n%s", wgSurgeRep, wgSurge)
+		}
+		if !strings.Contains(wgSurge, "private-key = "+wantPrivB64) || !strings.Contains(wgSurge, "public-key = "+wantPubB64) {
+			t.Errorf("Surge WireGuard base64 keys missing:\n%s", wgSurge)
+		}
+
+		// 5. Proxy chain underlying-proxy missing dependency skipped; external group preserved
+		droppedRelay := baseProxy(model.ProxyVLESS, "relay-vless", "r.example.com", 443)
+		droppedRelay.VLESS = &model.VLESSConfig{UUID: testUUID}
+		dependent := baseProxy(model.ProxySS, "ss-dep", "s.example.com", 8388)
+		dependent.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+		dependent.UnderlyingProxy = "relay-vless"
+		externalChain := baseProxy(model.ProxySS, "ss-ext", "s2.example.com", 8388)
+		externalChain.SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+		externalChain.UnderlyingProxy = "ExternalGroup"
+
+		chainOut, chainRep := emit.ExportSurge([]model.Proxy{droppedRelay, dependent, externalChain}, model.SurgeVer5, "")
+		if chainRep.ExportedNodes != 1 || chainRep.SkippedByReason["surge5_vless"] != 1 || chainRep.SkippedByReason["underlying_proxy_missing"] != 1 {
+			t.Fatalf("Surge chain skip mismatch: rep=%+v\n%s", chainRep, chainOut)
+		}
+		if !strings.Contains(chainOut, "underlying-proxy=ExternalGroup") {
+			t.Errorf("External group underlying-proxy should be preserved:\n%s", chainOut)
+		}
+	})
+
+	t.Run("ExportMihomo has no duplicate tls key for Reality, HTTPS, SOCKS5-TLS", func(t *testing.T) {
+		in := `proxies:
+  - {name: vr, type: vless, server: v.example.com, port: 443, uuid: 11111111-2222-3333-4444-555555555555, tls: true, reality-opts: {public-key: pk, short-id: abcd}}
+  - {name: https-node, type: http, server: h.example.com, port: 443, tls: true}
+  - {name: socks-tls-node, type: socks5, server: s.example.com, port: 1080, tls: true}
+`
+		pr := parser.ParseSubscription(in)
+		if len(pr.Nodes) != 3 {
+			t.Fatalf("parsed %d nodes, want 3", len(pr.Nodes))
+		}
+		out, rep, err := emit.ExportMihomo(pr.Nodes)
+		if err != nil || rep.ExportedNodes != 3 {
+			t.Fatalf("ExportMihomo err=%v rep=%+v", err, rep)
+		}
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatalf("ExportMihomo produced invalid YAML (duplicate key?): %v\n%s", err, out)
+		}
+		back := parser.ParseSubscription(out)
+		if len(back.Nodes) != 3 || back.BadLines != 0 {
+			t.Fatalf("ExportMihomo roundtrip got %d nodes bad=%d:\n%s", len(back.Nodes), back.BadLines, out)
+		}
+	})
+}
+
+func TestClashSurgeMihomoBidirectionalInterop(t *testing.T) {
+	clashYAML := `proxies:
+  - {name: c-ss, type: ss, server: ss.example.com, port: 8388, cipher: aes-256-gcm, password: sspw, udp: true}
+  - {name: c-vmess, type: vmess, server: vm.example.com, port: 443, uuid: 11111111-2222-3333-4444-555555555555, cipher: auto, tls: true, network: ws, ws-opts: {path: /ws, headers: {Host: ws.example.com}}}
+  - {name: c-vless, type: vless, server: v.example.com, port: 443, uuid: 11111111-2222-3333-4444-555555555555, flow: xtls-rprx-vision, tls: true, sni: v.example.com}
+  - {name: c-trojan, type: trojan, server: tj.example.com, port: 443, password: tjpw, sni: tj.example.com}
+  - {name: c-snell, type: snell, server: sn.example.com, port: 443, psk: snpsk, version: 4}
+  - {name: c-hy2, type: hysteria2, server: hy2.example.com, port: 443, password: hypw, sni: hy2.example.com}
+  - {name: c-tuic5, type: tuic, server: tuic.example.com, port: 8443, uuid: tuicuid, password: tuicpw}
+  - {name: c-anytls, type: anytls, server: at.example.com, port: 443, password: atpw}
+  - {name: c-http, type: http, server: http.example.com, port: 8080, username: hu, password: hp}
+  - {name: c-socks5, type: socks5, server: s5.example.com, port: 1080}
+  - {name: c-wg, type: wireguard, server: wg.example.com, port: 51820, private-key: wgpriv, public-key: wgpub, ip: 10.0.0.2/32}
+`
+	origRes := parser.ParseSubscription(clashYAML)
+	if len(origRes.Nodes) != 11 || origRes.BadLines != 0 {
+		t.Fatalf("initial Clash parse nodes=%d bad=%d, want 11/0", len(origRes.Nodes), origRes.BadLines)
+	}
+
+	assertMihomoNodes := func(t *testing.T, mihomoYAML string, expectedCount int) {
+		t.Helper()
+		var doc struct {
+			Proxies []map[string]any `yaml:"proxies"`
+		}
+		if err := yaml.Unmarshal([]byte(mihomoYAML), &doc); err != nil {
+			t.Fatalf("final mihomo YAML invalid: %v\n%s", err, mihomoYAML)
+		}
+		if len(doc.Proxies) != expectedCount {
+			t.Fatalf("final mihomo proxies = %d, want %d\n%s", len(doc.Proxies), expectedCount, mihomoYAML)
+		}
+		names := map[string]bool{}
+		for _, p := range doc.Proxies {
+			name, _ := p["name"].(string)
+			names[name] = true
+		}
+		for _, want := range []string{"c-ss", "c-vmess", "c-vless", "c-trojan", "c-snell", "c-hy2", "c-tuic5", "c-anytls", "c-http", "c-socks5", "c-wg"} {
+			if !names[want] {
+				t.Errorf("final mihomo missing node %q: %v", want, names)
+			}
+		}
+		wantType := map[string]string{
+			"c-ss": "ss", "c-vmess": "vmess", "c-vless": "vless", "c-trojan": "trojan",
+			"c-snell": "snell", "c-hy2": "hysteria2", "c-tuic5": "tuic", "c-anytls": "anytls",
+			"c-http": "http", "c-socks5": "socks5", "c-wg": "wireguard",
+		}
+		for _, p := range doc.Proxies {
+			if wantT, ok := wantType[p["name"].(string)]; ok && p["type"] != wantT {
+				t.Errorf("node %q type = %v, want %s", p["name"], p["type"], wantT)
+			}
+			if p["server"] == "" || p["port"] == nil {
+				t.Errorf("node %q missing server/port after roundtrip: %+v", p["name"], p)
+			}
+		}
+	}
+
+	t.Run("Clash YAML -> Surge 6 -> mihomo YAML", func(t *testing.T) {
+		surgeOut, sRep := emit.ExportSurge(origRes.Nodes, model.SurgeVer6, "")
+		if sRep.ExportedNodes != 11 || sRep.SkippedNodes != 0 {
+			t.Fatalf("Surge export rep=%+v\n%s", sRep, surgeOut)
+		}
+		midRes := parser.ParseSubscription(surgeOut)
+		if len(midRes.Nodes) != 11 || midRes.BadLines != 0 {
+			t.Fatalf("reparse Surge 6 config nodes=%d bad=%d, want 11/0 (nodes=%+v)", len(midRes.Nodes), midRes.BadLines, midRes.Nodes)
+		}
+		mihomoOut, mRep, err := emit.ExportMihomo(midRes.Nodes)
+		if err != nil || mRep.ExportedNodes != 11 {
+			t.Fatalf("mihomo export err=%v rep=%+v", err, mRep)
+		}
+		assertMihomoNodes(t, mihomoOut, 11)
+	})
+
+	t.Run("mihomo YAML -> Surge 6 -> mihomo YAML", func(t *testing.T) {
+		mihomoOrig, _, err := emit.ExportMihomo(origRes.Nodes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		midRes := parser.ParseSubscription(mihomoOrig)
+		if len(midRes.Nodes) != 11 {
+			t.Fatalf("reparse initial mihomo nodes = %d, want 11", len(midRes.Nodes))
+		}
+		surgeOut, sRep := emit.ExportSurge(midRes.Nodes, model.SurgeVer6, "")
+		if sRep.ExportedNodes != 11 || sRep.SkippedNodes != 0 {
+			t.Fatalf("Surge export from mihomo rep=%+v\n%s", sRep, surgeOut)
+		}
+		finalNodes := parser.ParseSubscription(surgeOut)
+		if len(finalNodes.Nodes) != 11 {
+			t.Fatalf("reparse Surge nodes = %d, want 11", len(finalNodes.Nodes))
+		}
+		mihomoFinal, _, err := emit.ExportMihomo(finalNodes.Nodes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertMihomoNodes(t, mihomoFinal, 11)
 	})
 }

@@ -94,6 +94,9 @@ func vmessFromJSON(m map[string]any) model.Proxy {
 		}
 	}
 	if p.Transport.Network == "grpc" {
+		if svc := jsonString(m, "serviceName", "service_name", "path"); svc != "" {
+			p.Transport.ServiceName = svc
+		}
 		t := strings.ToLower(jsonString(m, "type"))
 		if t == "gun" || t == "multi" {
 			p.Transport.GRPCMode = t

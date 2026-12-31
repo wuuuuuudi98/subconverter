@@ -135,6 +135,7 @@ func FetchWithOptions(ctx context.Context, rawURL, userAgent string, timeout tim
 			}
 			req.Header.Del("Cookie")
 			req.Header.Del("Authorization")
+			req.Header.Del("Referer")
 			req.Header.Set("User-Agent", userAgent)
 			return nil
 		},

@@ -385,7 +385,7 @@ func buildConfig(ov Overrides) (Config, error) {
 
 	cfg.AdminPath = normalizeAdminPath(cfg.AdminPath)
 	if cfg.AdminPath == "/api/convert" || cfg.AdminPath == "/healthz" || cfg.AdminPath == "/" ||
-		cfg.AdminPath == "/index.html" || cfg.AdminPath == "/api/admin" || strings.HasPrefix(cfg.AdminPath, "/api/admin/") {
+		cfg.AdminPath == "/index.html" || cfg.AdminPath == "/api/admin" || cfg.AdminPath == "/sub" || strings.HasPrefix(cfg.AdminPath, "/api/admin/") {
 		return Config{}, fmt.Errorf("invalid SUBCONVERTER_ADMIN_PATH %q: conflicts with reserved route", cfg.AdminPath)
 	}
 

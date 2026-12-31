@@ -8,6 +8,7 @@ type Target string
 const (
 	TargetMihomo Target = "mihomo"
 	TargetSurge  Target = "surge"
+	TargetMixed  Target = "mixed"
 )
 
 // SurgeVer represents the supported Surge configuration version tier.
@@ -116,9 +117,10 @@ type RealityConfig struct {
 
 // ShadowTLSConfig holds Shadow TLS settings.
 type ShadowTLSConfig struct {
-	Version  int
-	Password string
-	SNI      string
+	Version   int
+	Password  string
+	SNI       string
+	ExtraOpts map[string]any
 }
 
 // TransportConfig holds transport-layer settings.
@@ -268,9 +270,10 @@ type WireGuardConfig struct {
 	Reserved     []int
 	MTU          int
 	KeepAlive    int
-	DNS          []string
-	AmneziaWG    bool
-	Peers        []WireGuardPeer
+	DNS           []string
+	AmneziaWG     bool
+	AmneziaWGOpts map[string]any
+	Peers         []WireGuardPeer
 }
 
 // SSHConfig holds SSH proxy specific fields.

@@ -449,6 +449,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
           <div class="bar-row-head"><span>Surge 5</span><strong id="tSurge5Count">0</strong></div>
           <div class="bar-track"><div class="bar-fill" id="tSurge5Bar" style="width:0%"></div></div>
         </div>
+        <div class="bar-row">
+          <div class="bar-row-head"><span>Mixed / Base64</span><strong id="tMixedCount">0</strong></div>
+          <div class="bar-track"><div class="bar-fill" id="tMixedBar" style="width:0%"></div></div>
+        </div>
       </div>
     </div>
 
@@ -922,14 +926,17 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     var tM = Number(m.target_mihomo) || 0;
     var tS6 = Number(m.target_surge6) || 0;
     var tS5 = Number(m.target_surge5) || 0;
-    var tSum = tM + tS6 + tS5;
+    var tX = Number(m.target_mixed) || 0;
+    var tSum = tM + tS6 + tS5 + tX;
     document.getElementById('targetDistSub').textContent = '按成功转换目标统计，共 ' + fmtNum(tSum) + ' 次';
     document.getElementById('tMihomoCount').textContent = fmtNum(tM) + (tSum ? ' (' + (tM * 100 / tSum).toFixed(1) + '%)' : '');
     document.getElementById('tSurge6Count').textContent = fmtNum(tS6) + (tSum ? ' (' + (tS6 * 100 / tSum).toFixed(1) + '%)' : '');
     document.getElementById('tSurge5Count').textContent = fmtNum(tS5) + (tSum ? ' (' + (tS5 * 100 / tSum).toFixed(1) + '%)' : '');
+    document.getElementById('tMixedCount').textContent = fmtNum(tX) + (tSum ? ' (' + (tX * 100 / tSum).toFixed(1) + '%)' : '');
     document.getElementById('tMihomoBar').style.width = (tSum ? (tM * 100 / tSum) : 0) + '%';
     document.getElementById('tSurge6Bar').style.width = (tSum ? (tS6 * 100 / tSum) : 0) + '%';
     document.getElementById('tSurge5Bar').style.width = (tSum ? (tS5 * 100 / tSum) : 0) + '%';
+    document.getElementById('tMixedBar').style.width = (tSum ? (tX * 100 / tSum) : 0) + '%';
 
     renderReasonTable(
       document.getElementById('skippedReasonsBody'),

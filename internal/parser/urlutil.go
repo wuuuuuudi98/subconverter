@@ -162,6 +162,9 @@ func applyTLSQuery(t *model.TLSConfig, q url.Values, insecureKeys ...string) {
 	if fp := q.Get("fp"); fp != "" {
 		t.ClientFingerprint = fp
 	}
+	if pin := firstQuery(q, "pinSHA256", "pcs"); pin != "" {
+		t.Fingerprint = pin
+	}
 	if ech := q.Get("ech"); ech != "" {
 		t.ECH = &model.ECHConfig{Enable: true, Config: ech}
 	}

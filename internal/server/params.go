@@ -11,7 +11,10 @@ import (
 	"subconverter/internal/model"
 )
 
-const maxURLsPerRequest = 10
+const (
+	maxURLsPerRequest = 10
+	maxIntervalSec    = 365 * 86400
+)
 
 type convertParams struct {
 	Target      model.Target
@@ -21,24 +24,34 @@ type convertParams struct {
 	Excludes    []*regexp.Regexp
 	SkipFailed  bool
 	IntervalSec int
+	List        bool
+	Strict      bool
+	Filename    string
 }
 
 func parseConvertParams(r *http.Request) (convertParams, error) {
-	q := r.URL.Query()
-	p := convertParams{Ver: model.SurgeVer6}
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return convertParams{}, errors.New("invalid query string")
+	}
+	p := convertParams{Ver: model.SurgeVer6, Strict: true}
 
 	if vals, ok := q["target"]; ok {
 		raw := ""
 		if len(vals) > 0 {
-			raw = strings.TrimSpace(vals[0])
+			raw = strings.ToLower(strings.TrimSpace(vals[0]))
 		}
 		switch raw {
-		case "mihomo":
+		case "mihomo", "clash", "clashr":
 			p.Target = model.TargetMihomo
 		case "surge":
 			p.Target = model.TargetSurge
+		case "mixed", "v2ray", "base64":
+			p.Target = model.TargetMixed
+		case "auto":
+			p.Target = targetFromUA(r.Header.Get("User-Agent"))
 		default:
-			return convertParams{}, errors.New("invalid target: must be mihomo or surge")
+			return convertParams{}, errors.New("invalid target: must be mihomo, clash, surge, mixed, v2ray, base64 or auto")
 		}
 	} else {
 		p.Target = targetFromUA(r.Header.Get("User-Agent"))
@@ -65,19 +78,22 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 	}
 
 	if r.Method != http.MethodPost {
-		for _, raw := range q["url"] {
-			if strings.TrimSpace(raw) == "" {
-				return convertParams{}, errors.New("url parameter must not be empty")
+		for _, rawParam := range q["url"] {
+			for _, part := range strings.Split(rawParam, "|") {
+				raw := strings.TrimSpace(part)
+				if raw == "" {
+					return convertParams{}, errors.New("url parameter must not be empty")
+				}
+				u, err := url.Parse(raw)
+				if err != nil || u.Host == "" {
+					return convertParams{}, errors.New("invalid url parameter")
+				}
+				scheme := strings.ToLower(u.Scheme)
+				if scheme != "http" && scheme != "https" {
+					return convertParams{}, errors.New("url scheme must be http or https")
+				}
+				p.URLs = append(p.URLs, raw)
 			}
-			u, err := url.Parse(raw)
-			if err != nil || u.Host == "" {
-				return convertParams{}, errors.New("invalid url parameter")
-			}
-			scheme := strings.ToLower(u.Scheme)
-			if scheme != "http" && scheme != "https" {
-				return convertParams{}, errors.New("url scheme must be http or https")
-			}
-			p.URLs = append(p.URLs, raw)
 		}
 		if len(p.URLs) == 0 {
 			return convertParams{}, errors.New("missing required url parameter")
@@ -121,23 +137,63 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 				raw = strings.TrimSpace(vals[0])
 			}
 			n, err := strconv.Atoi(raw)
-			if err != nil || n < 0 {
-				return convertParams{}, errors.New("invalid interval: must be a non-negative integer")
+			if err != nil || n < 0 || n > maxIntervalSec {
+				return convertParams{}, errors.New("invalid interval: must be an integer between 0 and 31536000")
 			}
 			p.IntervalSec = n
 		}
 	}
 
+	if vals, ok := q["list"]; ok {
+		raw := ""
+		if len(vals) > 0 {
+			raw = strings.TrimSpace(vals[0])
+		}
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return convertParams{}, errors.New("invalid list value")
+		}
+		p.List = b
+	}
+
+	if vals, ok := q["strict"]; ok {
+		raw := ""
+		if len(vals) > 0 {
+			raw = strings.TrimSpace(vals[0])
+		}
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			return convertParams{}, errors.New("invalid strict value")
+		}
+		p.Strict = b
+	}
+
+	if vals, ok := q["filename"]; ok && len(vals) > 0 {
+		p.Filename = sanitizeFilename(vals[0])
+	}
+
 	return p, nil
 }
 
+func sanitizeFilename(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 || r == '/' || r == '\\' || r == '"' || r == '\'' {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+}
+
 func targetFromUA(ua string) model.Target {
-	if strings.Contains(ua, "Surge") {
+	lower := strings.ToLower(ua)
+	if strings.Contains(ua, "Surge") || strings.Contains(lower, "surge") {
 		return model.TargetSurge
 	}
-	lower := strings.ToLower(ua)
-	if strings.Contains(lower, "clash") || strings.Contains(lower, "mihomo") || strings.Contains(lower, "meta") {
+	if strings.Contains(lower, "clash") || strings.Contains(lower, "mihomo") || strings.Contains(lower, "meta") || strings.Contains(lower, "stash") {
 		return model.TargetMihomo
+	}
+	if strings.Contains(lower, "shadowrocket") || strings.Contains(lower, "v2ray") || strings.Contains(lower, "quantumult") || strings.Contains(lower, "nekobox") {
+		return model.TargetMixed
 	}
 	return model.TargetMihomo
 }

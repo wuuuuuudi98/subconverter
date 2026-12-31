@@ -38,6 +38,10 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 		handleConvert(w, r, cfgMgr, logMgr, metricsStore)
 	})
 
+	mux.HandleFunc("/sub", func(w http.ResponseWriter, r *http.Request) {
+		handleConvert(w, r, cfgMgr, logMgr, metricsStore)
+	})
+
 	adminEnabled := cfgMgr.Snapshot().AdminEnabled
 	adminPath := cfgMgr.Snapshot().AdminPath
 	if adminEnabled {
@@ -72,7 +76,7 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store) {
 	start := time.Now()
 	method := r.Method
-	p := convertParams{Target: model.TargetMihomo, Ver: model.SurgeVer6}
+	p := convertParams{Target: model.TargetMihomo, Ver: model.SurgeVer6, Strict: true}
 
 	statusCode := http.StatusOK
 	rep := report.New()
@@ -94,7 +98,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 			logMgr.Logger().Info("conversion request finished",
 				"request_id", RequestIDFromContext(r.Context()),
 				"method", method,
-				"path", "/api/convert",
+				"path", r.URL.Path,
 				"status", statusCode,
 				"target", string(p.Target),
 				"ver", int(p.Ver),
@@ -162,7 +166,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 			writeConvertError(w, r, statusCode, "server-side URL fetch is disabled")
 			return
 		}
-		ua := r.Header.Get("User-Agent")
+		ua := upstreamUserAgent(r.Header.Get("User-Agent"))
 		totalTimeout := fetchTimeout * time.Duration(len(p.URLs))
 		if totalTimeout > 60*time.Second {
 			totalTimeout = 60 * time.Second
@@ -208,6 +212,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 			totalFetchedBytes += int64(len(res.Body))
 
 			pr := parser.ParseSubscription(string(res.Body))
+			badLines += pr.BadLines
 			if len(pr.Nodes) == 0 {
 				if p.SkipFailed {
 					logWarn(logMgr, r, "skipping upstream source with zero nodes",
@@ -222,7 +227,6 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 			}
 
 			inputBytes += len(res.Body)
-			badLines += pr.BadLines
 			rawNodeCount += len(pr.Nodes)
 			fetchedOK++
 			allNodes = append(allNodes, pr.Nodes...)
@@ -240,25 +244,36 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 	}
 
 	managedLine := ""
-	if method != http.MethodPost && p.Target == model.TargetSurge && p.IntervalSec > 0 {
+	if method != http.MethodPost && p.Target == model.TargetSurge && !p.List && p.IntervalSec > 0 {
 		scheme := "http"
 		if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
 			scheme = "https"
 		}
 		fullURL := scheme + "://" + r.Host + r.URL.RequestURI()
-		managedLine = fmt.Sprintf("#!MANAGED-CONFIG %s interval=%d strict=true", fullURL, p.IntervalSec)
+		managedLine = fmt.Sprintf("#!MANAGED-CONFIG %s interval=%d strict=%t", fullURL, p.IntervalSec, p.Strict)
 	}
 
 	var out string
-	if p.Target == model.TargetMihomo {
-		out, rep, err = emit.ExportMihomo(nodes)
+	switch p.Target {
+	case model.TargetMihomo:
+		if p.List {
+			out, rep, err = emit.ExportMihomoList(nodes)
+		} else {
+			out, rep, err = emit.ExportMihomo(nodes)
+		}
 		if err != nil {
 			statusCode = http.StatusInternalServerError
 			writeConvertError(w, r, statusCode, "failed to export mihomo configuration")
 			return
 		}
-	} else {
-		out, rep = emit.ExportSurge(nodes, p.Ver, managedLine)
+	case model.TargetSurge:
+		if p.List {
+			out, rep = emit.ExportSurgeList(nodes, p.Ver)
+		} else {
+			out, rep = emit.ExportSurge(nodes, p.Ver, managedLine)
+		}
+	case model.TargetMixed:
+		out, rep = emit.ExportMixed(nodes, p.List)
 	}
 
 	if rep.ExportedNodes == 0 {
@@ -270,7 +285,10 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 	if p.Target == model.TargetMihomo {
 		w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 		if method != http.MethodPost && p.IntervalSec > 0 {
-			hours := (p.IntervalSec + 3599) / 3600
+			hours := p.IntervalSec / 3600
+			if p.IntervalSec%3600 != 0 {
+				hours++
+			}
 			if hours < 1 {
 				hours = 1
 			}
@@ -279,18 +297,65 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 	} else {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	}
+	if p.Filename != "" {
+		w.Header().Set("Content-Disposition", contentDisposition(p.Filename))
+	}
 	if method != http.MethodPost && userInfo != "" {
 		w.Header().Set("Subscription-UserInfo", userInfo)
 	}
 	w.Header().Set("X-Converted-Nodes", strconv.Itoa(rep.ExportedNodes))
 	w.Header().Set("X-Skipped-Nodes", strconv.Itoa(rep.SkippedNodes))
 	w.Header().Set("X-Degraded-Params", strconv.Itoa(rep.DegradedParams))
+	if badLines > 0 {
+		w.Header().Set("X-Bad-Lines", strconv.Itoa(badLines))
+	}
 	w.Header().Set("Cache-Control", "no-store")
 
 	w.WriteHeader(http.StatusOK)
 	if method != http.MethodHead {
 		_, _ = io.WriteString(w, out)
 	}
+}
+
+func upstreamUserAgent(clientUA string) string {
+	if !strings.Contains(clientUA, "Mozilla/") {
+		return clientUA
+	}
+	lower := strings.ToLower(clientUA)
+	for _, token := range []string{"clash", "mihomo", "meta", "surge", "stash", "shadowrocket", "v2ray", "quantumult", "loon", "sing-box", "subconverter", "curl"} {
+		if strings.Contains(lower, token) {
+			return clientUA
+		}
+	}
+	return "clash.meta"
+}
+
+func contentDisposition(filename string) string {
+	var ascii strings.Builder
+	for _, r := range filename {
+		if r >= 32 && r < 127 && r != '"' && r != '\\' {
+			ascii.WriteRune(r)
+		} else {
+			ascii.WriteByte('_')
+		}
+	}
+	asciiName := ascii.String()
+	if strings.TrimSpace(asciiName) == "" {
+		asciiName = "subscription"
+	}
+	const hex = "0123456789ABCDEF"
+	var enc strings.Builder
+	for i := 0; i < len(filename); i++ {
+		b := filename[i]
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || strings.IndexByte("-_.~", b) >= 0 {
+			enc.WriteByte(b)
+		} else {
+			enc.WriteByte('%')
+			enc.WriteByte(hex[b>>4])
+			enc.WriteByte(hex[b&15])
+		}
+	}
+	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, asciiName, enc.String())
 }
 
 func classifyFetchError(err error) string {

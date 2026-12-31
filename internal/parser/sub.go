@@ -85,18 +85,52 @@ func ParseSubscription(raw string) ParseResult {
 		return ParseResult{}
 	}
 
-	if !strings.ContainsAny(s, "\r\n") && isKnownLink(s) {
-		if p, ok := ParseLink(s); ok {
-			return ParseResult{Nodes: []model.Proxy{p}}
-		}
-		return ParseResult{BadLines: 1}
+	if res, ok := parseSubscriptionText(s, true); ok {
+		return res
 	}
-
-	if decoded, ok := decodeSubscriptionBase64(s); ok && containsKnownLink(decoded) {
-		return parseLines(decoded)
-	}
-
 	return parseLines(s)
+}
+
+func parseSubscriptionText(s string, allowBase64 bool) (ParseResult, bool) {
+	if !strings.ContainsAny(s, "\r\n") {
+		if strings.HasPrefix(strings.ToLower(s), "ssd://") {
+			return parseSSD(s)
+		}
+		if isKnownLink(s) {
+			if p, ok := ParseLink(s); ok {
+				return ParseResult{Nodes: []model.Proxy{p}}, true
+			}
+			return ParseResult{BadLines: 1}, true
+		}
+	}
+
+	if res, ok := parseSIP008(s); ok {
+		return res, true
+	}
+
+	if res, ok := parseClashYAML(s); ok {
+		return res, true
+	}
+
+	if res, ok := parseSurge(s); ok {
+		return res, true
+	}
+
+	if allowBase64 {
+		if decoded, ok := decodeSubscriptionBase64(s); ok {
+			decoded = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(decoded), "\uFEFF"))
+			if decoded != "" {
+				if res, ok := parseSubscriptionText(decoded, false); ok {
+					return res, true
+				}
+				if containsKnownLink(decoded) {
+					return parseLines(decoded), true
+				}
+			}
+		}
+	}
+
+	return ParseResult{}, false
 }
 
 func decodeSubscriptionBase64(s string) (string, bool) {

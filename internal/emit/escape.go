@@ -1,6 +1,8 @@
 package emit
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strconv"
@@ -8,6 +10,47 @@ import (
 
 	"subconverter/internal/model"
 )
+
+func hasLineControlChar(s string) bool {
+	for _, r := range s {
+		if r < 32 || r == 127 {
+			return true
+		}
+	}
+	return false
+}
+
+// hasSurgeDelimiter checks for control chars or Surge INI field delimiters
+// that cannot safely appear in hostnames, IPs, or endpoints.
+func hasSurgeDelimiter(s string) bool {
+	if hasLineControlChar(s) {
+		return true
+	}
+	return strings.ContainsAny(s, ",=\"() \t;")
+}
+
+// hasSurgeWGKeyDelimiter validates WireGuard keys (allowing standard trailing Base64 '=' padding
+// while rejecting Surge INI delimiters or embedded key=val syntax).
+func hasSurgeWGKeyDelimiter(s string) bool {
+	if hasLineControlChar(s) {
+		return true
+	}
+	if strings.ContainsAny(s, ",\"() \t;") {
+		return true
+	}
+	return strings.Contains(strings.TrimRight(s, "="), "=")
+}
+
+// normalizeWGKeyBase64 converts 64-char hex WireGuard keys into standard 44-char base64.
+func normalizeWGKeyBase64(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if len(trimmed) == 64 {
+		if b, err := hex.DecodeString(trimmed); err == nil && len(b) == 32 {
+			return base64.StdEncoding.EncodeToString(b)
+		}
+	}
+	return trimmed
+}
 
 func cleanInline(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", " ")
@@ -27,7 +70,7 @@ func needsSurgeQuote(s string) bool {
 	if s == "" || strings.TrimSpace(s) != s {
 		return true
 	}
-	return strings.ContainsAny(s, `,="\|`+" \t")
+	return strings.ContainsAny(s, ",=\"\\| \t\r\n")
 }
 
 func surgeValue(s string) string {

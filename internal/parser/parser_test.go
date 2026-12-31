@@ -722,3 +722,404 @@ func TestReviewRegressionParsing(t *testing.T) {
 		}
 	})
 }
+
+func TestParseClashYAMLFormats(t *testing.T) {
+	clashYAML := `mixed-port: 7890
+proxies:
+  - {name: "ss-obfs", type: ss, server: ss-obfs.example.com, port: 8388, cipher: aes-256-gcm, password: pw1, plugin: obfs, plugin-opts: {obfs: http, obfs-host: www.example.com, obfs-uri: /proxy}}
+  - {name: "ss-shadowtls", type: ss, server: ss-st.example.com, port: 8443, cipher: AEAD_CHACHA20_POLY1305, password: pw2, plugin: shadow-tls, plugin-opts: {version: 3, password: stpw, sni: st-sni.example.com}}
+  - {name: "ssr-node", type: ssr, server: ssr.example.com, port: 8389, cipher: aes-128-ctr, password: ssrpw, protocol: auth_sha1_v4, protocol-param: pparam, obfs: tls1.2_ticket_auth, obfs-param: oparam}
+  - {name: "vmess-ws", type: vmess, server: vmws.example.com, port: 443, uuid: 123e4567-e89b-12d3-a456-426614174000, alterId: 0, cipher: auto, tls: true, network: ws, ws-opts: {path: /ws-path, headers: {Host: ws-host.example.com}}}
+  - {name: "vmess-hu", type: vmess, server: vmhu.example.com, port: 80, uuid: 123e4567-e89b-12d3-a456-426614174000, network: httpupgrade, ws-opts: {path: /hu-path, headers: {Host: hu-host.example.com}}}
+  - {name: "vmess-grpc", type: vmess, server: vmgrpc.example.com, port: 443, uuid: 123e4567-e89b-12d3-a456-426614174000, network: grpc, grpc-opts: {grpc-service-name: vm-svc, grpc-mode: multi}}
+  - {name: "vless-reality-vision", type: vless, server: vlr.example.com, port: 443, uuid: 123e4567-e89b-12d3-a456-426614174000, flow: xtls-rprx-vision, reality-opts: {public-key: realitypubkey, short-id: 0123456789abcdef}, client-fingerprint: chrome}
+  - {name: "vless-xhttp", type: vless, server: vlxh.example.com, port: 443, uuid: 123e4567-e89b-12d3-a456-426614174000, network: xhttp, tls: true, xhttp-opts: {path: /xh, host: xh.example.com, mode: stream-up}}
+  - {name: "trojan-ws", type: trojan, server: tj.example.com, port: 443, password: tjpw, sni: tj-sni.example.com, network: ws, ws-opts: {path: /tj}}
+  - {name: "snell-v4", type: snell, server: snell.example.com, port: 443, psk: snellpsk, version: 4, obfs-opts: {mode: http, host: snell-obfs.example.com}}
+  - {name: "http-node", type: http, server: http.example.com, port: 8080, username: hu, password: hp}
+  - {name: "https-node", type: https, server: https.example.com, port: 8443, username: hu2, password: hp2}
+  - {name: "socks5-node", type: socks5, server: s5.example.com, port: 1080, username: su, password: sp}
+  - {name: "hy2-obfs", type: hysteria2, server: hy2.example.com, port: 443, password: hy2pw, ports: "443,5000-6000", obfs: salamander, obfs-password: obfspw}
+  - {name: "tuic-v4", type: tuic, server: t4.example.com, port: 8443, token: tok4}
+  - {name: "tuic-v5", type: tuic, server: t5.example.com, port: 8443, uuid: tuic-uuid, password: tuic-pass, congestion-controller: bbr}
+  - {name: "anytls-node", type: anytls, server: at.example.com, port: 443, password: atpw, reuse: true}
+  - {name: "wg-single", type: wireguard, server: wg1.example.com, port: 51820, private-key: wgpriv1, public-key: wgpub1, ip: 10.0.0.2/32, allowed-ips: [0.0.0.0/0, "::/0"], dns: [1.1.1.1, 8.8.8.8]}
+  - {name: "wg-multi", type: wireguard, private-key: wgpriv2, ip: 10.0.0.3/32, peers: [{server: wg2.example.com, port: 51821, public-key: wgpub2a}, {server: wg3.example.com, port: 51822, public-key: wgpub2b}]}
+  - {name: "ssh-node", type: ssh, server: ssh.example.com, port: 22, username: root, password: sshpw, host-key: [SHA256:abc]}
+  - {name: "tt-node", type: trusttunnel, server: tt.example.com, port: 443, username: ttu, password: ttp, quic: true}
+  - {name: "unsupported-type-entry", type: tuic-unsupported-xyz, server: bad.example.com, port: 443}
+rules:
+  - MATCH,DIRECT
+`
+	res := ParseSubscription(clashYAML)
+	if len(res.Nodes) != 21 || res.BadLines != 1 {
+		t.Fatalf("Clash YAML nodes = %d bad = %d, want 21 and 1", len(res.Nodes), res.BadLines)
+	}
+
+	byName := map[string]model.Proxy{}
+	for _, p := range res.Nodes {
+		byName[p.Name] = p
+	}
+
+	p := byName["ss-obfs"]
+	if p.Type != model.ProxySS || p.SS.Cipher != "aes-256-gcm" || p.SS.Plugin != "obfs" ||
+		p.SS.PluginOpts["mode"] != "http" || p.SS.PluginOpts["host"] != "www.example.com" || p.SS.PluginOpts["uri"] != "/proxy" {
+		t.Errorf("ss-obfs mismatch: %+v", p.SS)
+	}
+
+	p = byName["ss-shadowtls"]
+	if p.SS.Cipher != "chacha20-ietf-poly1305" || !p.TLS.Enabled || p.TLS.ShadowTLS == nil ||
+		p.TLS.ShadowTLS.Version != 3 || p.TLS.ShadowTLS.Password != "stpw" || p.TLS.ShadowTLS.SNI != "st-sni.example.com" {
+		t.Errorf("ss-shadowtls mismatch: cipher=%s tls=%+v", p.SS.Cipher, p.TLS)
+	}
+
+	p = byName["ssr-node"]
+	if p.Type != model.ProxySSR || p.SSR.Protocol != "auth_sha1_v4" || p.SSR.Obfs != "tls1.2_ticket_auth" ||
+		p.SSR.ProtocolParam != "pparam" || p.SSR.ObfsParam != "oparam" {
+		t.Errorf("ssr mismatch: %+v", p.SSR)
+	}
+
+	p = byName["vmess-ws"]
+	if p.Transport.Network != "ws" || p.Transport.Path != "/ws-path" || p.Transport.Host != "ws-host.example.com" || !p.TLS.Enabled {
+		t.Errorf("vmess-ws mismatch: %+v %+v", p.Transport, p.TLS)
+	}
+
+	p = byName["vmess-hu"]
+	if p.Transport.Network != "httpupgrade" || p.Transport.Path != "/hu-path" {
+		t.Errorf("vmess-hu mismatch: %+v", p.Transport)
+	}
+
+	p = byName["vmess-grpc"]
+	if p.Transport.Network != "grpc" || p.Transport.ServiceName != "vm-svc" || p.Transport.GRPCMode != "multi" {
+		t.Errorf("vmess-grpc mismatch: %+v", p.Transport)
+	}
+
+	p = byName["vless-reality-vision"]
+	if !p.TLS.Enabled || p.TLS.Reality == nil || p.TLS.Reality.PublicKey != "realitypubkey" ||
+		p.TLS.Reality.ShortID != "0123456789abcdef" || p.VLESS.Flow != "xtls-rprx-vision" {
+		t.Errorf("vless-reality mismatch: %+v %+v", p.TLS, p.VLESS)
+	}
+
+	p = byName["vless-xhttp"]
+	if p.Transport.Network != "xhttp" || p.Transport.Path != "/xh" || p.Transport.XHTTPHost != "xh.example.com" || p.Transport.XHTTPMode != "stream-up" {
+		t.Errorf("vless-xhttp mismatch: %+v", p.Transport)
+	}
+
+	p = byName["trojan-ws"]
+	if p.Type != model.ProxyTrojan || p.Trojan.Password != "tjpw" || !p.TLS.Enabled || p.TLS.SNI != "tj-sni.example.com" || p.Transport.Network != "ws" {
+		t.Errorf("trojan mismatch: %+v %+v", p.Trojan, p.TLS)
+	}
+
+	p = byName["snell-v4"]
+	if p.Type != model.ProxySnell || p.Snell.PSK != "snellpsk" || p.Snell.Version != 4 || p.Snell.ObfsMode != "http" || p.Snell.ObfsHost != "snell-obfs.example.com" {
+		t.Errorf("snell mismatch: %+v", p.Snell)
+	}
+
+	if byName["http-node"].Type != model.ProxyHTTP || byName["http-node"].TLS.Enabled || byName["http-node"].HTTP.Username != "hu" {
+		t.Errorf("http mismatch: %+v", byName["http-node"])
+	}
+	if byName["https-node"].Type != model.ProxyHTTP || !byName["https-node"].TLS.Enabled {
+		t.Errorf("https mismatch: %+v", byName["https-node"])
+	}
+	if byName["socks5-node"].Type != model.ProxySOCKS5 || byName["socks5-node"].SOCKS5.Password != "sp" {
+		t.Errorf("socks5 mismatch: %+v", byName["socks5-node"])
+	}
+
+	p = byName["hy2-obfs"]
+	if p.Type != model.ProxyHysteria2 || p.Hysteria2.Password != "hy2pw" || p.Hysteria2.Ports != "443,5000-6000" || p.Hysteria2.Obfs != "salamander" || p.Hysteria2.ObfsPassword != "obfspw" {
+		t.Errorf("hy2 mismatch: %+v", p.Hysteria2)
+	}
+
+	if byName["tuic-v4"].TUIC.Version != 4 || byName["tuic-v4"].TUIC.Token != "tok4" {
+		t.Errorf("tuic v4 mismatch: %+v", byName["tuic-v4"].TUIC)
+	}
+	if byName["tuic-v5"].TUIC.Version != 5 || byName["tuic-v5"].TUIC.UUID != "tuic-uuid" || byName["tuic-v5"].TUIC.CongestionController != "bbr" {
+		t.Errorf("tuic v5 mismatch: %+v", byName["tuic-v5"].TUIC)
+	}
+	if byName["anytls-node"].Type != model.ProxyAnyTLS || byName["anytls-node"].AnyTLS.Password != "atpw" || byName["anytls-node"].AnyTLS.Reuse == nil || !*byName["anytls-node"].AnyTLS.Reuse {
+		t.Errorf("anytls mismatch: %+v", byName["anytls-node"].AnyTLS)
+	}
+
+	wg1 := byName["wg-single"].WireGuard
+	if byName["wg-single"].Type != model.ProxyWireGuard || wg1 == nil || wg1.PrivateKey != "wgpriv1" || len(wg1.DNS) != 2 || wg1.SelfIP != "10.0.0.2/32" {
+		t.Errorf("wg single mismatch: %+v", wg1)
+	}
+	wg2 := byName["wg-multi"].WireGuard
+	if wg2 == nil || len(wg2.Peers) != 2 || wg2.Peers[1].Server != "wg3.example.com" || wg2.Peers[1].Port != 51822 {
+		t.Errorf("wg multi mismatch: %+v", wg2)
+	}
+
+	if byName["ssh-node"].Type != model.ProxySSH || byName["ssh-node"].SSH.Username != "root" || len(byName["ssh-node"].SSH.HostKeys) != 1 {
+		t.Errorf("ssh mismatch: %+v", byName["ssh-node"].SSH)
+	}
+	if byName["tt-node"].Type != model.ProxyTrustTunnel || !byName["tt-node"].TrustTunnel.QUIC || byName["tt-node"].TrustTunnel.Username != "ttu" {
+		t.Errorf("trusttunnel mismatch: %+v", byName["tt-node"].TrustTunnel)
+	}
+}
+
+func TestParseClashLegacyAndBase64(t *testing.T) {
+	legacy := "Proxy:\n  - {name: legacy-ss, type: ss, server: legacy.example.com, port: 8388, cipher: aes-128-gcm, password: legpw}\n"
+	res := ParseSubscription(legacy)
+	if len(res.Nodes) != 1 || res.BadLines != 0 || res.Nodes[0].Name != "legacy-ss" || res.Nodes[0].SS.Password != "legpw" {
+		t.Fatalf("legacy Proxy key parse = %+v bad=%d", res.Nodes, res.BadLines)
+	}
+
+	b64Wrapped := b64std(legacy + "# comment\n")
+	resB64 := ParseSubscription(b64Wrapped)
+	if len(resB64.Nodes) != 1 || resB64.Nodes[0].Name != "legacy-ss" {
+		t.Fatalf("base64 wrapped Clash YAML parse = %+v", resB64)
+	}
+}
+
+func TestParseSurgeFormats(t *testing.T) {
+	pem := "-----BEGIN OPENSSH PRIVATE KEY-----\ntest-key-body\n-----END OPENSSH PRIVATE KEY-----"
+	surgeConf := `[General]
+loglevel = notify
+dns-server = 1.1.1.1
+
+[Proxy]
+"SS, Quoted" = ss, ss.example.com, 8388, encrypt-method=aes-256-gcm, password="p,a\"ss", obfs=http, obfs-host="cdn.example.com,path"
+legacy2 = custom, legacy.example.com, 8389, aes-256-cfb, legacypw, https://example.com/SSEncrypt.module, obfs=tls, obfs-host=obfs.example.com
+vmess-ws = vmess, vm.example.com, 443, username=123e4567-e89b-12d3-a456-426614174000, tls=true, encrypt-method=chacha20-ietf-poly1305, ws=true, ws-path=/vmws, ws-headers="Host: ws.example.com|X-Other: 1", sni=vm.example.com
+vless-r = vless, vl.example.com, 443, username=123e4567-e89b-12d3-a456-426614174000, tls=true, flow=xtls-rprx-vision, reality-public-key=rpk, reality-short-id=abcd
+trojan-tls = trojan, tj.example.com, 443, password=tjpw, sni=tj.example.com, skip-cert-verify=true
+snell-4 = snell, sn.example.com, 443, psk=snpsk, version=4, obfs=http, obfs-host=sn.example.org
+http-pos = http, http.example.com, 8080, huser, hpass
+https-kv = https, https.example.com, 443, username="u,ser", password="p,ass"
+socks5-p = socks5, s5.example.com, 1080, s5u, s5p
+socks5-tls-k = socks5-tls, s5t.example.com, 1081, username=s5tu, password=s5tp, alpn="h2,http/1.1"
+hy2 = hysteria2, hy2.example.com, 443, password=hy2pw, port-hopping=443;8000-9000, port-hopping-interval=20, salamander-password=obspw, download-bandwidth=100
+tuic4 = tuic, t4.example.com, 8443, token=tok4, alpn=h3
+tuic5 = tuic-v5, t5.example.com, 8443, uuid=123e4567-e89b-12d3-a456-426614174000, password=t5pw
+anytls1 = anytls, at.example.com, 8443, password=atpw, reuse=true
+wg1 = wireguard, section-name=wg-sec-1
+wg2 = wireguard, section-name=wg-sec-2
+ssh1 = ssh, ssh.example.com, 22, username=root, private-key=key-ssh
+ssh-pw = ssh, ssh2.example.com, 22, username=admin, password=sshpw, server-fingerprint=SHA256:fp
+tt = trust-tunnel, tt.example.com, 443, username=ttu, password=ttp, h3=true
+direct-line = direct
+reject-line = reject
+
+[Proxy Group]
+Proxy = select, direct-line
+
+[WireGuard wg-sec-1]
+private-key = wgprivkey1
+self-ip = 10.0.0.2
+self-ip-v6 = fd00::2
+mtu = 1400
+dns-server = 1.1.1.1, 8.8.8.8
+peer = (public-key = wgpub1, allowed-ips = "0.0.0.0/0, ::/0", endpoint = 1.2.3.4:51820, preshared-key = wgpsk, client-id = 1/2/3, keepalive = 25)
+
+[WireGuard wg-sec-2]
+private-key = wgprivkey2
+self-ip = 10.0.0.3
+peer = (public-key = wgpub2a, allowed-ips = "0.0.0.0/0", endpoint = 5.6.7.8:51820)
+peer = (public-key = wgpub2b, allowed-ips = "0.0.0.0/0", endpoint = 5.6.7.9:51821)
+
+[Keystore]
+key-ssh = type=openssh-private-key, base64=` + b64std(pem) + `
+
+[Rule]
+GEOIP,CN,DIRECT
+FINAL,Proxy
+`
+	res := ParseSubscription(surgeConf)
+	if len(res.Nodes) != 19 || res.BadLines != 0 {
+		t.Fatalf("Surge conf nodes = %d bad = %d, want 19 and 0", len(res.Nodes), res.BadLines)
+	}
+
+	byName := map[string]model.Proxy{}
+	for _, p := range res.Nodes {
+		byName[p.Name] = p
+	}
+
+	ssP := byName["SS, Quoted"]
+	if ssP.Type != model.ProxySS || ssP.SS.Password != `p,a"ss` || ssP.SS.PluginOpts["mode"] != "http" || ssP.SS.PluginOpts["host"] != "cdn.example.com,path" {
+		t.Errorf("SS quoted values mismatch: name=%q pass=%q opts=%v", ssP.Name, ssP.SS.Password, ssP.SS.PluginOpts)
+	}
+
+	leg := byName["legacy2"]
+	if leg.Type != model.ProxySS || leg.SS.Cipher != "aes-256-cfb" || leg.SS.Password != "legacypw" || leg.SS.Plugin != "obfs" || leg.SS.PluginOpts["mode"] != "tls" {
+		t.Errorf("Surge 2 custom mismatch: %+v", leg.SS)
+	}
+
+	vm := byName["vmess-ws"]
+	if vm.Type != model.ProxyVMess || vm.VMess.Cipher != "chacha20-ietf-poly1305" || !vm.TLS.Enabled || vm.Transport.Network != "ws" || vm.Transport.Path != "/vmws" || vm.Transport.Host != "ws.example.com" {
+		t.Errorf("vmess mismatch: %+v %+v", vm.VMess, vm.Transport)
+	}
+
+	vl := byName["vless-r"]
+	if vl.Type != model.ProxyVLESS || vl.VLESS.Flow != "xtls-rprx-vision" || vl.TLS.Reality == nil || vl.TLS.Reality.PublicKey != "rpk" || vl.TLS.Reality.ShortID != "abcd" {
+		t.Errorf("vless reality mismatch: %+v %+v", vl.VLESS, vl.TLS)
+	}
+
+	if byName["trojan-tls"].Type != model.ProxyTrojan || byName["trojan-tls"].Trojan.Password != "tjpw" || byName["trojan-tls"].TLS.SkipCertVerify == nil || !*byName["trojan-tls"].TLS.SkipCertVerify {
+		t.Errorf("trojan mismatch: %+v", byName["trojan-tls"])
+	}
+	if byName["snell-4"].Type != model.ProxySnell || byName["snell-4"].Snell.Version != 4 || byName["snell-4"].Snell.ObfsHost != "sn.example.org" {
+		t.Errorf("snell mismatch: %+v", byName["snell-4"].Snell)
+	}
+
+	if byName["http-pos"].HTTP.Username != "huser" || byName["http-pos"].HTTP.Password != "hpass" || byName["http-pos"].TLS.Enabled {
+		t.Errorf("http mismatch: %+v", byName["http-pos"])
+	}
+	if byName["https-kv"].HTTP.Username != "u,ser" || byName["https-kv"].HTTP.Password != "p,ass" || !byName["https-kv"].TLS.Enabled {
+		t.Errorf("https mismatch: %+v", byName["https-kv"])
+	}
+	if byName["socks5-p"].Type != model.ProxySOCKS5 || byName["socks5-p"].TLS.Enabled || byName["socks5-p"].SOCKS5.Username != "s5u" {
+		t.Errorf("socks5 mismatch: %+v", byName["socks5-p"])
+	}
+	s5t := byName["socks5-tls-k"]
+	if s5t.Type != model.ProxySOCKS5 || !s5t.TLS.Enabled || len(s5t.TLS.ALPN) != 2 || s5t.TLS.ALPN[1] != "http/1.1" {
+		t.Errorf("socks5-tls mismatch: %+v %+v", s5t.SOCKS5, s5t.TLS)
+	}
+
+	hy := byName["hy2"]
+	if hy.Type != model.ProxyHysteria2 || hy.Hysteria2.Ports != "443,8000-9000" || hy.Hysteria2.HopInterval != "20" || hy.Hysteria2.Obfs != "salamander" || hy.Hysteria2.ObfsPassword != "obspw" || hy.Hysteria2.Down != "100" {
+		t.Errorf("hy2 mismatch: %+v", hy.Hysteria2)
+	}
+	if byName["tuic4"].TUIC.Version != 4 || byName["tuic4"].TUIC.Token != "tok4" {
+		t.Errorf("tuic4 mismatch: %+v", byName["tuic4"].TUIC)
+	}
+	if byName["tuic5"].TUIC.Version != 5 || byName["tuic5"].TUIC.UUID != testUUID || byName["tuic5"].TUIC.Password != "t5pw" {
+		t.Errorf("tuic5 mismatch: %+v", byName["tuic5"].TUIC)
+	}
+	if byName["anytls1"].Type != model.ProxyAnyTLS || byName["anytls1"].AnyTLS.Password != "atpw" || byName["anytls1"].AnyTLS.Reuse == nil || !*byName["anytls1"].AnyTLS.Reuse {
+		t.Errorf("anytls mismatch: %+v", byName["anytls1"].AnyTLS)
+	}
+
+	wgOne := byName["wg1"].WireGuard
+	if byName["wg1"].Type != model.ProxyWireGuard || wgOne == nil || len(wgOne.Peers) != 0 || wgOne.PublicKey != "wgpub1" ||
+		byName["wg1"].Server != "1.2.3.4" || byName["wg1"].Port != 51820 || len(wgOne.Reserved) != 3 || wgOne.KeepAlive != 25 || len(wgOne.DNS) != 2 {
+		t.Errorf("wg1 mismatch: proxy=%+v wg=%+v", byName["wg1"], wgOne)
+	}
+	wgTwo := byName["wg2"].WireGuard
+	if wgTwo == nil || len(wgTwo.Peers) != 2 || wgTwo.Peers[1].Server != "5.6.7.9" || wgTwo.Peers[1].Port != 51821 {
+		t.Errorf("wg2 multi-peer mismatch: %+v", wgTwo)
+	}
+
+	ssh := byName["ssh1"]
+	if ssh.Type != model.ProxySSH || ssh.SSH.PrivateKey != pem {
+		t.Errorf("ssh keystore key mismatch: %+v", ssh.SSH)
+	}
+	if byName["ssh-pw"].SSH.Password != "sshpw" || len(byName["ssh-pw"].SSH.HostKeys) != 1 {
+		t.Errorf("ssh password mismatch: %+v", byName["ssh-pw"].SSH)
+	}
+	if byName["tt"].Type != model.ProxyTrustTunnel || !byName["tt"].TrustTunnel.QUIC || byName["tt"].TrustTunnel.Username != "ttu" {
+		t.Errorf("trust-tunnel mismatch: %+v", byName["tt"].TrustTunnel)
+	}
+}
+
+func TestParseSurgeBareListAndBase64(t *testing.T) {
+	bare := strings.Join([]string{
+		`node-a = ss, a.example.com, 8388, encrypt-method=aes-256-gcm, password=pwa`,
+		`node-b = trojan, b.example.com, 443, password=pwb`,
+		`node-c = invalid-proto, c.example.com, 80`,
+	}, "\n")
+	res := ParseSubscription(bare)
+	if len(res.Nodes) != 2 || res.BadLines != 1 {
+		t.Fatalf("bare Surge list nodes = %d bad = %d, want 2 and 1", len(res.Nodes), res.BadLines)
+	}
+
+	resB64 := ParseSubscription(b64std(bare))
+	if len(resB64.Nodes) != 2 || resB64.BadLines != 1 {
+		t.Fatalf("base64 wrapped Surge list nodes = %d bad = %d, want 2 and 1", len(resB64.Nodes), resB64.BadLines)
+	}
+}
+
+func TestParseSIP008AndSSD(t *testing.T) {
+	t.Run("SIP008 JSON with plugin and invalid server", func(t *testing.T) {
+		sip008 := `{"version":"1","servers":[` +
+			`{"remarks":"sip-ss-1","server":"sip1.example.com","server_port":8388,"method":"aes-256-gcm","password":"pw1","plugin":"obfs-local","plugin_opts":"obfs=http;obfs-host=obfs.example.com"},` +
+			`{"remarks":"sip-ss-2","server":"sip2.example.com","server_port":0,"method":"aes-256-gcm","password":"pw2"}` +
+			`]}`
+		res := ParseSubscription(sip008)
+		if len(res.Nodes) != 1 || res.BadLines != 1 {
+			t.Fatalf("SIP008 nodes = %d bad = %d, want 1 and 1", len(res.Nodes), res.BadLines)
+		}
+		n := res.Nodes[0]
+		if n.Type != model.ProxySS || n.Name != "sip-ss-1" || n.Server != "sip1.example.com" || n.Port != 8388 ||
+			n.SS.Cipher != "aes-256-gcm" || n.SS.Plugin != "obfs" || n.SS.PluginOpts["mode"] != "http" || n.SS.PluginOpts["host"] != "obfs.example.com" {
+			t.Errorf("SIP008 node mismatch: %+v %+v", n, n.SS)
+		}
+
+		resB64 := ParseSubscription(b64std(sip008))
+		if len(resB64.Nodes) != 1 || resB64.BadLines != 1 {
+			t.Errorf("base64 wrapped SIP008 nodes = %d bad = %d", len(resB64.Nodes), resB64.BadLines)
+		}
+	})
+
+	t.Run("ssd link inherits defaults and overrides per server", func(t *testing.T) {
+		payload := `{"airport":"TestAirport","port":8388,"encryption":"aes-256-cfb","password":"defaultpw",` +
+			`"plugin":"simple-obfs","plugin_options":"obfs=http;obfs-host=ssd.example.com",` +
+			`"servers":[` +
+			`{"server":"ssd1.example.com","remarks":"ssd-node-1"},` +
+			`{"server":"ssd2.example.com","port":9000,"encryption":"chacha20-ietf-poly1305","password":"custompw","plugin":"v2ray-plugin","plugin_options":"tls"}` +
+			`]}`
+		res := ParseSubscription("ssd://" + b64std(payload))
+		if len(res.Nodes) != 2 || res.BadLines != 0 {
+			t.Fatalf("ssd nodes = %d bad = %d, want 2 and 0 (nodes=%+v)", len(res.Nodes), res.BadLines, res.Nodes)
+		}
+		n0, n1 := res.Nodes[0], res.Nodes[1]
+		if n0.Port != 8388 || n0.SS.Cipher != "aes-256-cfb" || n0.SS.Password != "defaultpw" || n0.SS.Plugin != "obfs" {
+			t.Errorf("ssd server 0 inherited defaults mismatch: %+v %+v", n0, n0.SS)
+		}
+		if n1.Port != 9000 || n1.SS.Cipher != "chacha20-ietf-poly1305" || n1.SS.Password != "custompw" || n1.SS.Plugin != "v2ray-plugin" {
+			t.Errorf("ssd server 1 override mismatch: %+v", n1)
+		}
+	})
+
+	t.Run("invalid ssd returns BadLines 1", func(t *testing.T) {
+		res := ParseSubscription("ssd://!!!not-base64!!!")
+		if len(res.Nodes) != 0 || res.BadLines != 1 {
+			t.Errorf("invalid ssd = %+v, want BadLines=1", res)
+		}
+	})
+}
+
+func TestParserReviewRegressions(t *testing.T) {
+	t.Run("Surge single-line multi-peer WireGuard and private-key-keystore-name", func(t *testing.T) {
+		conf := `[Proxy]
+wg-ks = wireguard, section-name=wg-ks-sec
+"eq=name" = ss, eq.example.com, 8388, encrypt-method=aes-256-gcm, password=pw
+broken-quote = ss, bad.example.com, 8388, encrypt-method=aes-256-gcm, password="unclosed
+
+[WireGuard wg-ks-sec]
+private-key-keystore-name = my-wg-key
+self-ip = 10.10.0.2
+peer = (public-key = pub1, allowed-ips = "0.0.0.0/0", endpoint = 1.1.1.1:51820), (public-key = pub2, allowed-ips = "::/0", endpoint = 2.2.2.2:51821, keepalive = 30)
+
+[Keystore]
+my-wg-key = type=wireguard-private-key, base64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+`
+		res := ParseSubscription(conf)
+		if len(res.Nodes) != 2 || res.BadLines != 1 {
+			t.Fatalf("nodes=%d bad=%d, want 2/1 (nodes=%+v)", len(res.Nodes), res.BadLines, res.Nodes)
+		}
+		wg := res.Nodes[0]
+		if wg.Type != model.ProxyWireGuard || wg.WireGuard == nil || wg.WireGuard.PrivateKey != "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" || len(wg.WireGuard.Peers) != 2 {
+			t.Fatalf("WireGuard keystore + single-line multi-peer mismatch: %+v %+v", wg, wg.WireGuard)
+		}
+		if wg.WireGuard.Peers[0].PublicKey != "pub1" || wg.WireGuard.Peers[1].PublicKey != "pub2" || wg.WireGuard.Peers[1].KeepAlive != 30 {
+			t.Errorf("WireGuard peers mismatch: %+v", wg.WireGuard.Peers)
+		}
+		if res.Nodes[1].Name != "eq=name" {
+			t.Errorf("quoted '=' name = %q, want eq=name", res.Nodes[1].Name)
+		}
+	})
+
+	t.Run("Clash YAML and SIP008 per-node fault tolerance", func(t *testing.T) {
+		clashWithBadEntry := "proxies:\n  - not-a-mapping-scalar\n  - {name: good-ss, type: ss, server: s.example.com, port: 8388, cipher: aes-256-gcm, password: pw}\n"
+		res := ParseSubscription(clashWithBadEntry)
+		if len(res.Nodes) != 1 || res.BadLines != 1 || res.Nodes[0].Name != "good-ss" {
+			t.Fatalf("Clash per-node tolerance mismatch: %+v", res)
+		}
+
+		sipWithBadEntry := `{"version":1,"servers":[{"server":"bad","server_port":"not-an-int"},{"remarks":"good","server":"ok.example.com","server_port":8388,"method":"aes-256-gcm","password":"pw"}]}`
+		res2 := ParseSubscription(sipWithBadEntry)
+		if len(res2.Nodes) != 1 || res2.BadLines != 1 || res2.Nodes[0].Name != "good" {
+			t.Fatalf("SIP008 per-node tolerance mismatch: %+v", res2)
+		}
+	})
+}

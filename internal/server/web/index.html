@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>subconverter · Local-First 订阅转换</title>
+<title>subconverter · 订阅转换</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -35,7 +35,6 @@
   --code-bg: #0f172a;
   --code-fg: #e2e8f0;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
   --radius: 12px;
   --radius-sm: 8px;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -68,8 +67,6 @@
     --danger-border: #991b1b;
     --code-bg: #0b1120;
     --code-fg: #e2e8f0;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-    --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35);
   }
 }
 html[data-theme="dark"] {
@@ -98,25 +95,27 @@ html[data-theme="dark"] {
   --danger-border: #991b1b;
   --code-bg: #0b1120;
   --code-fg: #e2e8f0;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
-  line-height: 1.55;
+  line-height: 1.5;
   min-height: 100vh;
 }
 a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
-button:disabled { cursor: not-allowed; opacity: 0.6; }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 100;
   background: var(--surface); color: var(--accent); padding: 10px 16px; border-radius: 0 0 8px 0;
@@ -130,173 +129,200 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   border-bottom: 1px solid var(--border);
 }
 .topbar-inner {
-  max-width: 1080px; margin: 0 auto; padding: 12px 20px;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  max-width: 960px; margin: 0 auto; padding: 12px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
-.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand-mark {
-  width: 34px; height: 34px; border-radius: 9px; background: #2563eb; color: #fff;
+  width: 32px; height: 32px; border-radius: 8px; background: #2563eb; color: #fff;
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.brand-title { font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
-.brand-sub { font-size: 0.8rem; color: var(--muted); }
-.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brand-title { font-weight: 700; font-size: 1.02rem; letter-spacing: -0.01em; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
 
-.container { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
-.page-intro { margin: 4px 0 20px; }
-.page-intro h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.02em; }
-.page-intro p { margin: 0; color: var(--muted); font-size: 0.925rem; }
+.container { max-width: 960px; margin: 0 auto; padding: 20px 20px 40px; }
+
+.tabs {
+  display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.tab {
+  border: none; background: transparent; color: var(--text-secondary);
+  padding: 8px 18px; border-radius: 7px; font-weight: 600; font-size: 0.9rem;
+}
+.tab:hover { background: var(--surface-hover); }
+.tab.active { background: var(--accent); color: var(--on-accent); }
+.tab.active:hover { background: var(--accent-hover); }
 
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow-sm); margin-bottom: 18px; overflow: hidden;
+  box-shadow: var(--shadow-sm); margin-bottom: 16px;
 }
 .card-head {
-  padding: 16px 20px 12px; display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap;
+  padding: 14px 18px 10px; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap;
 }
-.card-title { font-size: 1rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; }
-.step-num {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border-radius: 6px; font-size: 0.75rem;
-  background: var(--accent-soft); color: var(--accent); font-weight: 700;
-}
-.card-body { padding: 4px 20px 20px; }
+.card-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card-title { font-size: 0.98rem; font-weight: 600; margin: 0; }
+.card-body { padding: 4px 18px 18px; }
 
-.toolbar-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .meta-text { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.notice {
-  display: flex; align-items: flex-start; gap: 8px;
-  padding: 10px 12px; border-radius: var(--radius-sm); font-size: 0.83rem;
-  background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--text-secondary);
-  margin-bottom: 12px;
-}
-.notice svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
-
-textarea, input[type="text"], input[type="password"], input[type="number"], select {
+textarea, input[type="text"], select {
   width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); padding: 10px 12px; font-size: 0.92rem; line-height: 1.5;
+  border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.5;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 textarea:hover, input:hover, select:hover { border-color: var(--accent); }
-textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
+textarea:focus, input:focus, select:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border);
+}
 .mono { font-family: var(--font-mono); }
-#sourceInput { min-height: 230px; resize: vertical; font-size: 0.875rem; }
-.field-label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; color: var(--text-secondary); }
-.field-hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+#linkInput { min-height: 120px; resize: vertical; font-size: 0.86rem; }
+#sourceInput { min-height: 200px; resize: vertical; font-size: 0.86rem; }
+#subUrlOutput {
+  resize: vertical; min-height: 68px; font-size: 0.86rem; background: var(--accent-soft);
+  border-color: var(--accent-border); cursor: text;
+}
+.field-label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; color: var(--text-secondary); }
+.field-row { margin-top: 12px; }
 
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 7px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary);
-  font-weight: 500; font-size: 0.88rem; text-decoration: none;
+  font-weight: 500; font-size: 0.86rem; text-decoration: none;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); text-decoration: none; }
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
 .btn-ghost { border-color: transparent; background: transparent; }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); border-color: transparent; }
-.btn-lg { min-height: 44px; padding: 10px 22px; font-size: 0.95rem; }
-.btn-sm { min-height: 32px; padding: 4px 10px; font-size: 0.8rem; }
+.btn-sm { min-height: 30px; padding: 3px 10px; font-size: 0.8rem; }
+.btn-accent-outline { border-color: var(--accent); color: var(--accent); }
+.btn-accent-outline:hover:not(:disabled) { border-color: var(--accent-hover); color: var(--accent-hover); }
 
-.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.target-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px;
+}
 .seg-option { position: relative; display: block; cursor: pointer; }
 .seg-option input {
   position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0;
   cursor: pointer; z-index: 1;
 }
 .seg-card {
-  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  background: var(--surface-subtle); cursor: pointer; transition: all 0.15s ease;
+  display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px;
+  padding: 9px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-subtle); font-weight: 600; font-size: 0.85rem;
+  transition: all 0.15s ease;
 }
-.seg-title { font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; justify-content: space-between; }
-.seg-desc { font-size: 0.78rem; color: var(--muted); }
 .seg-option input:checked + .seg-card {
-  border-color: var(--accent); background: var(--accent-soft);
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
 .seg-option input:focus-visible + .seg-card { outline: 2px solid var(--accent); outline-offset: 2px; }
-.radio-dot {
-  width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--surface);
+
+.mode-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.mode-row .field-label { margin-bottom: 0; }
+.segmented-inline {
+  display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  overflow: hidden; background: var(--surface-subtle);
 }
-.seg-option input:checked + .seg-card .radio-dot { border: 5px solid var(--accent); }
-
-.surge-tier-box {
-  padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
-  background: var(--surface-subtle); margin-bottom: 16px;
+.segmented-inline .seg-option { display: inline-block; }
+.segmented-inline .seg-card {
+  min-height: 34px; border: none; border-radius: 0; background: transparent;
+  padding: 6px 14px; font-size: 0.84rem; box-shadow: none;
 }
-.surge-tier-box[hidden] { display: none; }
-.tier-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.segmented-inline .seg-option input:checked + .seg-card {
+  background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
 
-.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.filter-grid textarea { min-height: 88px; resize: vertical; font-size: 0.84rem; }
+.params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-.submit-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
-.submit-hint { font-size: 0.8rem; color: var(--muted); }
+details.filters {
+  margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-subtle); padding: 8px 12px;
+}
+details.filters summary {
+  cursor: pointer; font-weight: 600; font-size: 0.85rem; color: var(--text-secondary);
+  list-style-position: inside; user-select: none;
+}
+.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.filter-grid textarea { min-height: 76px; resize: vertical; font-size: 0.82rem; }
+.checkbox-row {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 10px;
+  font-size: 0.85rem; color: var(--text-secondary); cursor: pointer;
+}
+.checkbox-row input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
 
-.kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.action-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.action-bar .spacer { flex: 1; }
+.inline-error {
+  margin-top: 8px; font-size: 0.82rem; color: var(--danger); word-break: break-word;
+}
+
+.kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
 .kpi-item {
-  padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-subtle);
+  padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface-subtle);
   border: 1px solid var(--border);
 }
-.kpi-label { font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.kpi-value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; letter-spacing: -0.02em; }
+.kpi-label { font-size: 0.78rem; color: var(--muted); }
+.kpi-value { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .kpi-item.success .kpi-value { color: var(--success); }
 .kpi-item.warn .kpi-value { color: var(--warn); }
 
+.userinfo-bar {
+  display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px;
+  padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--accent-soft); border: 1px solid var(--accent-border);
+  font-size: 0.83rem; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+}
+.userinfo-bar strong { color: var(--text); font-weight: 600; }
+
 .alert {
-  padding: 12px 14px; border-radius: var(--radius-sm); margin-bottom: 14px;
-  font-size: 0.88rem; display: none; white-space: pre-wrap; word-break: break-word;
+  padding: 11px 14px; border-radius: var(--radius-sm); margin-bottom: 12px;
+  font-size: 0.87rem; display: none; white-space: pre-wrap; word-break: break-word;
 }
 .alert.visible { display: block; }
 .alert-error { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); }
-.alert-title { font-weight: 700; margin-right: 8px; }
+.alert-title { font-weight: 700; margin-right: 6px; }
 
 .result-toolbar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px 12px; background: var(--surface-subtle); border: 1px solid var(--border);
+  padding: 8px 12px; background: var(--surface-subtle); border: 1px solid var(--border);
   border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; flex-wrap: wrap;
 }
+.toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .file-name { font-family: var(--font-mono); font-size: 0.84rem; font-weight: 600; color: var(--text); }
-.file-meta { font-size: 0.78rem; color: var(--muted); margin-left: 8px; font-weight: 400; }
 .code-preview {
-  margin: 0; padding: 16px; background: var(--code-bg); color: var(--code-fg);
-  font-family: var(--font-mono); font-size: 0.83rem; line-height: 1.6;
+  margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-fg);
+  font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.6;
   max-height: 520px; min-height: 120px; overflow: auto; tab-size: 2;
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm); white-space: pre; word-break: normal;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm); white-space: pre;
 }
 .empty-state {
-  padding: 32px 16px; text-align: center; color: var(--muted); font-size: 0.88rem;
+  padding: 26px 16px; text-align: center; color: var(--muted); font-size: 0.87rem;
   background: var(--surface-subtle); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
 }
 
-.spinner {
-  width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4);
-  border-top-color: #fff; animation: spin 0.7s linear infinite;
+@media (max-width: 760px) {
+  .target-grid { grid-template-columns: repeat(3, 1fr); }
 }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
-}
-
-.footer { text-align: center; color: var(--muted); font-size: 0.78rem; margin-top: 8px; }
-
-@media (max-width: 680px) {
-  .container { padding: 16px 14px 36px; }
-  .card-head { padding: 14px 14px 10px; }
-  .card-body { padding: 4px 14px 16px; }
-  .filter-grid { grid-template-columns: 1fr; }
-  .segmented, .tier-options { grid-template-columns: 1fr; }
-  .kpi-strip { grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .kpi-item { padding: 10px 8px; }
+@media (max-width: 560px) {
+  .topbar-inner { padding: 10px 14px; }
+  .container { padding: 14px 12px 32px; }
+  .card-head { padding: 12px 14px 8px; }
+  .card-body { padding: 4px 14px 14px; }
+  .tabs { display: flex; width: 100%; }
+  .tab { flex: 1; padding: 8px 10px; }
+  .target-grid { grid-template-columns: repeat(2, 1fr); }
+  .params-grid, .filter-grid { grid-template-columns: 1fr; }
+  .kpi-strip { gap: 8px; }
+  .kpi-item { padding: 8px 10px; }
   .kpi-value { font-size: 1.2rem; }
-  .kpi-label { font-size: 0.72rem; }
-  .btn { min-height: 44px; }
-  .btn-sm { min-height: 36px; }
+  .btn { min-height: 42px; }
+  .btn-sm { min-height: 34px; }
 }
 </style>
 </head>
@@ -308,10 +334,7 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
       <span class="brand-mark" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
-      <div>
-        <div class="brand-title">subconverter</div>
-        <div class="brand-sub">Local-First 订阅转换工具</div>
-      </div>
+      <div class="brand-title">subconverter</div>
     </div>
     <div class="topbar-actions">
       <button type="button" class="btn btn-sm btn-ghost" id="themeBtn" aria-label="切换深浅色主题">切换主题</button>
@@ -321,134 +344,186 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
 </header>
 
 <main class="container" id="main">
-  <div class="page-intro">
-    <h1>订阅转换</h1>
-    <p>将 Base64 订阅或分享链接转换为 mihomo / Surge 配置。转换内容仅在内存中处理，不写入服务端磁盘。</p>
+  <div class="tabs" role="tablist" aria-label="转换模式">
+    <button type="button" class="tab active" id="tabLink" role="tab" aria-selected="true" aria-controls="panelLink">订阅链接转换</button>
+    <button type="button" class="tab" id="tabText" role="tab" aria-selected="false" aria-controls="panelText" tabindex="-1">原文转换</button>
   </div>
 
-  <form id="convertForm" novalidate>
-    <section class="card" aria-labelledby="inputTitle">
+  <section id="panelLink" role="tabpanel" aria-labelledby="tabLink">
+    <div class="card">
       <div class="card-head">
-        <h2 class="card-title" id="inputTitle"><span class="step-num" aria-hidden="true">1</span>输入订阅内容</h2>
-        <div class="meta-text" id="inputStats">0 行 · 0 字符</div>
+        <h2 class="card-title">原始订阅链接</h2>
+        <div class="card-head-left">
+          <span class="meta-text" id="linkCount">0 个链接</span>
+          <button type="button" class="btn btn-sm btn-ghost" id="clearLinkBtn">清空</button>
+        </div>
       </div>
       <div class="card-body">
-        <div class="toolbar-row">
-          <div class="toolbar-group">
-            <button type="button" class="btn" id="pickFileBtn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              选择本地文件
-            </button>
-            <input type="file" id="fileInput" hidden accept=".txt,.yaml,.yml,.conf,.cfg,.sub,text/plain">
-            <button type="button" class="btn btn-ghost" id="clearBtn">清空</button>
-          </div>
-          <div class="meta-text" id="fileStatus">支持 .txt / 订阅文本文件</div>
+        <label class="sr-only" for="linkInput">原始订阅链接</label>
+        <textarea id="linkInput" class="mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="每行一个订阅 URL，或用 | 分隔&#10;https://example.com/sub"></textarea>
+        <div class="field-row">
+          <label class="field-label" for="baseInput">后端地址（可选，留空使用当前站点）</label>
+          <input type="text" id="baseInput" class="mono" spellcheck="false" autocomplete="off" placeholder="如 https://sub.example.com">
         </div>
-        <div class="notice">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.2 8.1 8 9 4.8-.9 8-4.5 8-9V6l-8-3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>本地文件通过浏览器 FileReader 在内存中读取，不会上传文件本身或写入磁盘；粘贴内容以纯文本提交转换接口。</span>
-        </div>
-        <label class="field-label" for="sourceInput">Base64 订阅内容或多行分享链接</label>
-        <textarea id="sourceInput" class="mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="粘贴 Base64 编码的订阅内容，或直接粘贴多行分享链接（如 ss://、vmess://、vless://、trojan://、hysteria2:// 等）……"></textarea>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="card" aria-labelledby="paramTitle">
+  <section id="panelText" role="tabpanel" aria-labelledby="tabText" hidden>
+    <div class="card">
       <div class="card-head">
-        <h2 class="card-title" id="paramTitle"><span class="step-num" aria-hidden="true">2</span>目标与过滤参数</h2>
+        <h2 class="card-title">订阅原文</h2>
+        <div class="card-head-left">
+          <span class="meta-text" id="textCount">0 字符</span>
+          <button type="button" class="btn btn-sm btn-ghost" id="clearTextBtn">清空</button>
+        </div>
       </div>
       <div class="card-body">
-        <span class="field-label" id="targetLabel">目标客户端</span>
-        <div class="segmented" role="radiogroup" aria-labelledby="targetLabel">
+        <label class="sr-only" for="sourceInput">订阅原文</label>
+        <textarea id="sourceInput" class="mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="粘贴 Clash YAML、Surge 配置、Base64 或多行分享链接"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="optionsTitle">
+    <div class="card-head">
+      <h2 class="card-title" id="optionsTitle">转换选项</h2>
+      <span class="meta-text">快捷键 Ctrl / ⌘ + Enter</span>
+    </div>
+    <div class="card-body">
+      <span class="field-label" id="targetLabel">目标客户端</span>
+      <div class="target-grid" role="radiogroup" aria-labelledby="targetLabel">
+        <label class="seg-option">
+          <input type="radio" name="target" value="mihomo" checked>
+          <span class="seg-card">mihomo / Clash</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="target" value="surge6">
+          <span class="seg-card">Surge 6</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="target" value="surge5">
+          <span class="seg-card">Surge 5</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="target" value="mixed">
+          <span class="seg-card">Base64 订阅</span>
+        </label>
+        <label class="seg-option">
+          <input type="radio" name="target" value="auto">
+          <span class="seg-card">自动识别</span>
+        </label>
+      </div>
+
+      <div class="mode-row">
+        <span class="field-label" id="outputModeLabel">输出模式</span>
+        <div class="segmented-inline" role="radiogroup" aria-labelledby="outputModeLabel">
           <label class="seg-option">
-            <input type="radio" name="target" value="mihomo" checked>
-            <span class="seg-card">
-              <span class="seg-title">mihomo <span class="radio-dot" aria-hidden="true"></span></span>
-              <span class="seg-desc">Clash.Meta / mihomo YAML 配置</span>
-            </span>
+            <input type="radio" name="outputMode" value="full" checked>
+            <span class="seg-card">完整配置</span>
           </label>
           <label class="seg-option">
-            <input type="radio" name="target" value="surge">
-            <span class="seg-card">
-              <span class="seg-title">Surge <span class="radio-dot" aria-hidden="true"></span></span>
-              <span class="seg-desc">Surge 托管配置（INI 格式）</span>
-            </span>
+            <input type="radio" name="outputMode" value="list">
+            <span class="seg-card">仅节点列表 (list=true)</span>
           </label>
         </div>
+      </div>
 
-        <div class="surge-tier-box" id="surgeTierBox" hidden>
-          <span class="field-label">Surge 版本档位</span>
-          <div class="tier-options" role="radiogroup" aria-label="Surge 版本档位">
-            <label class="seg-option">
-              <input type="radio" name="surgeVer" value="6" checked>
-              <span class="seg-card">
-                <span class="seg-title">Surge 6 <span class="radio-dot" aria-hidden="true"></span></span>
-                <span class="seg-desc">默认档位，输出 Surge 6 支持的完整参数</span>
-              </span>
-            </label>
-            <label class="seg-option">
-              <input type="radio" name="surgeVer" value="5">
-              <span class="seg-card">
-                <span class="seg-title">Surge 5 <span class="radio-dot" aria-hidden="true"></span></span>
-                <span class="seg-desc">保守兼容档，省略 Surge 6 专有参数</span>
-              </span>
-            </label>
-          </div>
+      <div class="params-grid">
+        <div class="link-only">
+          <label class="field-label" for="intervalInput">自动更新间隔</label>
+          <select id="intervalInput">
+            <option value="86400" selected>86400s / 24h（默认）</option>
+            <option value="3600">3600s / 1h</option>
+            <option value="21600">21600s / 6h</option>
+            <option value="43200">43200s / 12h</option>
+            <option value="0">不设置 (0)</option>
+          </select>
         </div>
+        <div>
+          <label class="field-label" for="filenameInput">自定义配置名（可选）</label>
+          <input type="text" id="filenameInput" spellcheck="false" autocomplete="off" placeholder="如 my-sub.yaml">
+        </div>
+      </div>
 
+      <details class="filters" open>
+        <summary>过滤选项 <span class="meta-text" id="filterCount"></span></summary>
         <div class="filter-grid">
           <div>
-            <label class="field-label" for="includeInput">包含过滤 include（可选）</label>
-            <textarea id="includeInput" class="mono" spellcheck="false" placeholder="正则表达式，每行一条&#10;例如：香港|HK"></textarea>
-            <div class="field-hint">仅保留匹配任一规则的节点；留空则保留全部。</div>
+            <label class="field-label" for="includeInput">include（包含正则）</label>
+            <textarea id="includeInput" class="mono" spellcheck="false" placeholder="每行一条，如：香港|HK"></textarea>
           </div>
           <div>
-            <label class="field-label" for="excludeInput">排除过滤 exclude（可选）</label>
-            <textarea id="excludeInput" class="mono" spellcheck="false" placeholder="正则表达式，每行一条&#10;例如：超时|expired"></textarea>
-            <div class="field-hint">排除匹配节点，exclude 优先级高于 include。</div>
+            <label class="field-label" for="excludeInput">exclude（排除正则）</label>
+            <textarea id="excludeInput" class="mono" spellcheck="false" placeholder="每行一条，如：过期|expired"></textarea>
           </div>
         </div>
+        <label class="checkbox-row link-only">
+          <input type="checkbox" id="skipFailedInput">
+          <span>skip_failed（多源时跳过失败源）</span>
+        </label>
+      </details>
 
-        <div class="submit-bar">
-          <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">开始转换</button>
-          <span class="submit-hint">快捷键：Ctrl / ⌘ + Enter</span>
-        </div>
+      <div class="action-bar text-only" id="textSubmitBar" hidden>
+        <button type="button" class="btn btn-primary" id="submitTextBtn">开始转换</button>
       </div>
-    </section>
-  </form>
+    </div>
+  </section>
+
+  <section class="card link-only" id="linkOutputCard" aria-labelledby="subUrlTitle">
+    <div class="card-head">
+      <h2 class="card-title" id="subUrlTitle">生成的订阅链接</h2>
+      <div class="card-head-left">
+        <span class="meta-text" id="linkStatus">输入订阅链接后实时生成</span>
+        <button type="button" class="btn btn-sm btn-ghost" id="focusLinkBtn">聚焦链接</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <label class="sr-only" for="subUrlOutput">生成的订阅链接</label>
+      <textarea id="subUrlOutput" class="mono" readonly rows="2" spellcheck="false" aria-describedby="linkInlineError"></textarea>
+      <div class="inline-error" id="linkInlineError" hidden></div>
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary" id="copyLinkBtn">复制订阅链接</button>
+        <button type="button" class="btn" id="importClashBtn">导入 Clash / mihomo</button>
+        <button type="button" class="btn" id="importSurgeBtn">导入 Surge</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-accent-outline" id="testPreviewBtn">测试并预览</button>
+      </div>
+    </div>
+  </section>
 
   <section class="card" aria-labelledby="resultTitle">
     <div class="card-head">
-      <h2 class="card-title" id="resultTitle"><span class="step-num" aria-hidden="true">3</span>转换结果</h2>
+      <h2 class="card-title" id="resultTitle">转换结果</h2>
+      <span class="meta-text" id="resultMeta"></span>
     </div>
     <div class="card-body">
       <div class="alert alert-error" id="errorBox" role="alert">
         <span class="alert-title" id="errorTitle"></span><span id="errorDetail"></span>
       </div>
 
-      <div id="emptyState" class="empty-state">尚未生成配置。填写订阅内容后点击「开始转换」，结果将在这里预览。</div>
+      <div id="emptyState" class="empty-state">点击「测试并预览」查看当前站点转换结果与节点统计</div>
 
       <div id="resultBlock" hidden>
         <div class="kpi-strip" aria-live="polite">
           <div class="kpi-item success">
             <div class="kpi-label">导出节点 (X-Converted-Nodes)</div>
-            <div class="kpi-value" id="statConverted">-</div>
+            <div class="kpi-value" id="statConverted">—</div>
           </div>
           <div class="kpi-item warn">
             <div class="kpi-label">跳过节点 (X-Skipped-Nodes)</div>
-            <div class="kpi-value" id="statSkipped">-</div>
+            <div class="kpi-value" id="statSkipped">—</div>
           </div>
           <div class="kpi-item">
             <div class="kpi-label">降级参数 (X-Degraded-Params)</div>
-            <div class="kpi-value" id="statDegraded">-</div>
+            <div class="kpi-value" id="statDegraded">—</div>
           </div>
         </div>
 
+        <div class="userinfo-bar" id="userInfoBox" hidden></div>
+
         <div class="result-toolbar">
-          <div>
-            <span class="file-name" id="fileNameLabel">mihomo.yaml</span>
-            <span class="file-meta" id="resultMeta"></span>
-          </div>
+          <span class="file-name" id="fileNameLabel">mihomo.yaml</span>
           <div class="toolbar-group">
             <button type="button" class="btn btn-sm" id="copyBtn">复制配置</button>
             <button type="button" class="btn btn-sm btn-primary" id="downloadBtn">下载配置</button>
@@ -458,25 +533,40 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
       </div>
     </div>
   </section>
-
-  <div class="footer">subconverter · Local-first subscription converter · 零外部资源依赖</div>
 </main>
 
 <script>
 (function () {
   'use strict';
 
-  var form = document.getElementById('convertForm');
+  var tabLink = document.getElementById('tabLink');
+  var tabText = document.getElementById('tabText');
+  var panelLink = document.getElementById('panelLink');
+  var panelText = document.getElementById('panelText');
+  var linkInput = document.getElementById('linkInput');
+  var baseInput = document.getElementById('baseInput');
   var sourceInput = document.getElementById('sourceInput');
+  var linkCount = document.getElementById('linkCount');
+  var textCount = document.getElementById('textCount');
+  var clearLinkBtn = document.getElementById('clearLinkBtn');
+  var clearTextBtn = document.getElementById('clearTextBtn');
+  var intervalInput = document.getElementById('intervalInput');
+  var filenameInput = document.getElementById('filenameInput');
   var includeInput = document.getElementById('includeInput');
   var excludeInput = document.getElementById('excludeInput');
-  var fileInput = document.getElementById('fileInput');
-  var pickFileBtn = document.getElementById('pickFileBtn');
-  var clearBtn = document.getElementById('clearBtn');
-  var submitBtn = document.getElementById('submitBtn');
-  var surgeTierBox = document.getElementById('surgeTierBox');
-  var inputStats = document.getElementById('inputStats');
-  var fileStatus = document.getElementById('fileStatus');
+  var skipFailedInput = document.getElementById('skipFailedInput');
+  var filterCount = document.getElementById('filterCount');
+  var textSubmitBar = document.getElementById('textSubmitBar');
+  var linkOutputCard = document.getElementById('linkOutputCard');
+  var subUrlOutput = document.getElementById('subUrlOutput');
+  var linkStatus = document.getElementById('linkStatus');
+  var linkInlineError = document.getElementById('linkInlineError');
+  var focusLinkBtn = document.getElementById('focusLinkBtn');
+  var copyLinkBtn = document.getElementById('copyLinkBtn');
+  var importClashBtn = document.getElementById('importClashBtn');
+  var importSurgeBtn = document.getElementById('importSurgeBtn');
+  var testPreviewBtn = document.getElementById('testPreviewBtn');
+  var submitTextBtn = document.getElementById('submitTextBtn');
   var errorBox = document.getElementById('errorBox');
   var errorTitle = document.getElementById('errorTitle');
   var errorDetail = document.getElementById('errorDetail');
@@ -485,16 +575,22 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
   var statConverted = document.getElementById('statConverted');
   var statSkipped = document.getElementById('statSkipped');
   var statDegraded = document.getElementById('statDegraded');
+  var userInfoBox = document.getElementById('userInfoBox');
   var fileNameLabel = document.getElementById('fileNameLabel');
   var resultMeta = document.getElementById('resultMeta');
   var previewCode = document.getElementById('previewCode');
   var copyBtn = document.getElementById('copyBtn');
   var downloadBtn = document.getElementById('downloadBtn');
   var themeBtn = document.getElementById('themeBtn');
+  var linkOnlyEls = document.querySelectorAll('.link-only');
+  var textOnlyEls = document.querySelectorAll('.text-only');
 
+  var currentMode = 'link';
+  var currentSubUrl = '';
   var currentConfig = '';
   var currentFilename = 'mihomo.yaml';
-  var copyResetTimer = null;
+  var copyTimers = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var testingInFlight = false;
 
   function initTheme() {
     var saved = null;
@@ -513,41 +609,162 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
     });
   }
 
-  function updateTargetUI() {
-    var target = form.elements.target.value;
-    surgeTierBox.hidden = target !== 'surge';
+  function parseLines(raw) {
+    return raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
   }
 
-  function updateStats() {
-    var val = sourceInput.value;
-    var lines = val ? val.split(/\r?\n/).length : 0;
-    inputStats.textContent = lines + ' 行 · ' + val.length + ' 字符';
+  function parseSourceUrls(raw) {
+    return raw.split(/[\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function getTargetSpec() {
+    var checked = document.querySelector('input[name="target"]:checked');
+    var val = checked ? checked.value : 'mihomo';
+    if (val === 'surge6') return { target: 'surge', ver: '6' };
+    if (val === 'surge5') return { target: 'surge', ver: '5' };
+    if (val === 'mixed') return { target: 'mixed', ver: '' };
+    if (val === 'auto') return { target: 'auto', ver: '' };
+    return { target: 'mihomo', ver: '' };
+  }
+
+  function isListMode() {
+    var checked = document.querySelector('input[name="outputMode"]:checked');
+    return !!checked && checked.value === 'list';
+  }
+
+  function defaultFilename(spec) {
+    if (filenameInput.value.trim()) return filenameInput.value.trim();
+    if (spec.target === 'surge') {
+      if (isListMode()) return spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list';
+      return spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf';
+    }
+    if (spec.target === 'mixed') return 'sub.txt';
+    return isListMode() ? 'mihomo-proxies.yaml' : 'mihomo.yaml';
+  }
+
+  function buildLinkParams(urls, spec) {
+    var params = new URLSearchParams();
+    params.append('target', spec.target);
+    if (spec.ver) params.append('ver', spec.ver);
+    urls.forEach(function (u) { params.append('url', u); });
+    if (isListMode()) params.append('list', 'true');
+    if (intervalInput.value !== '0') params.append('interval', intervalInput.value);
+    var fname = filenameInput.value.trim();
+    if (fname) params.append('filename', fname);
+    parseLines(includeInput.value).forEach(function (line) { params.append('include', line); });
+    parseLines(excludeInput.value).forEach(function (line) { params.append('exclude', line); });
+    if (skipFailedInput.checked) params.append('skip_failed', 'true');
+    return params;
+  }
+
+  function buildTextParams(spec) {
+    var params = new URLSearchParams();
+    params.append('target', spec.target);
+    if (spec.ver) params.append('ver', spec.ver);
+    if (isListMode()) params.append('list', 'true');
+    parseLines(includeInput.value).forEach(function (line) { params.append('include', line); });
+    parseLines(excludeInput.value).forEach(function (line) { params.append('exclude', line); });
+    return params;
+  }
+
+  function validateBase(rawBase) {
+    var trimmed = rawBase.trim();
+    var base = trimmed || window.location.origin;
+    try {
+      var u = new URL(base);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, base: '', isCustom: false };
+      if (u.search || u.hash || u.username || u.password) return { ok: false, base: '', isCustom: false };
+      var cleanPath = u.pathname.replace(/\/+$/, '');
+      var normalized = u.origin + cleanPath;
+      return { ok: true, base: normalized, isCustom: !!trimmed && normalized !== window.location.origin };
+    } catch (e) {
+      return { ok: false, base: '', isCustom: false };
+    }
+  }
+
+  function updateSubUrl() {
+    var urls = parseSourceUrls(linkInput.value);
+    linkCount.textContent = urls.length + ' 个链接';
+    var inc = parseLines(includeInput.value).length;
+    var exc = parseLines(excludeInput.value).length;
+    var fcount = inc + exc + (skipFailedInput.checked ? 1 : 0);
+    filterCount.textContent = fcount > 0 ? '· 已启用 ' + fcount + ' 项' : '';
+
+    var baseCheck = validateBase(baseInput.value);
+    var spec = getTargetSpec();
+    var listMode = isListMode();
+    linkInlineError.hidden = true;
+    linkInlineError.textContent = '';
+
+    if (!baseCheck.ok) {
+      linkInlineError.textContent = '后端地址无效，仅支持 http(s)://host[:port][/path]（不含查询参数或片段）。';
+      linkInlineError.hidden = false;
+    }
+
+    var canUse = urls.length > 0 && baseCheck.ok;
+    currentSubUrl = canUse ? baseCheck.base + '/sub?' + buildLinkParams(urls, spec).toString() : '';
+    subUrlOutput.value = currentSubUrl;
+
+    if (urls.length === 0) {
+      linkStatus.textContent = '输入订阅链接后实时生成';
+    } else if (urls.length > 10) {
+      linkStatus.textContent = urls.length + ' 个链接（单次建议不超过 10 个）';
+    } else if (baseCheck.isCustom) {
+      linkStatus.textContent = urls.length + ' 个订阅源 · 自定义后端（预览仍走当前站点）';
+    } else {
+      linkStatus.textContent = urls.length + ' 个订阅源 · 实时更新';
+    }
+
+    var canImportClash = canUse && !listMode && (spec.target === 'mihomo' || spec.target === 'auto');
+    var canImportSurge = canUse && !listMode && (spec.target === 'surge' || spec.target === 'auto');
+    copyLinkBtn.disabled = !canUse;
+    focusLinkBtn.disabled = !canUse;
+    importClashBtn.disabled = !canImportClash;
+    importSurgeBtn.disabled = !canImportSurge;
+    importClashBtn.classList.toggle('btn-accent-outline', canImportClash);
+    importSurgeBtn.classList.toggle('btn-accent-outline', canImportSurge);
+  }
+
+  function updateTextCount() {
+    textCount.textContent = sourceInput.value.length + ' 字符';
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    var isLink = mode === 'link';
+    tabLink.classList.toggle('active', isLink);
+    tabLink.setAttribute('aria-selected', isLink ? 'true' : 'false');
+    tabLink.tabIndex = isLink ? 0 : -1;
+    tabText.classList.toggle('active', !isLink);
+    tabText.setAttribute('aria-selected', !isLink ? 'true' : 'false');
+    tabText.tabIndex = isLink ? -1 : 0;
+    panelLink.hidden = !isLink;
+    panelText.hidden = isLink;
+    linkOutputCard.hidden = !isLink;
+    linkOnlyEls.forEach(function (el) {
+      if (el.id !== 'linkOutputCard') el.hidden = !isLink;
+    });
+    textOnlyEls.forEach(function (el) { el.hidden = isLink; });
+    clearError();
+    emptyState.textContent = isLink
+      ? '点击「测试并预览」查看当前站点转换结果与节点统计'
+      : '粘贴订阅原文后点击「开始转换」或按 Ctrl / ⌘ + Enter';
+    if (!resultBlock.hidden) resultMeta.textContent = '';
   }
 
   function showError(title, detail) {
     errorTitle.textContent = title;
     errorDetail.textContent = detail || '';
     errorBox.classList.add('visible');
+    resultBlock.hidden = true;
+    emptyState.hidden = false;
+    resultMeta.textContent = '';
   }
 
   function clearError() {
     errorBox.classList.remove('visible');
     errorTitle.textContent = '';
     errorDetail.textContent = '';
-  }
-
-  function parseLines(raw) {
-    return raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-  }
-
-  function outputFilename(target, ver) {
-    if (target === 'mihomo') return 'mihomo.yaml';
-    return ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf';
-  }
-
-  function setSubmitting(busy) {
-    submitBtn.disabled = busy;
-    submitBtn.textContent = busy ? '正在转换…' : '开始转换';
   }
 
   function extractErrorMessage(text, status) {
@@ -562,99 +779,165 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
     return text.length > 1200 ? text.slice(0, 1200) + '…' : text;
   }
 
-  function buildParams() {
-    var target = form.elements.target.value;
-    var params = new URLSearchParams();
-    params.append('target', target);
-    if (target === 'surge') {
-      params.append('ver', form.elements.surgeVer.value);
-    }
-    parseLines(includeInput.value).forEach(function (line) { params.append('include', line); });
-    parseLines(excludeInput.value).forEach(function (line) { params.append('exclude', line); });
-    return params;
+  function formatBytes(n) {
+    if (!isFinite(n) || n <= 0) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    var idx = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+    var val = n / Math.pow(1024, idx);
+    return (idx === 0 ? Math.round(val) : val.toFixed(2)) + ' ' + units[idx];
   }
 
-  async function handleConvert(ev) {
-    if (ev) ev.preventDefault();
+  function renderUserInfo(rawHeader) {
+    userInfoBox.textContent = '';
+    if (!rawHeader) {
+      userInfoBox.hidden = true;
+      return;
+    }
+    var info = {};
+    rawHeader.split(';').forEach(function (part) {
+      var idx = part.indexOf('=');
+      if (idx > 0) {
+        info[part.slice(0, idx).trim().toLowerCase()] = part.slice(idx + 1).trim();
+      }
+    });
+    if (!('upload' in info || 'download' in info || 'total' in info || 'expire' in info)) {
+      userInfoBox.hidden = true;
+      return;
+    }
+    var used = (Number(info.upload) || 0) + (Number(info.download) || 0);
+    var total = Number(info.total) || 0;
+    var expire = Number(info.expire) || 0;
+    var items = [
+      ['已用流量', formatBytes(used)],
+      ['总流量', total > 0 ? formatBytes(total) : '不限'],
+      ['到期时间', expire > 0 ? new Date(expire * 1000).toLocaleString('zh-CN') : '长期有效']
+    ];
+    items.forEach(function (pair) {
+      var span = document.createElement('span');
+      var strong = document.createElement('strong');
+      strong.textContent = pair[1];
+      span.textContent = pair[0] + ' ';
+      span.appendChild(strong);
+      userInfoBox.appendChild(span);
+    });
+    userInfoBox.hidden = false;
+  }
+
+  function renderResult(headers, bodyText, label) {
+    currentConfig = bodyText;
+    currentFilename = defaultFilename(getTargetSpec());
+    statConverted.textContent = headers.get('X-Converted-Nodes') || '—';
+    statSkipped.textContent = headers.get('X-Skipped-Nodes') || '0';
+    statDegraded.textContent = headers.get('X-Degraded-Params') || '0';
+    renderUserInfo(headers.get('Subscription-UserInfo'));
+    fileNameLabel.textContent = currentFilename;
+    var badLines = headers.get('X-Bad-Lines');
+    var metaParts = [label, new Blob([bodyText]).size + ' 字节'];
+    if (badLines && badLines !== '0') metaParts.push('解析跳过 ' + badLines + ' 行');
+    resultMeta.textContent = metaParts.join(' · ');
+    previewCode.textContent = bodyText || '(空响应)';
+    emptyState.hidden = true;
+    resultBlock.hidden = false;
+  }
+
+  async function testAndPreview() {
+    if (testingInFlight) return;
+    clearError();
+    var urls = parseSourceUrls(linkInput.value);
+    if (!urls.length) {
+      showError('订阅链接为空', '请先输入至少一个订阅 URL（每行一个或用 | 分隔）。');
+      linkInput.focus();
+      return;
+    }
+    var baseCheck = validateBase(baseInput.value);
+    if (!baseCheck.ok) {
+      showError('后端地址无效', '请修正后端地址，或留空使用当前站点。');
+      baseInput.focus();
+      return;
+    }
+
+    var params = buildLinkParams(urls, getTargetSpec());
+    var requestPath = '/sub?' + params.toString();
+    testingInFlight = true;
+    testPreviewBtn.disabled = true;
+    testPreviewBtn.textContent = '测试中…';
+    linkStatus.textContent = '正在请求 ' + requestPath.slice(0, 80) + (requestPath.length > 80 ? '…' : '');
+
+    try {
+      var resp = await fetch(requestPath, { method: 'GET' });
+      var bodyText = await resp.text();
+      if (!resp.ok) {
+        showError('测试失败 · HTTP ' + resp.status, extractErrorMessage(bodyText, resp.status));
+        linkStatus.textContent = '测试失败 · HTTP ' + resp.status;
+        return;
+      }
+      var specNow = getTargetSpec();
+      var previewLabel = baseCheck.isCustom ? '本地转换预览 /sub' : 'GET /sub';
+      if (specNow.target === 'auto') previewLabel += ' (按当前浏览器 UA)';
+      renderResult(resp.headers, bodyText, previewLabel);
+      linkStatus.textContent = baseCheck.isCustom
+        ? '本地转换预览成功 · HTTP ' + resp.status + '（未验证自定义后端可达性）'
+        : '测试成功 · HTTP ' + resp.status;
+      resultBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      showError('网络请求失败', (err && err.message) ? err.message : String(err));
+      linkStatus.textContent = '网络请求失败';
+    } finally {
+      testingInFlight = false;
+      testPreviewBtn.disabled = false;
+      testPreviewBtn.textContent = '测试并预览';
+    }
+  }
+
+  var submittingTextInFlight = false;
+  async function handleTextConvert() {
+    if (submittingTextInFlight) return;
     clearError();
     var rawText = sourceInput.value;
     if (!rawText.trim()) {
-      showError('输入为空', '请先粘贴 Base64 订阅内容或分享链接，或选择本地文件。');
+      showError('订阅原文为空', '请先粘贴 Clash YAML、Surge 配置、Base64 或分享链接。');
       sourceInput.focus();
       return;
     }
 
-    var target = form.elements.target.value;
-    var ver = form.elements.surgeVer.value;
-    currentFilename = outputFilename(target, ver);
-    setSubmitting(true);
-
+    submittingTextInFlight = true;
+    submitTextBtn.disabled = true;
+    submitTextBtn.textContent = '正在转换…';
     try {
-      var params = buildParams();
+      var params = buildTextParams(getTargetSpec());
       var resp = await fetch('/api/convert?' + params.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         body: rawText
       });
-
       var bodyText = await resp.text();
       if (!resp.ok) {
         showError('转换失败 · HTTP ' + resp.status, extractErrorMessage(bodyText, resp.status));
-        resultBlock.hidden = true;
-        emptyState.hidden = false;
         return;
       }
-
-      currentConfig = bodyText;
-      statConverted.textContent = resp.headers.get('X-Converted-Nodes') || '—';
-      statSkipped.textContent = resp.headers.get('X-Skipped-Nodes') || '0';
-      statDegraded.textContent = resp.headers.get('X-Degraded-Params') || '0';
-      fileNameLabel.textContent = currentFilename;
-      resultMeta.textContent = '· ' + new Blob([bodyText]).size + ' 字节';
-      previewCode.textContent = bodyText || '# (空配置)';
-      emptyState.hidden = true;
-      resultBlock.hidden = false;
+      renderResult(resp.headers, bodyText, 'POST /api/convert');
       resultBlock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
       showError('网络请求失败', (err && err.message) ? err.message : String(err));
     } finally {
-      setSubmitting(false);
+      submittingTextInFlight = false;
+      submitTextBtn.disabled = false;
+      submitTextBtn.textContent = '开始转换';
     }
   }
 
-  function readFile(file) {
-    if (!file) return;
-    if (file.size > 32 * 1024 * 1024) {
-      showError('文件过大', '请选择小于 32 MB 的订阅文本文件。');
-      return;
-    }
-    clearError();
-    fileStatus.textContent = '正在读取 ' + file.name + '…';
-    var reader = new FileReader();
-    reader.onload = function () {
-      sourceInput.value = typeof reader.result === 'string' ? reader.result : '';
-      updateStats();
-      fileStatus.textContent = '已载入 ' + file.name + '（' + file.size + ' 字节，仅内存处理）';
-    };
-    reader.onerror = function () {
-      fileStatus.textContent = '文件读取失败';
-      showError('读取失败', '无法读取所选本地文件，请检查文件权限或更换文件。');
-    };
-    reader.readAsText(file);
-  }
-
-  async function copyConfig() {
-    if (!currentConfig) return;
+  async function copyText(text, btn, defaultLabel) {
+    if (!text) return;
     var ok = false;
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(currentConfig);
+        await navigator.clipboard.writeText(text);
         ok = true;
       }
     } catch (e) {}
     if (!ok) {
       var helper = document.createElement('textarea');
-      helper.value = currentConfig;
+      helper.value = text;
       helper.setAttribute('readonly', '');
       helper.style.position = 'fixed';
       helper.style.left = '-9999px';
@@ -663,14 +946,20 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
       try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(helper);
     }
-    copyBtn.textContent = ok ? '已复制' : '复制失败';
-    if (copyResetTimer) clearTimeout(copyResetTimer);
-    copyResetTimer = setTimeout(function () { copyBtn.textContent = '复制配置'; }, 1800);
+    if (!ok && btn === copyLinkBtn) {
+      subUrlOutput.focus();
+      subUrlOutput.select();
+    }
+    btn.textContent = ok ? '已复制' : '复制失败，请手动复制';
+    var timer = copyTimers ? copyTimers.get(btn) : null;
+    if (timer) clearTimeout(timer);
+    var nextTimer = setTimeout(function () { btn.textContent = defaultLabel; }, 1800);
+    if (copyTimers) copyTimers.set(btn, nextTimer);
   }
 
   function downloadConfig() {
     if (!currentConfig) return;
-    var mime = currentFilename.slice(-5) === '.yaml' ? 'text/yaml;charset=utf-8' : 'text/plain;charset=utf-8';
+    var mime = /\.ya?ml$/i.test(currentFilename) ? 'text/yaml;charset=utf-8' : 'text/plain;charset=utf-8';
     var blob = new Blob([currentConfig], { type: mime });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -682,40 +971,84 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--a
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  form.querySelectorAll('input[name="target"]').forEach(function (radio) {
-    radio.addEventListener('change', updateTargetUI);
-  });
-  form.querySelectorAll('input[name="surgeVer"]').forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      if (form.elements.target.value === 'surge') {
-        fileNameLabel.textContent = outputFilename('surge', form.elements.surgeVer.value);
+  tabLink.addEventListener('click', function () { switchMode('link'); });
+  tabText.addEventListener('click', function () { switchMode('text'); });
+  [tabLink, tabText].forEach(function (tab) {
+    tab.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        var next = tab === tabLink ? tabText : tabLink;
+        next.focus();
+        switchMode(next === tabLink ? 'link' : 'text');
       }
     });
   });
 
-  sourceInput.addEventListener('input', updateStats);
-  pickFileBtn.addEventListener('click', function () { fileInput.click(); });
-  fileInput.addEventListener('change', function () {
-    readFile(fileInput.files && fileInput.files[0]);
-    fileInput.value = '';
+  linkInput.addEventListener('input', updateSubUrl);
+  baseInput.addEventListener('input', updateSubUrl);
+  sourceInput.addEventListener('input', updateTextCount);
+  intervalInput.addEventListener('change', updateSubUrl);
+  filenameInput.addEventListener('input', updateSubUrl);
+  includeInput.addEventListener('input', updateSubUrl);
+  excludeInput.addEventListener('input', updateSubUrl);
+  skipFailedInput.addEventListener('change', updateSubUrl);
+
+  document.querySelectorAll('input[name="target"]').forEach(function (radio) {
+    radio.addEventListener('change', updateSubUrl);
   });
-  clearBtn.addEventListener('click', function () {
+  document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) {
+    radio.addEventListener('change', updateSubUrl);
+  });
+
+  clearLinkBtn.addEventListener('click', function () {
+    linkInput.value = '';
+    updateSubUrl();
+    clearError();
+    linkInput.focus();
+  });
+  clearTextBtn.addEventListener('click', function () {
     sourceInput.value = '';
-    updateStats();
-    fileStatus.textContent = '支持 .txt / 订阅文本文件';
+    updateTextCount();
     clearError();
     sourceInput.focus();
   });
-  form.addEventListener('submit', handleConvert);
-  sourceInput.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') handleConvert(ev);
+
+  subUrlOutput.addEventListener('click', function () { subUrlOutput.select(); });
+  focusLinkBtn.addEventListener('click', function () {
+    subUrlOutput.focus();
+    subUrlOutput.select();
   });
-  copyBtn.addEventListener('click', copyConfig);
+  copyLinkBtn.addEventListener('click', function () {
+    copyText(currentSubUrl, copyLinkBtn, '复制订阅链接');
+  });
+  importClashBtn.addEventListener('click', function () {
+    if (currentSubUrl && !importClashBtn.disabled) {
+      window.location.href = 'clash://install-config?url=' + encodeURIComponent(currentSubUrl);
+    }
+  });
+  importSurgeBtn.addEventListener('click', function () {
+    if (currentSubUrl && !importSurgeBtn.disabled) {
+      window.location.href = 'surge:///install-config?url=' + encodeURIComponent(currentSubUrl);
+    }
+  });
+  testPreviewBtn.addEventListener('click', testAndPreview);
+  submitTextBtn.addEventListener('click', handleTextConvert);
+  copyBtn.addEventListener('click', function () {
+    copyText(currentConfig, copyBtn, '复制配置');
+  });
   downloadBtn.addEventListener('click', downloadConfig);
 
+  document.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+      ev.preventDefault();
+      if (currentMode === 'link') testAndPreview();
+      else handleTextConvert();
+    }
+  });
+
   initTheme();
-  updateTargetUI();
-  updateStats();
+  updateSubUrl();
+  updateTextCount();
 })();
 </script>
 </body>

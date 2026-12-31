@@ -87,21 +87,94 @@ func parseSS(link string) (model.Proxy, bool) {
 	return p, true
 }
 
-func applySSPlugin(p *model.Proxy, pluginRaw string, q url.Values) {
-	segs := strings.Split(pluginRaw, ";")
-	name := strings.ToLower(strings.TrimSpace(segs[0]))
-	opts := map[string]string{}
-	if !strings.Contains(name, "=") {
-		for _, seg := range segs[1:] {
-			if k, v, ok := strings.Cut(seg, "="); ok {
-				opts[strings.TrimSpace(k)] = strings.TrimSpace(v)
-			}
+func splitSIP002Plugin(raw string) []string {
+	var parts []string
+	var cur strings.Builder
+	escaped := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if escaped {
+			cur.WriteByte('\\')
+			cur.WriteByte(c)
+			escaped = false
+			continue
 		}
-	} else {
-		name = ""
-		for _, seg := range segs {
-			if k, v, ok := strings.Cut(seg, "="); ok {
-				opts[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		if c == '\\' {
+			escaped = true
+			continue
+		}
+		if c == ';' {
+			parts = append(parts, cur.String())
+			cur.Reset()
+			continue
+		}
+		cur.WriteByte(c)
+	}
+	if escaped {
+		cur.WriteByte('\\')
+	}
+	parts = append(parts, cur.String())
+	return parts
+}
+
+func cutSIP002KV(seg string) (string, string, bool) {
+	escaped := false
+	for i := 0; i < len(seg); i++ {
+		c := seg[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if c == '\\' {
+			escaped = true
+			continue
+		}
+		if c == '=' {
+			return seg[:i], seg[i+1:], true
+		}
+	}
+	return "", "", false
+}
+
+func unescapeSIP002(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if escaped {
+			b.WriteByte(c)
+			escaped = false
+			continue
+		}
+		if c == '\\' {
+			escaped = true
+			continue
+		}
+		b.WriteByte(c)
+	}
+	if escaped {
+		b.WriteByte('\\')
+	}
+	return b.String()
+}
+
+func applySSPlugin(p *model.Proxy, pluginRaw string, q url.Values) {
+	segs := splitSIP002Plugin(pluginRaw)
+	opts := map[string]string{}
+	name := ""
+	if len(segs) > 0 {
+		if _, _, hasEq := cutSIP002KV(segs[0]); !hasEq {
+			name = strings.ToLower(strings.TrimSpace(unescapeSIP002(segs[0])))
+			segs = segs[1:]
+		}
+	}
+	for _, seg := range segs {
+		if k, v, ok := cutSIP002KV(seg); ok {
+			key := strings.TrimSpace(unescapeSIP002(k))
+			val := unescapeSIP002(v)
+			if key != "" {
+				opts[key] = val
 			}
 		}
 	}
@@ -115,7 +188,7 @@ func applySSPlugin(p *model.Proxy, pluginRaw string, q url.Values) {
 	case "shadow-tls", "shadowtls":
 		ver := 2
 		if v := opts["version"]; v != "" {
-			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
 				ver = n
 			}
 		}

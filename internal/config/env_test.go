@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -243,4 +244,51 @@ func TestReloadEnvAndHooks(t *testing.T) {
 		t.Errorf("hook should not fire when log level unchanged, calls=%v", levels)
 	}
 	mu.Unlock()
+}
+
+func TestAdminPathConflictsWithSubRoute(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+	}{
+		{"exact /sub", "/sub"},
+		{"trailing slash normalized", "/sub/"},
+		{"missing leading slash normalized", "sub"},
+		{"OS env override", ""},
+	}
+
+	for _, tc := range cases[:3] {
+		t.Run(tc.name, func(t *testing.T) {
+			clearSubconverterEnv(t)
+			envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH="+tc.value+"\n")
+			_, _, err := Load(Overrides{EnvFile: envPath})
+			if err == nil {
+				t.Fatalf("expected Load error for reserved SUBCONVERTER_ADMIN_PATH=%s, got nil", tc.value)
+			}
+			if !strings.Contains(err.Error(), "SUBCONVERTER_ADMIN_PATH") || !strings.Contains(err.Error(), `"/sub"`) {
+				t.Errorf("error %v should mention SUBCONVERTER_ADMIN_PATH and reserved /sub", err)
+			}
+		})
+	}
+
+	t.Run("OS env override", func(t *testing.T) {
+		clearSubconverterEnv(t)
+		t.Setenv("SUBCONVERTER_ADMIN_PATH", "/sub")
+		envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH=/admin\n")
+		if _, _, err := Load(Overrides{EnvFile: envPath}); err == nil {
+			t.Fatal("expected Load error when OS env SUBCONVERTER_ADMIN_PATH=/sub overrides /admin")
+		}
+	})
+
+	t.Run("non-conflicting sub path allowed", func(t *testing.T) {
+		clearSubconverterEnv(t)
+		envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH=/sub-admin\n")
+		m, _, err := Load(Overrides{EnvFile: envPath})
+		if err != nil {
+			t.Fatalf("Load failed for non-conflicting path /sub-admin: %v", err)
+		}
+		if got := m.Snapshot().AdminPath; got != "/sub-admin" {
+			t.Errorf("AdminPath = %q, want /sub-admin", got)
+		}
+	})
 }

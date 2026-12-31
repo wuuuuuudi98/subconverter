@@ -278,7 +278,7 @@ func TestConvertParameterAndMethodErrors(t *testing.T) {
 		want   int
 	}{
 		{"invalid ver=4", http.MethodPost, "/api/convert?target=surge&ver=4", validBody, http.StatusBadRequest},
-		{"invalid target=clash", http.MethodPost, "/api/convert?target=clash", validBody, http.StatusBadRequest},
+		{"invalid target=invalid", http.MethodPost, "/api/convert?target=invalid", validBody, http.StatusBadRequest},
 		{"bad include regex", http.MethodPost, "/api/convert?include=%5B", validBody, http.StatusBadRequest},
 		{"bad exclude regex", http.MethodGet, "/api/convert?url=http://example.com&exclude=(", "", http.StatusBadRequest},
 		{"POST garbage only zero nodes", http.MethodPost, "/api/convert", "garbage\nmore-garbage", http.StatusBadRequest},
@@ -310,6 +310,26 @@ func TestConvertParameterAndMethodErrors(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("target clash and clashr aliases return mihomo YAML", func(t *testing.T) {
+		for _, alias := range []string{"clash", "clashr"} {
+			rec := env.do(http.MethodPost, "/api/convert?target="+alias, []byte(validBody), nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("POST target=%s status = %d, want 200 body=%s", alias, rec.Code, rec.Body.String())
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "text/yaml; charset=utf-8" {
+				t.Errorf("target=%s Content-Type = %q, want mihomo yaml", alias, ct)
+			}
+			var doc map[string]any
+			if err := yaml.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+				t.Fatalf("target=%s invalid YAML: %v", alias, err)
+			}
+			proxies, ok := doc["proxies"].([]any)
+			if !ok || len(proxies) != 1 {
+				t.Errorf("target=%s proxies = %v, want 1 proxy", alias, doc["proxies"])
+			}
+		}
+	})
 
 	t.Run("body exceeding MaxBodyMB returns 413", func(t *testing.T) {
 		big := validBody + "\n#" + strings.Repeat("A", 1024*1024+64)
@@ -368,20 +388,37 @@ func TestGETAndHEADConvertIntegration(t *testing.T) {
 	u1 := url.QueryEscape(upstream.URL + "/sub1")
 	u2 := url.QueryEscape(upstream.URL + "/sub2")
 
-	t.Run("repeated url params merge and pipe is not split", func(t *testing.T) {
+	t.Run("repeated url params and pipe separated urls both merge", func(t *testing.T) {
 		rec := env.do(http.MethodGet, "/api/convert?target=mihomo&url="+u1+"&url="+u2, nil, map[string]string{
 			"User-Agent":    "CustomClient/1.2",
 			"Cookie":        "session=TOPSECRET_COOKIE",
 			"Authorization": "Bearer TOPSECRET_BEARER_TOKEN",
 		})
 		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+			t.Fatalf("repeated url status = %d body=%s", rec.Code, rec.Body.String())
 		}
 		if got := rec.Header().Get("X-Converted-Nodes"); got != "2" {
-			t.Errorf("X-Converted-Nodes = %q, want 2", got)
+			t.Errorf("repeated url X-Converted-Nodes = %q, want 2", got)
 		}
 		if got := rec.Header().Get("Subscription-UserInfo"); got != subInfo1 {
 			t.Errorf("Subscription-UserInfo = %q, want first non-empty %q", got, subInfo1)
+		}
+
+		pipeVal := url.QueryEscape(upstream.URL + "/sub1|" + upstream.URL + "/sub2")
+		recPipe := env.do(http.MethodGet, "/api/convert?target=mihomo&url="+pipeVal, nil, map[string]string{
+			"User-Agent": "CustomClient/1.2",
+		})
+		if recPipe.Code != http.StatusOK {
+			t.Fatalf("pipe separated url status = %d, want 200 body=%s", recPipe.Code, recPipe.Body.String())
+		}
+		if got := recPipe.Header().Get("X-Converted-Nodes"); got != "2" {
+			t.Errorf("pipe separated url X-Converted-Nodes = %q, want 2", got)
+		}
+		var pipeDoc struct {
+			Proxies []map[string]any `yaml:"proxies"`
+		}
+		if err := yaml.Unmarshal(recPipe.Body.Bytes(), &pipeDoc); err != nil || len(pipeDoc.Proxies) != 2 {
+			t.Errorf("pipe separated url exported proxies = %d (err=%v), want 2", len(pipeDoc.Proxies), err)
 		}
 
 		obs.mu.Lock()
@@ -395,11 +432,14 @@ func TestGETAndHEADConvertIntegration(t *testing.T) {
 		}
 		obs.mu.Unlock()
 
-		// Single url parameter containing "|" must be treated as one URL (fails upstream), not split into two.
-		pipeVal := url.QueryEscape(upstream.URL + "/sub1|" + upstream.URL + "/sub2")
-		recPipe := env.do(http.MethodGet, "/api/convert?target=mihomo&url="+pipeVal, nil, nil)
-		if recPipe.Code != http.StatusBadGateway {
-			t.Errorf("url with | must be fetched as a single URL (expect 502), got %d body=%s", recPipe.Code, recPipe.Body.String())
+		// Combined pipe + repeated url params must share the same 10-URL cap.
+		var manyParts []string
+		for i := 0; i < 6; i++ {
+			manyParts = append(manyParts, "url="+url.QueryEscape(fmt.Sprintf("%s/sub1|%s/sub2", upstream.URL, upstream.URL)))
+		}
+		recMany := env.do(http.MethodGet, "/api/convert?target=mihomo&"+strings.Join(manyParts, "&"), nil, nil)
+		if recMany.Code != http.StatusBadRequest {
+			t.Errorf("12 pipe-separated urls status = %d, want 400", recMany.Code)
 		}
 	})
 
@@ -917,10 +957,421 @@ func TestGetURLCountCapAndAdminPathConflict(t *testing.T) {
 		t.Errorf("11 url params status = %d, want 400", rec.Code)
 	}
 
+	elevenPipe := make([]string, 0, 11)
+	for i := 0; i < 11; i++ {
+		elevenPipe = append(elevenPipe, fmt.Sprintf("https://example.com/sub/%d", i))
+	}
+	recPipe := env.do(http.MethodGet, "/api/convert?target=mihomo&url="+url.QueryEscape(strings.Join(elevenPipe, "|")), nil, nil)
+	if recPipe.Code != http.StatusBadRequest {
+		t.Errorf("11 pipe-separated urls status = %d, want 400", recPipe.Code)
+	}
+
 	dir := t.TempDir()
 	badEnv := filepath.Join(dir, ".env")
 	_ = os.WriteFile(badEnv, []byte("SUBCONVERTER_ADMIN_PATH=/api/admin\n"), 0o600)
 	if _, _, err := config.Load(config.Overrides{EnvFile: badEnv}); err == nil {
 		t.Errorf("expected config.Load error for reserved SUBCONVERTER_ADMIN_PATH=/api/admin")
 	}
+}
+
+func TestSubEndpointE2E(t *testing.T) {
+	const uuid = "11111111-2222-3333-4444-555555555555"
+	clashYAML := strings.Join([]string{
+		"mixed-port: 7890",
+		"proxies:",
+		`  - {name: "clash-ss", type: ss, server: ss1.example.com, port: 8388, cipher: aes-256-gcm, password: sspw}`,
+		`  - {name: "clash-vless", type: vless, server: v1.example.com, port: 443, uuid: ` + uuid + `, flow: xtls-rprx-vision, network: tcp, tls: true, reality-opts: {public-key: pbk123, short-id: abcd}}`,
+		`  - {name: "clash-anytls", type: anytls, server: a1.example.com, port: 8443, password: atpw}`,
+		`  - {name: "clash-hy2", type: hysteria2, server: h1.example.com, port: 443, password: hypw}`,
+		"dns:",
+		"  enable: true",
+	}, "\n")
+
+	surgeConf := strings.Join([]string{
+		"[General]",
+		"loglevel = notify",
+		"",
+		"[Proxy]",
+		`"Node, One" = ss, 10.20.0.1, 8388, encrypt-method=aes-256-gcm, password=secretpw`,
+		"vless-r = vless, 10.20.0.2, 443, username=" + uuid + ", reality-public-key=pubk, flow=xtls-rprx-vision",
+		"wg-node = wireguard, section-name=wg-sec",
+		`ssh-node = ssh, 10.20.0.3, 22, username=admin, private-key=key1`,
+		"direct-policy = direct",
+		"reject-policy = reject",
+		"",
+		"[WireGuard wg-sec]",
+		"private-key = wgpriv",
+		"self-ip = 10.10.0.2",
+		`peer = (public-key = wgpub, allowed-ips = "0.0.0.0/0", endpoint = 10.20.0.4:51820)`,
+		"",
+		"[Keystore]",
+		"key1 = type=openssh-private-key, base64=SS0tLUJFR0lOLU9QRU5TU0gtUFJJVkFURS1LRVktLS0tLQ==",
+		"",
+		"[Rule]",
+		"FINAL,DIRECT",
+	}, "\n")
+
+	surgeBareList := strings.Join([]string{
+		`bare-ss = ss, bare-ss.example.com, 8388, encrypt-method=aes-256-gcm, password=pass123`,
+		`bare-vmess = vmess, bare-vm.example.com, 443, username=` + uuid + `, tls=true, ws=true, ws-path=/v1`,
+		`bare-snell = snell, bare-snell.example.com, 443, psk=psk123, version=4`,
+	}, "\n")
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/clash":
+			_, _ = io.WriteString(w, clashYAML)
+		case "/surge-conf":
+			_, _ = io.WriteString(w, surgeConf)
+		case "/surge-list":
+			_, _ = io.WriteString(w, surgeBareList)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer upstream.Close()
+
+	env := newTestEnv(t, "SUBCONVERTER_LOG_LEVEL=info\n")
+	uClash := url.QueryEscape(upstream.URL + "/clash")
+	uSurgeConf := url.QueryEscape(upstream.URL + "/surge-conf")
+	uSurgeList := url.QueryEscape(upstream.URL + "/surge-list")
+
+	t.Run("upstream Clash YAML to Surge 6 and Surge 5", func(t *testing.T) {
+		rec6 := env.do(http.MethodGet, "/sub?target=surge&ver=6&url="+uClash, nil, nil)
+		if rec6.Code != http.StatusOK {
+			t.Fatalf("surge6 status = %d body=%s", rec6.Code, rec6.Body.String())
+		}
+		if !strings.Contains(rec6.Body.String(), "[Proxy]") || !strings.Contains(rec6.Body.String(), "anytls,") || !strings.Contains(rec6.Body.String(), "vless,") {
+			t.Errorf("surge6 output missing expected nodes:\n%s", rec6.Body.String())
+		}
+		if got := rec6.Header().Get("X-Converted-Nodes"); got != "4" {
+			t.Errorf("surge6 X-Converted-Nodes = %q, want 4", got)
+		}
+
+		rec5 := env.do(http.MethodGet, "/sub?target=surge&ver=5&url="+uClash, nil, nil)
+		if rec5.Code != http.StatusOK {
+			t.Fatalf("surge5 status = %d body=%s", rec5.Code, rec5.Body.String())
+		}
+		if strings.Contains(rec5.Body.String(), "vless,") || strings.Contains(rec5.Body.String(), "anytls,") {
+			t.Errorf("surge5 must skip VLESS and AnyTLS:\n%s", rec5.Body.String())
+		}
+		if rec5.Header().Get("X-Converted-Nodes") != "2" || rec5.Header().Get("X-Skipped-Nodes") != "2" {
+			t.Errorf("surge5 converted/skipped = %q/%q, want 2/2",
+				rec5.Header().Get("X-Converted-Nodes"), rec5.Header().Get("X-Skipped-Nodes"))
+		}
+	})
+
+	t.Run("upstream Clash YAML to mixed base64 subscription", func(t *testing.T) {
+		rec := env.do(http.MethodGet, "/sub?target=mixed&url="+uClash, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("mixed status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(rec.Body.String()))
+		if err != nil {
+			t.Fatalf("mixed response is not valid base64: %v\n%s", err, rec.Body.String())
+		}
+		text := string(decoded)
+		if !strings.Contains(text, "ss://") || !strings.Contains(text, "vless://") {
+			t.Errorf("decoded mixed subscription missing links:\n%s", text)
+		}
+	})
+
+	t.Run("upstream Surge conf with WireGuard Keystore and bare list", func(t *testing.T) {
+		recConf := env.do(http.MethodGet, "/sub?target=mihomo&url="+uSurgeConf, nil, nil)
+		if recConf.Code != http.StatusOK {
+			t.Fatalf("surge conf -> mihomo status = %d body=%s", recConf.Code, recConf.Body.String())
+		}
+		var root yaml.Node
+		if err := yaml.Unmarshal(recConf.Body.Bytes(), &root); err != nil {
+			t.Fatal(err)
+		}
+		proxiesNode := mappingValueNode(&root, "proxies")
+		if proxiesNode == nil || len(proxiesNode.Content) != 4 {
+			n := 0
+			if proxiesNode != nil {
+				n = len(proxiesNode.Content)
+			}
+			t.Errorf("surge conf -> mihomo proxies = %d, want 4 (direct/reject ignored)", n)
+		}
+
+		recList := env.do(http.MethodGet, "/sub?target=mihomo&url="+uSurgeList, nil, nil)
+		if recList.Code != http.StatusOK {
+			t.Fatalf("surge bare list -> mihomo status = %d body=%s", recList.Code, recList.Body.String())
+		}
+		if recList.Header().Get("X-Converted-Nodes") != "3" {
+			t.Errorf("surge bare list converted = %q, want 3", recList.Header().Get("X-Converted-Nodes"))
+		}
+
+		recMixed := env.do(http.MethodGet, "/sub?target=mixed&list=true&url="+uSurgeList, nil, nil)
+		if recMixed.Code != http.StatusOK {
+			t.Fatalf("surge bare list -> mixed list=true status = %d body=%s", recMixed.Code, recMixed.Body.String())
+		}
+		if strings.Contains(recMixed.Body.String(), "[General]") || strings.Contains(recMixed.Body.String(), "proxies:") {
+			t.Errorf("mixed list=true should be plain share links, got:\n%s", recMixed.Body.String())
+		}
+		lines := strings.Split(strings.TrimSpace(recMixed.Body.String()), "\n")
+		if len(lines) != 3 || !strings.HasPrefix(lines[0], "ss://") || !strings.HasPrefix(lines[1], "vmess://") {
+			t.Errorf("mixed list=true links = %q", lines)
+		}
+	})
+
+	t.Run("list=true formats for mihomo surge and mixed", func(t *testing.T) {
+		mihomoList := env.do(http.MethodGet, "/sub?target=mihomo&list=true&url="+uClash, nil, nil)
+		if mihomoList.Code != http.StatusOK {
+			t.Fatalf("mihomo list status = %d body=%s", mihomoList.Code, mihomoList.Body.String())
+		}
+		var root yaml.Node
+		if err := yaml.Unmarshal(mihomoList.Body.Bytes(), &root); err != nil {
+			t.Fatal(err)
+		}
+		if mappingValueNode(&root, "proxies") == nil {
+			t.Errorf("mihomo list missing proxies key")
+		}
+		for _, banned := range []string{"dns", "rules", "proxy-groups", "mixed-port"} {
+			if mappingValueNode(&root, banned) != nil {
+				t.Errorf("mihomo list must not contain %q key", banned)
+			}
+		}
+
+		surgeList := env.do(http.MethodGet, "/sub?target=surge&list=true&url="+uClash, nil, nil)
+		if surgeList.Code != http.StatusOK {
+			t.Fatalf("surge list status = %d body=%s", surgeList.Code, surgeList.Body.String())
+		}
+		if strings.Contains(surgeList.Body.String(), "[General]") || strings.Contains(surgeList.Body.String(), "[Rule]") || strings.Contains(surgeList.Body.String(), "#!MANAGED-CONFIG") {
+			t.Errorf("surge list must not contain [General]/[Rule]/MANAGED-CONFIG:\n%s", surgeList.Body.String())
+		}
+		if !strings.Contains(surgeList.Body.String(), "clash-ss = ss,") {
+			t.Errorf("surge list missing bare proxy line:\n%s", surgeList.Body.String())
+		}
+
+		mixedList := env.do(http.MethodGet, "/sub?target=mixed&list=true&url="+uClash, nil, nil)
+		if mixedList.Code != http.StatusOK {
+			t.Fatalf("mixed list status = %d body=%s", mixedList.Code, mixedList.Body.String())
+		}
+		if _, err := base64.StdEncoding.DecodeString(strings.TrimSpace(mixedList.Body.String())); err == nil {
+			t.Errorf("mixed list=true must not be base64 encoded: %s", mixedList.Body.String())
+		}
+		if !strings.Contains(mixedList.Body.String(), "ss://") {
+			t.Errorf("mixed list missing ss:// links:\n%s", mixedList.Body.String())
+		}
+	})
+
+	t.Run("filename ASCII and UTF-8 Content-Disposition", func(t *testing.T) {
+		recASCII := env.do(http.MethodGet, "/sub?target=mihomo&filename=my-sub.yaml&url="+uClash, nil, nil)
+		if recASCII.Code != http.StatusOK {
+			t.Fatalf("ascii filename status = %d", recASCII.Code)
+		}
+		cdASCII := recASCII.Header().Get("Content-Disposition")
+		if !strings.Contains(cdASCII, `filename="my-sub.yaml"`) || !strings.Contains(cdASCII, "filename*=UTF-8''my-sub.yaml") {
+			t.Errorf("ASCII Content-Disposition = %q", cdASCII)
+		}
+
+		cnName := "机场订阅.conf"
+		recCN := env.do(http.MethodGet, "/sub?target=surge&filename="+url.QueryEscape(cnName)+"&url="+uClash, nil, nil)
+		if recCN.Code != http.StatusOK {
+			t.Fatalf("chinese filename status = %d", recCN.Code)
+		}
+		cdCN := recCN.Header().Get("Content-Disposition")
+		if !strings.Contains(cdCN, "filename=") || !strings.Contains(cdCN, "filename*=UTF-8''") {
+			t.Errorf("UTF-8 Content-Disposition = %q", cdCN)
+		}
+		if strings.Contains(cdCN, cnName) {
+			t.Errorf("raw non-ASCII filename should be percent-encoded in header: %q", cdCN)
+		}
+		if !strings.Contains(cdCN, "filename*=UTF-8''"+url.PathEscape(cnName)) || !strings.Contains(cdCN, `filename="____.conf"`) {
+			t.Errorf("Content-Disposition encoding or ASCII fallback mismatch: %q", cdCN)
+		}
+	})
+
+	t.Run("strict=false and interval=86400 Surge MANAGED-CONFIG and list suppression", func(t *testing.T) {
+		rec := env.do(http.MethodGet, "/sub?target=surge&strict=false&interval=86400&url="+uClash, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		firstLine := strings.SplitN(rec.Body.String(), "\n", 2)[0]
+		if !strings.HasPrefix(firstLine, "#!MANAGED-CONFIG ") || !strings.Contains(firstLine, "interval=86400 strict=false") {
+			t.Errorf("MANAGED-CONFIG line = %q", firstLine)
+		}
+
+		recList := env.do(http.MethodGet, "/sub?target=surge&strict=false&interval=86400&list=true&url="+uClash, nil, nil)
+		if recList.Code != http.StatusOK {
+			t.Fatalf("list with interval status = %d", recList.Code)
+		}
+		if strings.Contains(recList.Body.String(), "#!MANAGED-CONFIG") {
+			t.Errorf("list=true must not emit #!MANAGED-CONFIG:\n%s", recList.Body.String())
+		}
+	})
+
+	t.Run("target=auto with client User-Agents", func(t *testing.T) {
+		cases := []struct {
+			ua      string
+			wantCT  string
+			checkFn func(*testing.T, string)
+		}{
+			{
+				ua:     "Surge/5",
+				wantCT: "text/plain; charset=utf-8",
+				checkFn: func(t *testing.T, b string) {
+					if !strings.Contains(b, "[Proxy]") || strings.Contains(b, "vless,") {
+						t.Errorf("Surge/5 UA should produce Surge 5 config without VLESS:\n%s", b)
+					}
+				},
+			},
+			{
+				ua:     "Surge iOS/3200",
+				wantCT: "text/plain; charset=utf-8",
+				checkFn: func(t *testing.T, b string) {
+					if !strings.Contains(b, "[Proxy]") || !strings.Contains(b, "vless,") {
+						t.Errorf("Surge iOS UA should produce Surge 6 config with VLESS:\n%s", b)
+					}
+				},
+			},
+			{
+				ua:     "Clash.Meta",
+				wantCT: "text/yaml; charset=utf-8",
+				checkFn: func(t *testing.T, b string) {
+					var d yaml.Node
+					if err := yaml.Unmarshal([]byte(b), &d); err != nil || mappingValueNode(&d, "proxies") == nil {
+						t.Errorf("Clash.Meta UA output not valid mihomo YAML: err=%v", err)
+					}
+				},
+			},
+			{
+				ua:     "Shadowrocket/2000",
+				wantCT: "text/plain; charset=utf-8",
+				checkFn: func(t *testing.T, b string) {
+					dec, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b))
+					if err != nil || !strings.Contains(string(dec), "ss://") {
+						t.Errorf("Shadowrocket UA should produce base64 subscription: err=%v body=%s", err, b)
+					}
+				},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.ua, func(t *testing.T) {
+				rec := env.do(http.MethodGet, "/sub?target=auto&url="+uClash, nil, map[string]string{"User-Agent": tc.ua})
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+				}
+				if ct := rec.Header().Get("Content-Type"); ct != tc.wantCT {
+					t.Errorf("Content-Type = %q, want %q", ct, tc.wantCT)
+				}
+				tc.checkFn(t, rec.Body.String())
+			})
+		}
+	})
+
+	t.Run("browser UA switches upstream fetch to clash.meta and custom UA passes through", func(t *testing.T) {
+		obs := &upstreamObs{}
+		uaUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			obs.record(r)
+			_, _ = io.WriteString(w, clashYAML)
+		}))
+		defer uaUpstream.Close()
+		uu := url.QueryEscape(uaUpstream.URL + "/clash")
+
+		recBrowser := env.do(http.MethodGet, "/sub?target=mihomo&url="+uu, nil, map[string]string{
+			"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+		})
+		if recBrowser.Code != http.StatusOK {
+			t.Fatalf("browser UA status = %d body=%s", recBrowser.Code, recBrowser.Body.String())
+		}
+		recCustom := env.do(http.MethodGet, "/sub?target=mihomo&url="+uu, nil, map[string]string{
+			"User-Agent": "CustomClient/1.2",
+		})
+		if recCustom.Code != http.StatusOK {
+			t.Fatalf("custom UA status = %d body=%s", recCustom.Code, recCustom.Body.String())
+		}
+
+		obs.mu.Lock()
+		defer obs.mu.Unlock()
+		if len(obs.userAgents) != 2 || obs.userAgents[0] != "clash.meta" || obs.userAgents[1] != "CustomClient/1.2" {
+			t.Errorf("upstream observed UAs = %v, want [clash.meta CustomClient/1.2]", obs.userAgents)
+		}
+	})
+
+	t.Run("mixed aliases Content-Type and metrics.TargetMixed counter", func(t *testing.T) {
+		before := env.metrics.Snapshot().TargetMixed
+		for _, target := range []string{"mixed", "v2ray", "base64"} {
+			rec := env.do(http.MethodGet, "/sub?target="+target+"&url="+uClash, nil, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("target=%s status = %d body=%s", target, rec.Code, rec.Body.String())
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+				t.Errorf("target=%s Content-Type = %q, want text/plain; charset=utf-8", target, ct)
+			}
+			if _, err := base64.StdEncoding.DecodeString(strings.TrimSpace(rec.Body.String())); err != nil {
+				t.Errorf("target=%s body is not base64: %v", target, err)
+			}
+		}
+		if after := env.metrics.Snapshot().TargetMixed; after != before+3 {
+			t.Errorf("metrics.TargetMixed delta = %d, want 3", after-before)
+		}
+	})
+
+	t.Run("invalid list and strict boolean params return 400", func(t *testing.T) {
+		for _, bad := range []string{
+			"/sub?target=mihomo&list=maybe&url=" + uClash,
+			"/sub?target=mihomo&list=&url=" + uClash,
+			"/sub?target=surge&strict=yes2&url=" + uClash,
+			"/sub?target=surge&strict=&url=" + uClash,
+			"/sub?target=mihomo&interval=999999999&url=" + uClash,
+			"/sub?target=mihomo&url=%ZZ&url=" + uClash,
+		} {
+			rec := env.do(http.MethodGet, bad, nil, nil)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%s status = %d, want 400", bad, rec.Code)
+			}
+		}
+	})
+
+	t.Run("redirect strips Referer and reports X-Bad-Lines", func(t *testing.T) {
+		var gotReferer string
+		dest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotReferer = r.Header.Get("Referer")
+			_, _ = io.WriteString(w, ssLink("redir-ok", "")+"\ninvalid-bad-line\n")
+		}))
+		defer dest.Close()
+		src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, dest.URL+"/final", http.StatusFound)
+		}))
+		defer src.Close()
+
+		rec := env.do(http.MethodGet, "/sub?target=mihomo&url="+url.QueryEscape(src.URL+"/sub?token=TOPSECRET"), nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("redirect status = %d body=%s", rec.Code, rec.Body.String())
+		}
+		if gotReferer != "" {
+			t.Errorf("redirect leaked Referer = %q, want empty", gotReferer)
+		}
+		if got := rec.Header().Get("X-Bad-Lines"); got != "1" {
+			t.Errorf("X-Bad-Lines = %q, want 1", got)
+		}
+
+		// skip_failed=true must also include BadLines from zero-node skipped sources
+		badZeroSrc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, "bad-line-a\nbad-line-b\n")
+		}))
+		defer badZeroSrc.Close()
+		recSkip := env.do(http.MethodGet, "/sub?target=mihomo&skip_failed=true&url="+url.QueryEscape(badZeroSrc.URL)+"|"+url.QueryEscape(dest.URL+"/final"), nil, nil)
+		if recSkip.Code != http.StatusOK || recSkip.Header().Get("X-Bad-Lines") != "3" {
+			t.Errorf("skip_failed X-Bad-Lines = %q status=%d, want 3 / 200", recSkip.Header().Get("X-Bad-Lines"), recSkip.Code)
+		}
+	})
+}
+
+func mappingValueNode(root *yaml.Node, key string) *yaml.Node {
+	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return nil
+	}
+	m := root.Content[0]
+	if m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
 }

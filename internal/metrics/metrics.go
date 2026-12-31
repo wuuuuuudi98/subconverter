@@ -23,6 +23,7 @@ type Snapshot struct {
 	Status4xx       int64            `json:"status_4xx"`
 	Status5xx       int64            `json:"status_5xx"`
 	TargetMihomo    int64            `json:"target_mihomo"`
+	TargetMixed     int64            `json:"target_mixed"`
 	TargetSurge5    int64            `json:"target_surge5"`
 	TargetSurge6    int64            `json:"target_surge6"`
 	ExportedNodes   int64            `json:"exported_nodes"`
@@ -44,6 +45,7 @@ type Store struct {
 	status4xx       int64
 	status5xx       int64
 	targetMihomo    int64
+	targetMixed     int64
 	targetSurge5    int64
 	targetSurge6    int64
 	exportedNodes   int64
@@ -93,6 +95,8 @@ func (s *Store) RecordConversion(method string, target model.Target, ver model.S
 		switch target {
 		case model.TargetMihomo:
 			s.targetMihomo++
+		case model.TargetMixed:
+			s.targetMixed++
 		case model.TargetSurge:
 			if ver == model.SurgeVer5 {
 				s.targetSurge5++
@@ -129,6 +133,7 @@ func (s *Store) Snapshot() Snapshot {
 		Status4xx:       s.status4xx,
 		Status5xx:       s.status5xx,
 		TargetMihomo:    s.targetMihomo,
+		TargetMixed:     s.targetMixed,
 		TargetSurge5:    s.targetSurge5,
 		TargetSurge6:    s.targetSurge6,
 		ExportedNodes:   s.exportedNodes,
