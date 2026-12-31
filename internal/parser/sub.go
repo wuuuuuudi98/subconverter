@@ -1,0 +1,134 @@
+package parser
+
+import (
+	"strings"
+
+	"subconv/internal/model"
+)
+
+type ParseResult struct {
+	Nodes    []model.Proxy
+	BadLines int
+}
+
+var knownSchemes = map[string]bool{
+	"ss":         true,
+	"ssr":        true,
+	"vmess":      true,
+	"vless":      true,
+	"trojan":     true,
+	"anytls":     true,
+	"hysteria2":  true,
+	"hy2":        true,
+	"tuic":       true,
+	"socks":      true,
+	"socks5":     true,
+	"socks5-tls": true,
+	"http":       true,
+	"https":      true,
+	"snell":      true,
+	"wireguard":  true,
+	"wg":         true,
+}
+
+func linkScheme(line string) (string, bool) {
+	idx := strings.Index(line, "://")
+	if idx <= 0 {
+		return "", false
+	}
+	return strings.ToLower(strings.TrimSpace(line[:idx])), true
+}
+
+func isKnownLink(line string) bool {
+	scheme, ok := linkScheme(line)
+	return ok && knownSchemes[scheme]
+}
+
+func ParseLink(link string) (model.Proxy, bool) {
+	link = strings.TrimSpace(link)
+	scheme, ok := linkScheme(link)
+	if !ok || !knownSchemes[scheme] {
+		return model.Proxy{}, false
+	}
+	switch scheme {
+	case "ss":
+		return parseSS(link)
+	case "ssr":
+		return parseSSR(link)
+	case "vmess":
+		return parseVMess(link)
+	case "vless":
+		return parseVLESS(link)
+	case "trojan":
+		return parseTrojan(link)
+	case "anytls":
+		return parseAnyTLS(link)
+	case "hysteria2", "hy2":
+		return parseHysteria2(link)
+	case "tuic":
+		return parseTUIC(link)
+	case "socks", "socks5", "socks5-tls":
+		return parseSOCKS(link)
+	case "http", "https":
+		return parseHTTPProxy(link)
+	case "snell":
+		return parseSnell(link)
+	case "wireguard", "wg":
+		return parseWireGuard(link)
+	}
+	return model.Proxy{}, false
+}
+
+func ParseSubscription(raw string) ParseResult {
+	s := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "\uFEFF"))
+	if s == "" {
+		return ParseResult{}
+	}
+
+	if !strings.ContainsAny(s, "\r\n") && isKnownLink(s) {
+		if p, ok := ParseLink(s); ok {
+			return ParseResult{Nodes: []model.Proxy{p}}
+		}
+		return ParseResult{BadLines: 1}
+	}
+
+	if decoded, ok := decodeSubscriptionBase64(s); ok && containsKnownLink(decoded) {
+		return parseLines(decoded)
+	}
+
+	return parseLines(s)
+}
+
+func decodeSubscriptionBase64(s string) (string, bool) {
+	decoded, ok := decodeBase64(s)
+	if !ok {
+		return "", false
+	}
+	return decoded, true
+}
+
+func containsKnownLink(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if isKnownLink(line) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseLines(text string) ParseResult {
+	var res ParseResult
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if p, ok := ParseLink(line); ok {
+			res.Nodes = append(res.Nodes, p)
+		} else {
+			res.BadLines++
+		}
+	}
+	return res
+}
