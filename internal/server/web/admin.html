@@ -162,21 +162,14 @@ button:disabled { cursor: not-allowed; opacity: 0.6; }
   width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft); color: var(--accent);
   display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;
 }
-.login-card h1 { margin: 0 0 4px; font-size: 1.35rem; letter-spacing: -0.01em; }
-.login-sub { margin: 0 0 20px; color: var(--muted); font-size: 0.88rem; }
+.login-card h1 { margin: 0 0 20px; font-size: 1.35rem; letter-spacing: -0.01em; }
 .field-label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; color: var(--text-secondary); }
 .field { margin-bottom: 16px; }
-.field-hint { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
 input[type="text"], input[type="password"], input[type="number"], select {
   width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.45;
 }
 input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
-.hint-box {
-  margin-top: 16px; padding: 11px 12px; border-radius: var(--radius-sm);
-  background: var(--surface-subtle); border: 1px solid var(--border);
-  color: var(--muted); font-size: 0.8rem; line-height: 1.5;
-}
 .alert {
   display: none; padding: 10px 12px; border-radius: var(--radius-sm);
   font-size: 0.85rem; margin-bottom: 14px; word-break: break-word;
@@ -265,11 +258,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .switch-text span { font-size: 0.76rem; color: var(--muted); }
 .switch-row input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
 
-.notice {
-  padding: 11px 13px; border-radius: var(--radius-sm); font-size: 0.82rem;
-  background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--text-secondary);
-  margin-bottom: 16px; line-height: 1.55;
-}
 .form-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 
 .log-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -349,40 +337,34 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   </div>
 </header>
 
-<!-- 未登录态 -->
 <div class="login-wrap" id="loginView" hidden>
   <form class="login-card" id="loginForm" novalidate>
     <div class="login-icon" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2"/></svg>
     </div>
     <h1>登录管理后台</h1>
-    <p class="login-sub">请输入运行凭证以查看运行指标与调整内存策略。</p>
 
     <div class="alert alert-error" id="loginError" role="alert"></div>
 
     <div class="field">
       <label class="field-label" for="usernameInput">用户名</label>
-      <input type="text" id="usernameInput" name="username" value="admin" autocomplete="username" required spellcheck="false">
+      <input type="text" id="usernameInput" name="username" value="admin" placeholder="请输入用户名" autocomplete="username" required spellcheck="false">
     </div>
     <div class="field">
       <label class="field-label" for="passwordInput">密码</label>
-      <input type="password" id="passwordInput" name="password" autocomplete="current-password" placeholder="输入启动时生成的随机密码" required>
+      <input type="password" id="passwordInput" name="password" autocomplete="current-password" placeholder="请输入密码" required>
     </div>
     <button type="submit" class="btn btn-primary btn-block" id="loginBtn">登录</button>
-
-    <div class="hint-box">提示：密码在服务启动时随机生成并仅打印于控制台，不会写入 .env 文件或日志文件。支持直接回车提交。</div>
   </form>
 </div>
 
-<!-- 已登录态 -->
 <main class="container" id="dashView" hidden>
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
     <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
-    <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">环境与运行控制</button>
-    <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">脱敏运行日志</button>
+    <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
+    <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">运行日志</button>
   </nav>
 
-  <!-- 1. 运行概览 -->
   <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
     <div class="alert alert-error" id="overviewError" role="alert"></div>
 
@@ -400,32 +382,27 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       <div class="kpi-card ok">
         <div class="kpi-label">HTTP 2xx</div>
         <div class="kpi-value" id="kpi2xx">-</div>
-        <div class="kpi-detail" id="kpi2xxRate">成功响应</div>
+        <div class="kpi-detail" id="kpi2xxRate">-</div>
       </div>
       <div class="kpi-card warn">
         <div class="kpi-label">HTTP 4xx</div>
         <div class="kpi-value" id="kpi4xx">-</div>
-        <div class="kpi-detail">客户端错误</div>
       </div>
       <div class="kpi-card err">
         <div class="kpi-label">HTTP 5xx</div>
         <div class="kpi-value" id="kpi5xx">-</div>
-        <div class="kpi-detail">服务端错误</div>
       </div>
       <div class="kpi-card ok">
         <div class="kpi-label">导出节点</div>
         <div class="kpi-value" id="kpiExported">-</div>
-        <div class="kpi-detail">累计成功导出节点数</div>
       </div>
       <div class="kpi-card warn">
         <div class="kpi-label">跳过节点</div>
         <div class="kpi-value" id="kpiSkipped">-</div>
-        <div class="kpi-detail">解析或协议不支持被跳过</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">降级参数</div>
         <div class="kpi-value" id="kpiDegraded">-</div>
-        <div class="kpi-detail">目标端不支持而降级的参数</div>
       </div>
     </div>
 
@@ -478,20 +455,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     </div>
   </section>
 
-  <!-- 2. 环境与运行控制 -->
   <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
     <div class="alert" id="configFeedback" role="status"></div>
 
     <div class="card">
       <div class="card-head">
-        <div>
-          <h2 class="card-title">.env 文件状态与只读启动项</h2>
-          <p class="card-sub">监听地址、日志目录与后台入口等启动绑定参数在进程生命周期内不可热修改</p>
-        </div>
-        <span class="badge badge-off" id="envBadge">未知</span>
+        <h2 class="card-title">启动配置</h2>
+        <span class="badge badge-off" id="envBadge">未加载</span>
       </div>
       <div class="card-body">
-        <div class="notice" id="envNotice">.env 状态加载中…</div>
         <div class="def-grid" id="readonlyGrid">
           <div class="def-item"><div class="def-term">env_file</div><div class="def-val" id="roEnvFile">-</div></div>
           <div class="def-item"><div class="def-term">last_reloaded_at</div><div class="def-val" id="roLastReloaded">-</div></div>
@@ -507,69 +479,55 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
     <div class="card">
       <div class="card-head">
-        <div>
-          <h2 class="card-title">内存运行策略</h2>
-          <p class="card-sub">保存后立即在当前进程内生效，不修改磁盘上的 .env 文件</p>
-        </div>
+        <h2 class="card-title">运行策略</h2>
       </div>
       <div class="card-body">
-        <div class="notice">重要提示：此处调整的策略与「重新加载 .env」均只影响当前进程内存，不会把任何内存调整写回磁盘；服务重启后将重新按启动优先级（默认值 → .env → 系统环境变量）加载。</div>
-
         <form id="configForm" novalidate>
           <div class="form-grid">
             <div>
-              <label class="field-label" for="cfgLogLevel">日志级别 (log_level)</label>
+              <label class="field-label" for="cfgLogLevel">日志级别</label>
               <select id="cfgLogLevel">
-                <option value="debug">debug · 调试详情</option>
-                <option value="info">info · 常规信息（默认）</option>
-                <option value="warn">warn · 仅警告及以上</option>
-                <option value="error">error · 仅错误</option>
+                <option value="debug">debug</option>
+                <option value="info">info</option>
+                <option value="warn">warn</option>
+                <option value="error">error</option>
               </select>
-              <div class="field-hint">动态调整 slog 输出级别，立即生效。</div>
             </div>
 
             <div>
-              <div class="field-label">允许 GET 拉取 (allow_get_fetch)</div>
+              <div class="field-label">允许 GET 拉取</div>
               <label class="switch-row" for="cfgAllowGet">
                 <div class="switch-text">
-                  <strong id="allowGetText">允许通过 GET 请求参数拉取订阅</strong>
-                  <span>关闭后仅允许 POST body 内提交订阅内容</span>
+                  <strong id="allowGetText">开启</strong>
                 </div>
                 <input type="checkbox" id="cfgAllowGet">
               </label>
             </div>
 
             <div>
-              <label class="field-label" for="cfgMaxBody">最大请求体积 (max_body_mb，1–100 MB)</label>
+              <label class="field-label" for="cfgMaxBody">最大请求体积 (MB)</label>
               <input type="number" id="cfgMaxBody" min="1" max="100" step="1" required>
-              <div class="field-hint">限制订阅拉取或上传请求体的最大字节数。</div>
             </div>
 
             <div>
-              <label class="field-label" for="cfgFetchTimeout">上游拉取超时 (fetch_timeout_sec，1–120 秒)</label>
+              <label class="field-label" for="cfgFetchTimeout">上游拉取超时 (秒)</label>
               <input type="number" id="cfgFetchTimeout" min="1" max="120" step="1" required>
-              <div class="field-hint">拉取远端订阅 URL 时的超时时间（秒）。</div>
             </div>
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="saveConfigBtn">保存内存策略</button>
-            <button type="button" class="btn" id="reloadEnvBtn">重新加载 .env 文件</button>
-            <span class="muted">重载会用 .env / 环境变量值覆盖上方 4 项内存设置</span>
+            <button type="submit" class="btn btn-primary" id="saveConfigBtn">保存策略</button>
+            <button type="button" class="btn" id="reloadEnvBtn">重新加载 .env</button>
           </div>
         </form>
       </div>
     </div>
   </section>
 
-  <!-- 3. 脱敏运行日志 -->
   <section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
     <div class="card">
       <div class="card-head">
-        <div>
-          <h2 class="card-title">脱敏运行日志</h2>
-          <p class="card-sub">URL 与凭证已由服务端脱敏处理；内容通过纯文本节点渲染</p>
-        </div>
+        <h2 class="card-title">运行日志</h2>
         <div class="log-toolbar">
           <label for="logLevel">级别
             <select id="logLevel">
@@ -742,7 +700,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     logoutBtn.hidden = false;
     loginError.classList.remove('visible');
     metaUser.textContent = (info && info.user) || usernameInput.value || 'admin';
-    metaExpires.textContent = (info && info.expires_at) ? fmtTime(info.expires_at) : '由服务端会话控制';
+    metaExpires.textContent = (info && info.expires_at) ? fmtTime(info.expires_at) : '—';
     applyTab(getInitialTab(), true);
   }
 
@@ -829,11 +787,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       setLoggedIn(info);
     } catch (err) {
       if (err.status === 401) {
-        showAlert(loginError, '用户名或密码错误（HTTP 401）。请核对控制台输出的随机密码。', 'error');
+        showAlert(loginError, '用户名或密码错误', 'error');
       } else if (err.status === 429) {
-        showAlert(loginError, '登录尝试过于频繁，已被限流（HTTP 429）。请稍后再试。', 'error');
+        showAlert(loginError, '尝试过于频繁，请稍后再试', 'error');
       } else {
-        showAlert(loginError, '登录失败（HTTP ' + (err.status || '网络错误') + '）：' + err.message, 'error');
+        showAlert(loginError, '登录失败：' + err.message, 'error');
       }
     } finally {
       loginBtn.disabled = false;
@@ -928,7 +886,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     var tS5 = Number(m.target_surge5) || 0;
     var tX = Number(m.target_mixed) || 0;
     var tSum = tM + tS6 + tS5 + tX;
-    document.getElementById('targetDistSub').textContent = '按成功转换目标统计，共 ' + fmtNum(tSum) + ' 次';
+    document.getElementById('targetDistSub').textContent = '共 ' + fmtNum(tSum) + ' 次';
     document.getElementById('tMihomoCount').textContent = fmtNum(tM) + (tSum ? ' (' + (tM * 100 / tSum).toFixed(1) + '%)' : '');
     document.getElementById('tSurge6Count').textContent = fmtNum(tS6) + (tSum ? ' (' + (tS6 * 100 / tSum).toFixed(1) + '%)' : '');
     document.getElementById('tSurge5Count').textContent = fmtNum(tS5) + (tSum ? ' (' + (tS5 * 100 / tSum).toFixed(1) + '%)' : '');
@@ -970,7 +928,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     currentConfig = cfg;
     document.getElementById('cfgLogLevel').value = String(cfg.log_level || 'info').toLowerCase();
     document.getElementById('cfgAllowGet').checked = Boolean(cfg.allow_get_fetch);
-    document.getElementById('allowGetText').textContent = cfg.allow_get_fetch ? '允许通过 GET 请求参数拉取订阅' : '已禁止通过 GET 请求参数拉取订阅';
+    document.getElementById('allowGetText').textContent = cfg.allow_get_fetch ? '开启' : '关闭';
     document.getElementById('cfgMaxBody').value = cfg.max_body_mb != null ? cfg.max_body_mb : 20;
     document.getElementById('cfgFetchTimeout').value = cfg.fetch_timeout_sec != null ? cfg.fetch_timeout_sec : 15;
 
@@ -979,27 +937,22 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       envBadge.textContent = '已加载 .env';
       envBadge.className = 'badge badge-ok';
     } else {
-      envBadge.textContent = '未加载 .env（使用默认/环境变量）';
+      envBadge.textContent = '未加载 .env';
       envBadge.className = 'badge badge-off';
     }
-    document.getElementById('envNotice').textContent = cfg.env_file_loaded
-      ? '配置文件 ' + (cfg.env_file || '.env') + ' 已读取；系统环境变量与启动参数优先级高于 .env 文件。'
-      : '未找到或尚未加载 .env 文件（路径：' + (cfg.env_file || '.env') + '）；当前生效值来自默认值、系统环境变量或启动参数。';
 
     document.getElementById('roEnvFile').textContent = cfg.env_file || '—';
     document.getElementById('roLastReloaded').textContent = fmtTime(cfg.last_reloaded_at);
     document.getElementById('roAddr').textContent = cfg.addr || '—';
     document.getElementById('roLogDir').textContent = cfg.log_dir || '—';
-    document.getElementById('roAdminEnabled').textContent = cfg.admin_enabled ? 'true（启用）' : 'false（禁用）';
+    document.getElementById('roAdminEnabled').textContent = cfg.admin_enabled ? 'true' : 'false';
     document.getElementById('roAdminPath').textContent = cfg.admin_path || location.pathname;
     document.getElementById('roAdminUser').textContent = cfg.admin_user || '—';
     document.getElementById('roSessionTtl').textContent = cfg.admin_session_ttl || '—';
   }
 
   document.getElementById('cfgAllowGet').addEventListener('change', function (ev) {
-    document.getElementById('allowGetText').textContent = ev.target.checked
-      ? '允许通过 GET 请求参数拉取订阅'
-      : '已禁止通过 GET 请求参数拉取订阅';
+    document.getElementById('allowGetText').textContent = ev.target.checked ? '开启' : '关闭';
   });
 
   document.getElementById('configForm').addEventListener('submit', async function (ev) {
@@ -1008,11 +961,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     var maxBody = Number(document.getElementById('cfgMaxBody').value);
     var timeoutSec = Number(document.getElementById('cfgFetchTimeout').value);
     if (!Number.isInteger(maxBody) || maxBody < 1 || maxBody > 100) {
-      showAlert(fb, 'max_body_mb 必须为 1 到 100 之间的整数。', 'error');
+      showAlert(fb, '最大请求体积须为 1–100 整数。', 'error');
       return;
     }
     if (!Number.isInteger(timeoutSec) || timeoutSec < 1 || timeoutSec > 120) {
-      showAlert(fb, 'fetch_timeout_sec 必须为 1 到 120 之间的整数。', 'error');
+      showAlert(fb, '拉取超时须为 1–120 整数。', 'error');
       return;
     }
     var saveBtn = document.getElementById('saveConfigBtn');
@@ -1029,12 +982,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
         }
       });
       if (data.config) renderConfig(data.config);
-      showAlert(fb, '内存策略已保存并立即生效（仅当前进程内存，未写入 .env 磁盘文件）。', 'ok');
+      showAlert(fb, '已保存', 'ok');
     } catch (err) {
-      handleApiError(err, fb, '保存内存策略');
+      handleApiError(err, fb, '保存策略');
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = '保存内存策略';
+      saveBtn.textContent = '保存策略';
     }
   });
 
@@ -1042,16 +995,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     var fb = document.getElementById('configFeedback');
     var btn = document.getElementById('reloadEnvBtn');
     btn.disabled = true;
-    btn.textContent = '正在重新加载…';
+    btn.textContent = '加载中…';
     try {
       var data = await api('/api/admin/reload-env', { method: 'POST' });
       if (data.config) renderConfig(data.config);
-      showAlert(fb, '已从 .env 文件重新加载热更新项到内存（监听地址、日志目录等启动绑定项保持不变；内存调整从未写入磁盘）。', 'ok');
+      showAlert(fb, '已重新加载 .env', 'ok');
     } catch (err) {
       handleApiError(err, fb, '重新加载 .env');
     } finally {
       btn.disabled = false;
-      btn.textContent = '重新加载 .env 文件';
+      btn.textContent = '重新加载 .env';
     }
   });
 
@@ -1134,7 +1087,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       list.textContent = '';
       list.appendChild(frag);
       var reported = data.count !== undefined ? data.count : lines.length;
-      meta.textContent = '共显示 ' + lines.length + ' 条（服务端计数 ' + reported + '） · 最后刷新 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + (level !== 'ALL' ? ' · 级别 ' + level : ' · 全部级别');
+      meta.textContent = '共 ' + lines.length + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + (level !== 'ALL' ? ' · ' + level : '');
     } catch (err) {
       if (err && err.status === 401) {
         handleApiError(err, meta, '读取日志');
