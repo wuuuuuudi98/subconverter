@@ -138,10 +138,10 @@ func TestExportMihomoGoldenYAMLReadback(t *testing.T) {
 	if len(cfg.Proxies) != len(nodes) {
 		t.Fatalf("len(proxies) = %d, want %d", len(cfg.Proxies), len(nodes))
 	}
-	if cfg.MixedPort != 7890 || len(cfg.Rules) == 0 || cfg.Rules[len(cfg.Rules)-1] != "MATCH,Proxy" {
+	if cfg.MixedPort != 7890 || len(cfg.Rules) == 0 || cfg.Rules[len(cfg.Rules)-1] != "MATCH,Final" {
 		t.Errorf("unexpected mihomo skeleton: mixed-port=%d rules=%v", cfg.MixedPort, cfg.Rules)
 	}
-	if len(cfg.ProxyGroups) != 2 || cfg.ProxyGroups[0]["name"] != "Proxy" || cfg.ProxyGroups[1]["name"] != "Auto" {
+	if len(cfg.ProxyGroups) != 4 || cfg.ProxyGroups[0]["name"] != "Proxy" || cfg.ProxyGroups[1]["name"] != "Auto" || cfg.ProxyGroups[2]["name"] != "AI" || cfg.ProxyGroups[3]["name"] != "Final" {
 		t.Fatalf("unexpected proxy-groups: %+v", cfg.ProxyGroups)
 	}
 	groupProxies := asStringSlice(t, cfg.ProxyGroups[0]["proxies"])
@@ -1563,5 +1563,158 @@ func TestClashSurgeMihomoBidirectionalInterop(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertMihomoNodes(t, mihomoFinal, 11)
+	})
+}
+
+func TestTemplatesAndNodePlaceholders(t *testing.T) {
+	nodes := []model.Proxy{
+		baseProxy(model.ProxySS, "香港:01 #HK", "hk.example.com", 8388),
+		baseProxy(model.ProxySS, "US 硅谷 [01]", "us.example.com", 8388),
+		baseProxy(model.ProxySS, "Node-Plain", "plain.example.com", 8388),
+	}
+	for i := range nodes {
+		nodes[i].SS = &model.SSConfig{Cipher: "aes-256-gcm", Password: "pw"}
+	}
+
+	templates := []string{
+		emit.TemplateBalanced,
+		emit.TemplateRegion,
+		emit.TemplateWhitelist,
+		emit.TemplateMinimal,
+	}
+
+	for _, tmpl := range templates {
+		t.Run("mihomo_"+tmpl, func(t *testing.T) {
+			out, rep, err := emit.ExportMihomoWithTemplate(nodes, tmpl)
+			if err != nil {
+				t.Fatalf("ExportMihomoWithTemplate(%s) err: %v", tmpl, err)
+			}
+			if rep.ExportedNodes != len(nodes) {
+				t.Fatalf("exported = %d, want %d", rep.ExportedNodes, len(nodes))
+			}
+			if strings.Contains(out, "{{") || strings.Contains(out, "}}") {
+				t.Fatalf("unreplaced placeholder in mihomo %s:\n%s", tmpl, out)
+			}
+			var doc struct {
+				Proxies       []map[string]any `yaml:"proxies"`
+				ProxyGroups   []map[string]any `yaml:"proxy-groups"`
+				RuleProviders map[string]any   `yaml:"rule-providers"`
+				Rules         []string         `yaml:"rules"`
+			}
+			if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+				t.Fatalf("invalid YAML for mihomo %s: %v\n%s", tmpl, err, out)
+			}
+			if len(doc.Proxies) != len(nodes) {
+				t.Fatalf("proxies count = %d, want %d", len(doc.Proxies), len(nodes))
+			}
+			if tmpl == emit.TemplateRegion {
+				names := map[string]bool{}
+				for _, g := range doc.ProxyGroups {
+					if n, ok := g["name"].(string); ok {
+						names[n] = true
+					}
+				}
+				if !names["HK"] || !names["US"] {
+					t.Errorf("region template missing HK/US groups: %v", names)
+				}
+				if names["JP"] || names["SG"] || names["TW"] {
+					t.Errorf("region template should prune empty JP/SG/TW groups: %v", names)
+				}
+			}
+			if tmpl == emit.TemplateMinimal && len(doc.RuleProviders) != 0 {
+				t.Errorf("minimal template should have zero rule-providers, got %d", len(doc.RuleProviders))
+			}
+		})
+
+		t.Run("surge_"+tmpl, func(t *testing.T) {
+			out, rep := emit.ExportSurgeWithTemplate(nodes, model.SurgeVer6, "#!MANAGED-CONFIG http://example.com/sub interval=3600 strict=true", tmpl)
+			if rep.ExportedNodes != len(nodes) {
+				t.Fatalf("exported = %d, want %d", rep.ExportedNodes, len(nodes))
+			}
+			if strings.Contains(out, "{{") || strings.Contains(out, "}}") {
+				t.Fatalf("unreplaced placeholder in surge %s:\n%s", tmpl, out)
+			}
+			if strings.Contains(out, ", ,") {
+				t.Fatalf("dangling empty comma in surge %s:\n%s", tmpl, out)
+			}
+			if !strings.HasPrefix(out, "#!MANAGED-CONFIG http://example.com/sub") {
+				t.Fatalf("missing managed header in surge %s:\n%s", tmpl, out)
+			}
+			if tmpl == emit.TemplateRegion {
+				if !strings.Contains(out, "\nHK = url-test,") || !strings.Contains(out, "\nUS = url-test,") {
+					t.Errorf("surge region template missing HK/US groups:\n%s", out)
+				}
+				if strings.Contains(out, "\nJP = url-test,") || strings.Contains(out, "\nSG = url-test,") {
+					t.Errorf("surge region template should prune empty JP/SG groups:\n%s", out)
+				}
+			}
+		})
+	}
+
+	t.Run("empty_regions_and_hk_only_ai_fallback", func(t *testing.T) {
+		hkOnly := []model.Proxy{nodes[0]}
+		mOut, _, err := emit.ExportMihomoWithTemplate(hkOnly, emit.TemplateBalanced)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			ProxyGroups []map[string]any `yaml:"proxy-groups"`
+		}
+		if err := yaml.Unmarshal([]byte(mOut), &doc); err != nil {
+			t.Fatalf("invalid yaml: %v\n%s", err, mOut)
+		}
+		for _, g := range doc.ProxyGroups {
+			if g["name"] == "AI" {
+				ps := asStringSlice(t, g["proxies"])
+				if len(ps) != 2 || ps[0] != "Proxy" || ps[1] != "Auto" {
+					t.Errorf("HK-only AI group = %v, want [Proxy Auto]", ps)
+				}
+			}
+		}
+
+		noRegion := []model.Proxy{nodes[2]}
+		sOut, _ := emit.ExportSurgeWithTemplate(noRegion, model.SurgeVer6, "", emit.TemplateRegion)
+		if strings.Contains(sOut, ", ,") || strings.Contains(sOut, "{{") {
+			t.Fatalf("no-region surge output malformed:\n%s", sOut)
+		}
+		if !strings.Contains(sOut, "AI = select, Proxy, Auto\n") {
+			t.Errorf("no-region surge AI fallback unexpected:\n%s", sOut)
+		}
+	})
+
+	t.Run("zero_nodes_safe_rendering", func(t *testing.T) {
+		mOut, _, err := emit.ExportMihomoWithTemplate(nil, emit.TemplateBalanced)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(mOut), &doc); err != nil {
+			t.Fatalf("zero-node mihomo YAML invalid: %v\n%s", err, mOut)
+		}
+		sOut, _ := emit.ExportSurgeWithTemplate(nil, model.SurgeVer6, "", emit.TemplateMinimal)
+		if strings.Contains(sOut, "{{") || strings.Contains(sOut, ", ,") {
+			t.Fatalf("zero-node surge invalid:\n%s", sOut)
+		}
+	})
+
+	t.Run("normalize_template", func(t *testing.T) {
+		for _, tc := range []struct {
+			in   string
+			want string
+			ok   bool
+		}{
+			{"", emit.TemplateBalanced, true},
+			{"default", emit.TemplateBalanced, true},
+			{"BALANCED", emit.TemplateBalanced, true},
+			{"region", emit.TemplateRegion, true},
+			{"whitelist", emit.TemplateWhitelist, true},
+			{"minimal", emit.TemplateMinimal, true},
+			{"unknown", "", false},
+		} {
+			got, ok := emit.NormalizeTemplate(tc.in)
+			if got != tc.want || ok != tc.ok {
+				t.Errorf("NormalizeTemplate(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.ok)
+			}
+		}
 	})
 }

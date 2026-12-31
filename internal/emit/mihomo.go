@@ -45,17 +45,6 @@ func (m *yamlMap) MarshalYAML() (any, error) {
 	return node, nil
 }
 
-type mihomoConfig struct {
-	MixedPort   int        `yaml:"mixed-port"`
-	AllowLAN    bool       `yaml:"allow-lan"`
-	Mode        string     `yaml:"mode"`
-	LogLevel    string     `yaml:"log-level"`
-	DNS         *yamlMap   `yaml:"dns"`
-	Proxies     []*yamlMap `yaml:"proxies"`
-	ProxyGroups []*yamlMap `yaml:"proxy-groups"`
-	Rules       []string   `yaml:"rules"`
-}
-
 func buildMihomoNodes(nodes []model.Proxy) ([]*yamlMap, []string, report.Report, error) {
 	rep := report.New()
 	inputNames := make(map[string]int, len(nodes))
@@ -120,50 +109,19 @@ func ExportMihomoList(nodes []model.Proxy) (string, report.Report, error) {
 }
 
 func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
+	return ExportMihomoWithTemplate(nodes, DefaultTemplate)
+}
+
+func ExportMihomoWithTemplate(nodes []model.Proxy, templateName string) (string, report.Report, error) {
 	exported, names, rep, err := buildMihomoNodes(nodes)
 	if err != nil {
 		return "", rep, err
 	}
-
-	dns := &yamlMap{}
-	dns.put("enable", true)
-	dns.put("enhanced-mode", "fake-ip")
-	dns.put("fake-ip-range", "198.18.0.1/16")
-	dns.put("nameserver", []string{"https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"})
-	dns.put("fallback", []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"})
-
-	proxySelectNames := append([]string{"Auto", "DIRECT"}, names...)
-	selGroup := &yamlMap{}
-	selGroup.put("name", "Proxy")
-	selGroup.put("type", "select")
-	selGroup.put("proxies", proxySelectNames)
-
-	autoGroup := &yamlMap{}
-	autoGroup.put("name", "Auto")
-	autoGroup.put("type", "url-test")
-	autoGroup.put("proxies", names)
-	autoGroup.put("url", "https://www.gstatic.com/generate_204")
-	autoGroup.put("interval", 300)
-
-	cfg := mihomoConfig{
-		MixedPort:   7890,
-		AllowLAN:    false,
-		Mode:        "rule",
-		LogLevel:    "info",
-		DNS:         dns,
-		Proxies:     exported,
-		ProxyGroups: []*yamlMap{selGroup, autoGroup},
-		Rules:       []string{"GEOIP,CN,DIRECT", "MATCH,Proxy"},
-	}
-	if cfg.Proxies == nil {
-		cfg.Proxies = []*yamlMap{}
-	}
-
-	out, err := yaml.Marshal(cfg)
+	out, err := renderMihomoTemplate(templateName, exported, names)
 	if err != nil {
 		return "", rep, err
 	}
-	return string(out), rep, nil
+	return out, rep, nil
 }
 
 func mihomoNodeInvalid(n model.Proxy) string {

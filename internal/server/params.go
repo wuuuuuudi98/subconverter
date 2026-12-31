@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"subconverter/internal/emit"
 	"subconverter/internal/model"
 )
 
@@ -27,6 +28,7 @@ type convertParams struct {
 	List        bool
 	Strict      bool
 	Filename    string
+	Template    string
 }
 
 func parseConvertParams(r *http.Request) (convertParams, error) {
@@ -34,7 +36,7 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 	if err != nil {
 		return convertParams{}, errors.New("invalid query string")
 	}
-	p := convertParams{Ver: model.SurgeVer6, Strict: true}
+	p := convertParams{Ver: model.SurgeVer6, Strict: true, Template: emit.DefaultTemplate}
 
 	if vals, ok := q["target"]; ok {
 		raw := ""
@@ -146,6 +148,18 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 
 	if vals, ok := q["filename"]; ok && len(vals) > 0 {
 		p.Filename = sanitizeFilename(vals[0])
+	}
+
+	if vals, ok := q["template"]; ok {
+		raw := ""
+		if len(vals) > 0 {
+			raw = vals[0]
+		}
+		tmpl, valid := emit.NormalizeTemplate(raw)
+		if !valid {
+			return convertParams{}, errors.New("invalid template: must be balanced, region, whitelist or minimal")
+		}
+		p.Template = tmpl
 	}
 
 	return p, nil

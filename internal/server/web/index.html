@@ -484,6 +484,18 @@ input.is-invalid { border-color: var(--danger); }
         </div>
       </div>
 
+      <div class="form-row center" id="templateRow">
+        <label class="form-label" for="templateSelect">规则模板</label>
+        <div class="form-control">
+          <select id="templateSelect">
+            <option value="balanced" selected>精简分流</option>
+            <option value="region">地区分组</option>
+            <option value="whitelist">纯净白名单</option>
+            <option value="minimal">极简零依赖</option>
+          </select>
+        </div>
+      </div>
+
       <div id="advancedFields" hidden>
         <div class="form-row">
           <label class="form-label" for="baseInput">后端地址</label>
@@ -616,6 +628,8 @@ input.is-invalid { border-color: var(--danger); }
 
   var linkInput = document.getElementById('linkInput');
   var targetSelect = document.getElementById('targetSelect');
+  var templateRow = document.getElementById('templateRow');
+  var templateSelect = document.getElementById('templateSelect');
   var advancedFields = document.getElementById('advancedFields');
   var baseInput = document.getElementById('baseInput');
   var baseError = document.getElementById('baseError');
@@ -724,6 +738,9 @@ input.is-invalid { border-color: var(--danger); }
     if (spec.ver) params.append('ver', spec.ver);
     urls.forEach(function (u) { params.append('url', u); });
     if (isListMode()) params.append('list', 'true');
+    if (!isListMode() && spec.target !== 'mixed' && templateSelect.value && templateSelect.value !== 'balanced') {
+      params.append('template', templateSelect.value);
+    }
     if (intervalInput.value !== '0') params.append('interval', intervalInput.value);
     if (spec.target === 'surge' && !isListMode() && !strictInput.checked) params.append('strict', 'false');
     var fname = filenameInput.value.trim();
@@ -741,6 +758,7 @@ input.is-invalid { border-color: var(--danger); }
     var baseCheck = validateBase(baseInput.value);
 
     linkCount.textContent = urls.length + ' 个链接';
+    templateRow.hidden = listMode || spec.target === 'mixed';
     strictWrap.hidden = spec.target !== 'surge' || listMode;
     baseInput.classList.toggle('is-invalid', !baseCheck.ok);
     baseError.hidden = baseCheck.ok;
@@ -936,7 +954,7 @@ input.is-invalid { border-color: var(--danger); }
   [linkInput, baseInput, filenameInput, includeInput, excludeInput].forEach(function (el) {
     el.addEventListener('input', updateSubUrl);
   });
-  [targetSelect, intervalInput, skipFailedInput, strictInput].forEach(function (el) {
+  [targetSelect, templateSelect, intervalInput, skipFailedInput, strictInput].forEach(function (el) {
     el.addEventListener('change', updateSubUrl);
   });
   document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) {

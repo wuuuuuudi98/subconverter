@@ -1364,6 +1364,44 @@ func TestSubEndpointE2E(t *testing.T) {
 			t.Errorf("skip_failed X-Bad-Lines = %q status=%d, want 3 / 200", recSkip.Header().Get("X-Bad-Lines"), recSkip.Code)
 		}
 	})
+
+	t.Run("template parameter selection and validation", func(t *testing.T) {
+		src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, ssLink("HK-01", "")+"\n"+ssLink("US-01", "")+"\n")
+		}))
+		defer src.Close()
+		u := url.QueryEscape(src.URL)
+
+		// Default is balanced
+		recDef := env.do(http.MethodGet, "/sub?target=mihomo&url="+u, nil, nil)
+		if recDef.Code != http.StatusOK || !strings.Contains(recDef.Body.String(), "MATCH,Final") || !strings.Contains(recDef.Body.String(), "category-ai-!cn.mrs") {
+			t.Fatalf("default template mismatch: code=%d\n%s", recDef.Code, recDef.Body.String())
+		}
+
+		// Region template on Surge
+		recRegion := env.do(http.MethodGet, "/sub?target=surge&template=region&url="+u, nil, nil)
+		if recRegion.Code != http.StatusOK || !strings.Contains(recRegion.Body.String(), "HK = url-test,") || !strings.Contains(recRegion.Body.String(), "US = url-test,") {
+			t.Fatalf("surge region template mismatch: code=%d\n%s", recRegion.Code, recRegion.Body.String())
+		}
+
+		// Whitelist template on mihomo
+		recWL := env.do(http.MethodGet, "/sub?target=mihomo&template=whitelist&url="+u, nil, nil)
+		if recWL.Code != http.StatusOK || !strings.Contains(recWL.Body.String(), "Loyalsoldier/clash-rules") {
+			t.Fatalf("mihomo whitelist template mismatch: code=%d\n%s", recWL.Code, recWL.Body.String())
+		}
+
+		// Minimal template on mihomo
+		recMin := env.do(http.MethodGet, "/sub?target=mihomo&template=minimal&url="+u, nil, nil)
+		if recMin.Code != http.StatusOK || strings.Contains(recMin.Body.String(), "rule-providers:") || !strings.Contains(recMin.Body.String(), "MATCH,Proxy") {
+			t.Fatalf("mihomo minimal template mismatch: code=%d\n%s", recMin.Code, recMin.Body.String())
+		}
+
+		// Invalid template returns 400
+		recBad := env.do(http.MethodGet, "/sub?target=mihomo&template=nonexistent&url="+u, nil, nil)
+		if recBad.Code != http.StatusBadRequest {
+			t.Fatalf("invalid template status = %d, want 400", recBad.Code)
+		}
+	})
 }
 
 func mappingValueNode(root *yaml.Node, key string) *yaml.Node {

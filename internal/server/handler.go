@@ -76,7 +76,7 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store) {
 	start := time.Now()
 	method := r.Method
-	p := convertParams{Target: model.TargetMihomo, Ver: model.SurgeVer6, Strict: true}
+	p := convertParams{Target: model.TargetMihomo, Ver: model.SurgeVer6, Strict: true, Template: emit.DefaultTemplate}
 
 	statusCode := http.StatusOK
 	rep := report.New()
@@ -102,6 +102,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 				"status", statusCode,
 				"target", string(p.Target),
 				"ver", int(p.Ver),
+				"template", p.Template,
 				"user_agent", logging.SanitizeLogValue(r.Header.Get("User-Agent"), 128),
 				"duration_ms", time.Since(start).Milliseconds(),
 				"upstream_ms", upstreamElapsed.Milliseconds(),
@@ -259,7 +260,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 		if p.List {
 			out, rep, err = emit.ExportMihomoList(nodes)
 		} else {
-			out, rep, err = emit.ExportMihomo(nodes)
+			out, rep, err = emit.ExportMihomoWithTemplate(nodes, p.Template)
 		}
 		if err != nil {
 			statusCode = http.StatusInternalServerError
@@ -270,7 +271,7 @@ func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manage
 		if p.List {
 			out, rep = emit.ExportSurgeList(nodes, p.Ver)
 		} else {
-			out, rep = emit.ExportSurge(nodes, p.Ver, managedLine)
+			out, rep = emit.ExportSurgeWithTemplate(nodes, p.Ver, managedLine, p.Template)
 		}
 	case model.TargetMixed:
 		out, rep = emit.ExportMixed(nodes, p.List)

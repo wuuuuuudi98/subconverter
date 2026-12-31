@@ -172,39 +172,12 @@ func ExportSurgeList(nodes []model.Proxy, ver model.SurgeVer) (string, report.Re
 }
 
 func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (string, report.Report) {
+	return ExportSurgeWithTemplate(nodes, ver, managedLine, DefaultTemplate)
+}
+
+func ExportSurgeWithTemplate(nodes []model.Proxy, ver model.SurgeVer, managedLine, templateName string) (string, report.Report) {
 	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), false)
-
-	var b strings.Builder
-	if strings.TrimSpace(managedLine) != "" {
-		b.WriteString(strings.TrimSpace(managedLine))
-		b.WriteString("\n\n")
-	}
-
-	b.WriteString("[General]\n")
-	b.WriteString("loglevel = notify\n")
-	b.WriteString("dns-server = 223.5.5.5, 119.29.29.29\n\n")
-
-	b.WriteString("[Proxy]\n")
-	for _, l := range nb.proxyLines {
-		b.WriteString(l)
-		b.WriteString("\n")
-	}
-	b.WriteString("\n")
-
-	b.WriteString("[Proxy Group]\n")
-	groupItems := []string{"select", "DIRECT"}
-	for _, name := range nb.exportedNames {
-		groupItems = append(groupItems, surgeValue(name))
-	}
-	b.WriteString("Proxy = " + strings.Join(groupItems, ", ") + "\n\n")
-
-	b.WriteString("[Rule]\n")
-	b.WriteString("GEOIP,CN,DIRECT\n")
-	b.WriteString("FINAL,Proxy\n")
-
-	writeSurgeAuxSections(&b, nb)
-
-	return b.String(), rep
+	return renderSurgeTemplate(templateName, nb, managedLine), rep
 }
 
 func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
