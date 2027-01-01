@@ -36,11 +36,13 @@ func (r *surgeNodeResult) finish(n model.Proxy, p surgePolicy, allowSNI, allowIn
 }
 
 type surgeNodesBuild struct {
-	proxyLines    []string
-	exportedNames []string
-	wgBlocks      []surgeWireGuardBlock
-	keystoreLines map[string]string
-	keystoreOrder []string
+	proxyLines       []string
+	exportedNames    []string
+	wgBlocks         []surgeWireGuardBlock
+	keystoreLines    map[string]string
+	keystoreOrder    []string
+	chainLines       []string
+	underlyingByName map[string]string
 }
 
 func buildSurgeNodes(nodes []model.Proxy, policy surgePolicy, listOnly bool) (surgeNodesBuild, report.Report) {
@@ -130,6 +132,12 @@ func buildSurgeNodes(nodes []model.Proxy, policy surgePolicy, listOnly bool) (su
 		}
 		out.proxyLines = append(out.proxyLines, lineBuf.String())
 		out.exportedNames = append(out.exportedNames, c.nm)
+		if c.node.UnderlyingProxy != "" {
+			if out.underlyingByName == nil {
+				out.underlyingByName = make(map[string]string, len(cands))
+			}
+			out.underlyingByName[c.nm] = c.node.UnderlyingProxy
+		}
 		rep.AddExported()
 		for _, d := range c.res.deg {
 			rep.AddDegrade(d)

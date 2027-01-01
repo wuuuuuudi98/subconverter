@@ -84,6 +84,10 @@ func buildSurfboardNodes(nodes []model.Proxy, listOnly bool) (surgeNodesBuild, r
 	}
 
 	omitUnderlying := make([]bool, len(cands))
+	resolvedUp := make([]string, len(cands))
+	for i, c := range cands {
+		resolvedUp[i] = c.node.UnderlyingProxy
+	}
 	if needChain {
 		entries := make([]chainEntry, len(cands))
 		flagReasons := make([]string, len(cands))
@@ -94,13 +98,17 @@ func buildSurfboardNodes(nodes []model.Proxy, listOnly bool) (surgeNodesBuild, r
 		kept := resolveChains(entries, buildInputKeys(nodes), flagReasons, &rep)
 		next := make([]candidate, 0, len(kept))
 		omitUnderlying = make([]bool, len(kept))
-		for j, e := range kept {
+		resolvedUp = make([]string, 0, len(kept))
+		for _, e := range kept {
 			next = append(next, cands[e.idx])
-			if e.up != "" {
-				omitUnderlying[j] = true
-			}
+			resolvedUp = append(resolvedUp, e.up)
 		}
 		cands = next
+		for i, c := range cands {
+			if c.res.wgSlot >= 0 && resolvedUp[i] != "" {
+				omitUnderlying[i] = true
+			}
+		}
 	}
 
 	wgDedup := newNameDeduper(len(cands))
@@ -112,6 +120,8 @@ func buildSurfboardNodes(nodes []model.Proxy, listOnly bool) (surgeNodesBuild, r
 			sec := wgDedup.dedup(sanitizeToken(c.orig, "wireguard"))
 			out.wgBlocks = append(out.wgBlocks, surgeWireGuardBlock{sec, c.res.wgLines})
 			args[c.res.wgSlot] = "section-name=" + surgeValue(sec)
+		} else if resolvedUp[i] != "" {
+			args = append(args, surgeParam("underlying-proxy", resolvedUp[i]))
 		}
 		var lb strings.Builder
 		lb.WriteString(surgePolicyName(c.nm))
@@ -119,6 +129,12 @@ func buildSurfboardNodes(nodes []model.Proxy, listOnly bool) (surgeNodesBuild, r
 		lb.WriteString(strings.Join(args, ", "))
 		out.proxyLines = append(out.proxyLines, lb.String())
 		out.exportedNames = append(out.exportedNames, c.nm)
+		if c.res.wgSlot < 0 && resolvedUp[i] != "" {
+			if out.underlyingByName == nil {
+				out.underlyingByName = make(map[string]string, len(cands))
+			}
+			out.underlyingByName[c.nm] = resolvedUp[i]
+		}
 		rep.AddExported()
 		for _, d := range c.res.deg {
 			rep.AddDegrade(d)

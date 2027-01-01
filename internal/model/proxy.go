@@ -159,11 +159,11 @@ type ShadowTLSConfig struct {
 }
 
 type TransportConfig struct {
-	Network, Path, Host       string
-	Headers                   map[string]string
-	ServiceName               string
-	GRPCMode, GRPCAuthority   string
-	XHTTPMode, XHTTPHost      string
+	Network, Path, Host     string
+	Headers                 map[string]string
+	ServiceName             string
+	GRPCMode, GRPCAuthority string
+	XHTTPMode, XHTTPHost    string
 }
 
 func (t TransportConfig) NormalizedNetwork() string {
@@ -228,9 +228,9 @@ type TUICConfig struct {
 }
 
 type AnyTLSConfig struct {
-	Password                                                          string
-	Reuse                                                             *bool
-	IdleSessionCheckInterval, IdleSessionTimeout, MinIdleSession      int
+	Password                                                     string
+	Reuse                                                        *bool
+	IdleSessionCheckInterval, IdleSessionTimeout, MinIdleSession int
 }
 
 type WireGuardPeer struct {

@@ -23,10 +23,23 @@ import (
 	"subconverter/internal/metrics"
 	"subconverter/internal/model"
 	"subconverter/internal/parser"
+	"subconverter/internal/profile"
 	"subconverter/internal/report"
 )
 
 func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store) http.Handler {
+	var ps *profile.Store
+	if dir := strings.TrimSpace(cfgMgr.Snapshot().ProfileDir); dir != "" {
+		if s, err := profile.NewStore(dir, cfgMgr.Snapshot); err == nil {
+			ps = s
+		} else if logMgr != nil {
+			logMgr.Logger().Warn("failed to initialize profile store", "error", err.Error())
+		}
+	}
+	return NewRouterWithProfileStore(cfgMgr, logMgr, metricsStore, ps)
+}
+
+func NewRouterWithProfileStore(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, profileStore *profile.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -39,11 +52,20 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 	mux.HandleFunc("/api/convert", convert)
 	mux.HandleFunc("/api/templates", serveTemplatesMeta)
 	mux.HandleFunc("/sub", convert)
+	eh := newExpertHandler(cfgMgr, logMgr, metricsStore, profileStore)
+	mux.HandleFunc("/api/expert/capabilities", eh.handleCapabilities)
+	mux.HandleFunc("/api/expert/spaces", eh.handleSpaces)
+	mux.HandleFunc("/api/expert/spaces/me", eh.handleSpaceMe)
+	mux.HandleFunc("/api/expert/preview", eh.handlePreview)
+	mux.HandleFunc("/api/expert/profiles", eh.handleProfilesRoot)
+	mux.HandleFunc("/api/expert/profiles/", eh.handleProfileItem)
+	mux.HandleFunc("/p/", eh.handleShortSub)
 	mux.HandleFunc("/", serveIndex)
 	if !cfgMgr.Snapshot().AdminEnabled {
 		return withMiddleware(mux, logMgr)
 	}
 	ah := admin.NewHandler(cfgMgr, logMgr, metricsStore, embeddedAdminHTML())
+	ah.SetProfileStore(profileStore)
 	mux.Handle("/api/admin/", ah)
 	return withMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := cfgMgr.Snapshot().AdminPath; r.URL.Path == p || r.URL.Path == p+"/" {
@@ -154,11 +176,11 @@ func runConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manager, 
 		nodes = st.mergeSources(r, logMgr, srcs)
 		emptyMessage = "no valid nodes after merging and filtering"
 	}
-	st.nodes = filter.Apply(nodes, p.Includes, p.Excludes)
+	st.nodes = filter.ApplyWithOptions(nodes, p.transformOptions())
 	if len(st.nodes) == 0 {
 		return writeConvertError(w, r, http.StatusBadRequest, emptyMessage)
 	}
-	return writeExport(w, r, st)
+	return writeExport(w, r, cfg, st)
 }
 func (st *convRun) mergeSources(r *http.Request, logMgr *logging.Manager, srcs []sourceFetch) []model.Proxy {
 	var nodes []model.Proxy
@@ -179,7 +201,40 @@ func (st *convRun) mergeSources(r *http.Request, logMgr *logging.Manager, srcs [
 	}
 	return nodes
 }
-func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
+func writeExport(w http.ResponseWriter, r *http.Request, cfg config.Config, st *convRun) int {
+	p := st.p
+	out, status, errMsg := renderExport(r, cfg, st)
+	if status != http.StatusOK {
+		return writeConvertError(w, r, status, errMsg)
+	}
+	h := w.Header()
+	setHeaderMap(h, map[string]string{"X-Converted-Nodes": strconv.Itoa(st.rep.ExportedNodes), "X-Skipped-Nodes": strconv.Itoa(st.rep.SkippedNodes), "X-Degraded-Params": strconv.Itoa(st.rep.DegradedParams), "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8"})
+	switch p.Target {
+	case model.TargetMihomo:
+		h.Set("Content-Type", "text/yaml; charset=utf-8")
+	case model.TargetSingBox:
+		h.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	if (p.Target == model.TargetMihomo || p.Target == model.TargetShadowrocket || p.Target == model.TargetSingBox || p.Target == model.TargetLoon) && r.Method != http.MethodPost && p.IntervalSec > 0 {
+		h.Set("profile-update-interval", strconv.Itoa(max(1, (p.IntervalSec+3599)/3600)))
+	}
+	if p.Filename != "" {
+		h.Set("Content-Disposition", contentDisposition(p.Filename))
+	}
+	if r.Method != http.MethodPost && st.userInfo != "" {
+		h.Set("Subscription-UserInfo", st.userInfo)
+	}
+	if st.badLines > 0 {
+		h.Set("X-Bad-Lines", strconv.Itoa(st.badLines))
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = io.WriteString(w, out)
+	}
+	return http.StatusOK
+}
+
+func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int, string) {
 	p := st.p
 	var out string
 	var err error
@@ -199,7 +254,7 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 			out, st.rep, err = emit.ExportMihomoResolved(st.nodes, p.ResolvedTemplate)
 		}
 		if err != nil {
-			return writeConvertError(w, r, http.StatusInternalServerError, "failed to export mihomo configuration")
+			return "", http.StatusInternalServerError, "failed to export mihomo configuration"
 		}
 	case model.TargetSurge:
 		if p.List {
@@ -232,41 +287,44 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 			out, st.rep, err = emit.ExportSingBoxResolved(st.nodes, p.ResolvedTemplate)
 		}
 		if err != nil {
-			return writeConvertError(w, r, http.StatusInternalServerError, "failed to export sing-box configuration")
+			return "", http.StatusInternalServerError, "failed to export sing-box configuration"
 		}
 	case model.TargetShadowrocket:
 		out, st.rep = emit.ExportShadowrocket(st.nodes, p.List, p.Filename)
 	case model.TargetMixed:
 		out, st.rep = emit.ExportMixed(st.nodes, p.List)
 	}
+	if p.FDN != nil && !*p.FDN && st.rep.SkippedNodes > 0 {
+		return "", http.StatusBadRequest, fmt.Sprintf("fdn=false: %d unsupported or invalid nodes cannot be exported", st.rep.SkippedNodes)
+	}
 	if st.rep.ExportedNodes == 0 {
-		return writeConvertError(w, r, http.StatusBadRequest, "no exportable nodes for selected target")
+		return "", http.StatusBadRequest, "no exportable nodes for selected target"
 	}
-	h := w.Header()
-	setHeaderMap(h, map[string]string{"X-Converted-Nodes": strconv.Itoa(st.rep.ExportedNodes), "X-Skipped-Nodes": strconv.Itoa(st.rep.SkippedNodes), "X-Degraded-Params": strconv.Itoa(st.rep.DegradedParams), "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8"})
-	switch p.Target {
-	case model.TargetMihomo:
-		h.Set("Content-Type", "text/yaml; charset=utf-8")
-	case model.TargetSingBox:
-		h.Set("Content-Type", "application/json; charset=utf-8")
+	if p.Expand && !p.List {
+		timeout := time.Duration(cfg.FetchTimeoutSec) * time.Second
+		if timeout <= 0 {
+			timeout = 15 * time.Second
+		}
+		var expandBudget atomic.Int64
+		expandBudget.Store(8 << 20)
+		reserveExpand := func(n int64) bool { return expandBudget.Add(-n) >= 0 }
+		fetchRule := func(ctx context.Context, rawURL string) ([]byte, error) {
+			if expandBudget.Load() <= 0 {
+				return nil, fetch.ErrTooLarge
+			}
+			res, ferr := fetch.FetchWithOptions(ctx, rawURL, "clash.meta", timeout, 2<<20, fetch.Options{AllowPrivate: cfg.AllowPrivateFetch, Reserve: reserveExpand})
+			if ferr != nil {
+				return nil, ferr
+			}
+			return res.Body, nil
+		}
+		expanded, degraded := emit.ExpandRulesWithOptions(r.Context(), p.Target, out, fetchRule, emit.ExpandOptions{AllowPrivate: cfg.AllowPrivateFetch})
+		out = expanded
+		for i := 0; i < degraded; i++ {
+			st.rep.AddDegrade("rule_expand_failed")
+		}
 	}
-	if (p.Target == model.TargetMihomo || p.Target == model.TargetShadowrocket || p.Target == model.TargetSingBox || p.Target == model.TargetLoon) && r.Method != http.MethodPost && p.IntervalSec > 0 {
-		h.Set("profile-update-interval", strconv.Itoa(max(1, (p.IntervalSec+3599)/3600)))
-	}
-	if p.Filename != "" {
-		h.Set("Content-Disposition", contentDisposition(p.Filename))
-	}
-	if r.Method != http.MethodPost && st.userInfo != "" {
-		h.Set("Subscription-UserInfo", st.userInfo)
-	}
-	if st.badLines > 0 {
-		h.Set("X-Bad-Lines", strconv.Itoa(st.badLines))
-	}
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = io.WriteString(w, out)
-	}
-	return http.StatusOK
+	return out, http.StatusOK, ""
 }
 
 type sourceFetch struct {

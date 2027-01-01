@@ -17,18 +17,24 @@ import (
 	"subconverter/internal/emit"
 	"subconverter/internal/logging"
 	"subconverter/internal/metrics"
+	"subconverter/internal/profile"
 )
 
 type Handler struct {
 	cfgMgr       *config.Manager
 	logMgr       *logging.Manager
 	metricsStore *metrics.Store
+	profileStore *profile.Store
 	auth         *Authenticator
 	adminHTML    []byte
 }
 
 func NewHandler(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, adminHTML []byte) *Handler {
 	return &Handler{cfgMgr: cfgMgr, logMgr: logMgr, metricsStore: metricsStore, auth: NewAuthenticator(cfgMgr), adminHTML: adminHTML}
+}
+
+func (h *Handler) SetProfileStore(ps *profile.Store) {
+	h.profileStore = ps
 }
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -73,6 +79,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, "/api/admin/templates/") && r.URL.Path != "/api/admin/templates/reload" {
 		h.routeTemplateItem(w, r)
+		return
+	}
+	if r.URL.Path == "/api/admin/config" && r.Method == http.MethodPut {
+		if _, _, ok := h.auth.Validate(r); !ok {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if !verifyAdminPostSecurity(w, r, true) {
+			return
+		}
+		routeConfig(h, w, r)
+		return
+	}
+	if r.URL.Path == "/api/admin/expert/spaces" {
+		h.routeExpertSpaces(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/admin/expert/spaces/") {
+		h.routeExpertSpaceItem(w, r)
+		return
+	}
+	if r.URL.Path == "/api/admin/expert/cleanup" {
+		h.routeExpertCleanup(w, r)
 		return
 	}
 	rt, ok := adminRoutes[r.URL.Path]
@@ -325,6 +354,148 @@ func (h *Handler) routeTemplateItem(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, PUT, DELETE")
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (h *Handler) routeExpertSpaces(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.auth.Validate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if h.profileStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "expert profile store is not initialized")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		spaces := h.profileStore.ListAdminSpaces()
+		if spaces == nil {
+			spaces = []profile.AdminSpaceSummary{}
+		}
+		totalProfiles := 0
+		for _, sp := range spaces {
+			totalProfiles += sp.ProfileCount
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"spaces":         spaces,
+			"total_spaces":   len(spaces),
+			"total_profiles": totalProfiles,
+		})
+	case http.MethodPost:
+		if !verifyAdminPostSecurity(w, r, true) {
+			return
+		}
+		var req struct {
+			Label       string `json:"label"`
+			MaxProfiles int    `json:"max_profiles"`
+		}
+		if !readJSONBody(w, r, 16*1024, &req) {
+			return
+		}
+		sp, plainKey, err := h.profileStore.CreateSpace(req.Label, true, req.MaxProfiles)
+		if err != nil {
+			status := http.StatusBadRequest
+			if errors.Is(err, profile.ErrDisabled) {
+				status = http.StatusForbidden
+			} else if errors.Is(err, profile.ErrQuotaExceeded) {
+				status = http.StatusTooManyRequests
+			}
+			writeError(w, status, err.Error())
+			return
+		}
+		h.log(slog.LevelInfo, "admin issued expert space key", "owner_id_prefix", sp.OwnerID[:min(8, len(sp.OwnerID))], "label", logging.SanitizeLogValue(sp.Label, 64))
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":        true,
+			"space_key": plainKey,
+			"space":     sp,
+		})
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (h *Handler) routeExpertSpaceItem(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.auth.Validate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if h.profileStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "expert profile store is not initialized")
+		return
+	}
+	if r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "DELETE")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !verifyAdminPostSecurity(w, r, false) {
+		return
+	}
+	ownerID := strings.TrimPrefix(r.URL.Path, "/api/admin/expert/spaces/")
+	if ownerID == "" || strings.Contains(ownerID, "/") {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err := h.profileStore.RevokeSpace(ownerID); err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, profile.ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	h.log(slog.LevelInfo, "admin revoked expert space", "owner_id_prefix", ownerID[:min(8, len(ownerID))])
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) routeExpertCleanup(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.auth.Validate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if h.profileStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "expert profile store is not initialized")
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !verifyAdminPostSecurity(w, r, false) {
+		return
+	}
+	force := true
+	if r.Body != nil {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		if len(strings.TrimSpace(string(body))) > 0 {
+			var req struct {
+				Force *bool `json:"force"`
+			}
+			if err := json.Unmarshal(body, &req); err != nil {
+				writeError(w, http.StatusBadRequest, "invalid JSON body")
+				return
+			}
+			if req.Force != nil {
+				force = *req.Force
+			}
+		}
+	}
+	removedSpaces, removedProfiles, err := h.profileStore.CleanupExpired(force)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.log(slog.LevelInfo, "admin cleaned up expired expert spaces", "removed_spaces", removedSpaces, "removed_profiles", removedProfiles)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"removed_spaces":   removedSpaces,
+		"removed_profiles": removedProfiles,
+	})
 }
 func (h *Handler) writeConfigUpdate(w http.ResponseWriter, updated config.Config, err error, event string, attrs ...any) {
 	if err != nil {

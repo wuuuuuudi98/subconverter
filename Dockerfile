@@ -21,7 +21,7 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -g 10001 -S subconverter \
     && adduser -u 10001 -S -G subconverter -h /app -s /sbin/nologin subconverter \
-    && mkdir -p /app/logs /app/templates \
+    && mkdir -p /app/logs /app/templates /app/profiles \
     && chown -R 10001:10001 /app
 
 WORKDIR /app
@@ -31,7 +31,8 @@ COPY --from=builder --chown=10001:10001 /out/subconverter /app/subconverter
 ENV TZ=Asia/Shanghai \
     SUBCONVERTER_ADDR=:8080 \
     SUBCONVERTER_LOG_DIR=/app/logs \
-    SUBCONVERTER_TEMPLATE_DIR=/app/templates
+    SUBCONVERTER_TEMPLATE_DIR=/app/templates \
+    SUBCONVERTER_PROFILE_DIR=/app/profiles
 
 EXPOSE 8080
 

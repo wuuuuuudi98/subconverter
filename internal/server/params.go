@@ -9,12 +9,15 @@ import (
 	"strings"
 
 	"subconverter/internal/emit"
+	"subconverter/internal/filter"
 	"subconverter/internal/model"
 )
 
 const (
 	maxURLsPerRequest = 10
 	maxIntervalSec    = 365 * 86400
+	maxRenamesPerReq  = 50
+	maxFiltersPerReq  = 50
 )
 
 type convertParams struct {
@@ -22,10 +25,30 @@ type convertParams struct {
 	Ver                      model.SurgeVer
 	URLs                     []string
 	Includes, Excludes       []*regexp.Regexp
+	Renames                  []filter.RenameRule
+	Chains                   []filter.ChainRule
+	Emoji, SCV, UDP, TFO     *bool
+	FDN                      *bool
+	AppendType, Sort, Expand bool
 	SkipFailed, List, Strict bool
 	IntervalSec              int
 	Filename, Template       string
 	ResolvedTemplate         emit.ResolvedTemplate
+}
+
+func (p convertParams) transformOptions() filter.TransformOptions {
+	return filter.TransformOptions{
+		Includes:   p.Includes,
+		Excludes:   p.Excludes,
+		Renames:    p.Renames,
+		Emoji:      p.Emoji,
+		AppendType: p.AppendType,
+		Sort:       p.Sort,
+		SCV:        p.SCV,
+		UDP:        p.UDP,
+		TFO:        p.TFO,
+		Chains:     p.Chains,
+	}
 }
 
 var defaultConvertParams = convertParams{
@@ -149,6 +172,9 @@ func parseRegexAndBool(q url.Values, p *convertParams) error {
 		dst *[]*regexp.Regexp
 	}{{"include", &p.Includes}, {"exclude", &p.Excludes}} {
 		for _, raw := range q[pair.key] {
+			if len(*pair.dst) >= maxFiltersPerReq {
+				return errors.New("too many " + pair.key + " rules (max 50)")
+			}
 			re, err := regexp.Compile(raw)
 			if err != nil {
 				return errors.New("invalid " + pair.key + " regex")
@@ -156,16 +182,48 @@ func parseRegexAndBool(q url.Values, p *convertParams) error {
 			*pair.dst = append(*pair.dst, re)
 		}
 	}
+	for _, rawParam := range q["rename"] {
+		for _, part := range strings.Split(rawParam, "`") {
+			if part == "" {
+				continue
+			}
+			if len(p.Renames) >= maxRenamesPerReq {
+				return errors.New("too many rename rules (max 50)")
+			}
+			rr, err := filter.ParseRenameSpec(part)
+			if err != nil {
+				return errors.New("invalid rename rule: " + err.Error())
+			}
+			p.Renames = append(p.Renames, rr)
+		}
+	}
 	for _, b := range []struct {
 		key string
 		dst *bool
-	}{{"skip_failed", &p.SkipFailed}, {"list", &p.List}, {"strict", &p.Strict}} {
+	}{
+		{"skip_failed", &p.SkipFailed}, {"list", &p.List}, {"strict", &p.Strict},
+		{"append_type", &p.AppendType}, {"sort", &p.Sort}, {"expand", &p.Expand},
+	} {
 		if q.Has(b.key) {
 			v, err := strconv.ParseBool(strings.TrimSpace(q.Get(b.key)))
 			if err != nil {
 				return errors.New("invalid " + b.key + " value")
 			}
 			*b.dst = v
+		}
+	}
+	for _, bp := range []struct {
+		key string
+		dst **bool
+	}{
+		{"emoji", &p.Emoji}, {"scv", &p.SCV}, {"udp", &p.UDP}, {"tfo", &p.TFO}, {"fdn", &p.FDN},
+	} {
+		if q.Has(bp.key) {
+			v, err := strconv.ParseBool(strings.TrimSpace(q.Get(bp.key)))
+			if err != nil {
+				return errors.New("invalid " + bp.key + " value")
+			}
+			*bp.dst = &v
 		}
 	}
 	return nil

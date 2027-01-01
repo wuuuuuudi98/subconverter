@@ -50,7 +50,7 @@ func validateSingBoxTemplate(raw string) error {
 	dummyEndpoints := []map[string]any{
 		{"type": "wireguard", "tag": "dummy-wg-1", "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
 	}
-	rendered, err := renderSingBoxTemplate(raw, dummyOutbounds, dummyEndpoints, []string{"dummy-node-1", "dummy-wg-1"})
+	rendered, err := renderSingBoxTemplate(raw, dummyOutbounds, dummyEndpoints, []string{"dummy-node-1", "dummy-wg-1"}, nil)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func ExportSingBoxResolved(nodes []model.Proxy, rt ResolvedTemplate) (string, re
 		return ExportSingBoxWithTemplate(nodes, rt.name)
 	}
 	outbounds, endpoints, names, rep := buildSingBoxNodes(nodes)
-	out, err := renderSingBoxTemplate(rt.entry.raw, outbounds, endpoints, names)
+	out, err := renderSingBoxTemplate(rt.entry.raw, outbounds, endpoints, names, &rep)
 	if err != nil {
 		return "", rep, err
 	}
@@ -115,7 +115,7 @@ func ExportSingBoxWithTemplate(nodes []model.Proxy, templateName string) (string
 	if err != nil {
 		return "", rep, err
 	}
-	out, err := renderSingBoxTemplate(raw, outbounds, endpoints, names)
+	out, err := renderSingBoxTemplate(raw, outbounds, endpoints, names, &rep)
 	if err != nil {
 		return "", rep, err
 	}
@@ -127,6 +127,33 @@ func ExportSingBoxList(nodes []model.Proxy) (string, report.Report, error) {
 	if outbounds == nil {
 		outbounds = []map[string]any{}
 	}
+	validTags := make(map[string]bool, len(outbounds)+len(endpoints))
+	for _, m := range outbounds {
+		if tag, ok := m["tag"].(string); ok && tag != "" {
+			validTags[tag] = true
+		}
+	}
+	for _, m := range endpoints {
+		if tag, ok := m["tag"].(string); ok && tag != "" {
+			validTags[tag] = true
+		}
+	}
+	pruneDangling := func(list []map[string]any) {
+		for _, m := range list {
+			d, ok := m["detour"].(string)
+			if !ok {
+				continue
+			}
+			tag, _ := m["tag"].(string)
+			typ, _ := m["type"].(string)
+			if d == "" || !validTags[d] || (tag != "" && d == tag) || typ == "direct" {
+				delete(m, "detour")
+				rep.AddDegrade("underlying_proxy_omitted")
+			}
+		}
+	}
+	pruneDangling(outbounds)
+	pruneDangling(endpoints)
 	doc := map[string]any{"outbounds": outbounds}
 	if len(endpoints) > 0 {
 		doc["endpoints"] = endpoints
@@ -138,7 +165,7 @@ func ExportSingBoxList(nodes []model.Proxy) (string, report.Report, error) {
 	return string(data) + "\n", rep, nil
 }
 
-func renderSingBoxTemplate(raw string, outbounds, endpoints []map[string]any, names []string) (string, error) {
+func renderSingBoxTemplate(raw string, outbounds, endpoints []map[string]any, names []string, rep *report.Report) (string, error) {
 	var doc any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return "", fmt.Errorf("invalid singbox template JSON: %w", err)
@@ -179,6 +206,7 @@ func renderSingBoxTemplate(raw string, outbounds, endpoints []map[string]any, na
 		} else if arr, isArr := ep.([]any); isArr && len(arr) == 0 {
 			delete(m, "endpoints")
 		}
+		cleanSingBoxChains(m, rep)
 	}
 	data, err := json.MarshalIndent(expanded, "", "  ")
 	if err != nil {
@@ -803,6 +831,9 @@ func singboxWireGuardEndpoint(n model.Proxy) map[string]any {
 		"mtu":         mtu,
 		"private_key": model.NormalizeWireGuardKey(cfg.PrivateKey),
 	}
+	if n.UnderlyingProxy != "" {
+		m["detour"] = n.UnderlyingProxy
+	}
 	var addr []string
 	if v := cidrWithMask(cfg.SelfIP, "/32"); v != "" {
 		addr = append(addr, v)
@@ -859,4 +890,242 @@ func singboxWireGuardEndpoint(n model.Proxy) map[string]any {
 	}
 	m["peers"] = peers
 	return m
+}
+
+func singboxOutboundsOf(m map[string]any) ([]string, bool) {
+	raw, ok := m["outbounds"]
+	if !ok {
+		return nil, false
+	}
+	switch arr := raw.(type) {
+	case []any:
+		out := make([]string, 0, len(arr))
+		for _, v := range arr {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out, true
+	case []string:
+		return arr, true
+	default:
+		return nil, false
+	}
+}
+
+func cleanSingBoxChains(doc map[string]any, rep *report.Report) {
+	var items []map[string]any
+	obArr, _ := doc["outbounds"].([]any)
+	for _, v := range obArr {
+		if m, ok := v.(map[string]any); ok {
+			items = append(items, m)
+		}
+	}
+	epArr, _ := doc["endpoints"].([]any)
+	for _, v := range epArr {
+		if m, ok := v.(map[string]any); ok {
+			items = append(items, m)
+		}
+	}
+	if len(items) == 0 {
+		return
+	}
+
+	validTags := make(map[string]bool, len(items))
+	knownGroups := make(map[string]bool)
+	groupMaps := make(map[string]map[string]any)
+	origMembers := make(map[string][]string)
+	groupOrder := make([]string, 0)
+	itemByTag := make(map[string]map[string]any, len(items))
+	itemOrder := make([]string, 0, len(items))
+	for _, m := range items {
+		if tag, ok := m["tag"].(string); ok && tag != "" {
+			validTags[tag] = true
+			if _, exists := itemByTag[tag]; !exists {
+				itemByTag[tag] = m
+				itemOrder = append(itemOrder, tag)
+			}
+		}
+	}
+	for _, m := range obArrMapItems(obArr) {
+		tag, hasTag := m["tag"].(string)
+		members, isGroup := singboxOutboundsOf(m)
+		if hasTag && tag != "" && isGroup {
+			knownGroups[tag] = true
+			groupMaps[tag] = m
+			origMembers[tag] = append([]string(nil), members...)
+			groupOrder = append(groupOrder, tag)
+		}
+	}
+
+	for _, m := range items {
+		d, ok := m["detour"].(string)
+		if !ok {
+			continue
+		}
+		tag, _ := m["tag"].(string)
+		typ, _ := m["type"].(string)
+		if d == "" || !validTags[d] || (tag != "" && d == tag) || typ == "direct" {
+			delete(m, "detour")
+			if rep != nil {
+				rep.AddDegrade("underlying_proxy_omitted")
+			}
+		}
+	}
+
+	reaches := func(adj map[string][]string, start, target string) bool {
+		if start == target {
+			return true
+		}
+		seen := map[string]bool{start: true}
+		queue := []string{start}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			for _, nx := range adj[cur] {
+				if nx == target {
+					return true
+				}
+				if !seen[nx] {
+					seen[nx] = true
+					queue = append(queue, nx)
+				}
+			}
+		}
+		return false
+	}
+
+	applyGroupMembers := func(gm map[string]any, next []string) {
+		switch gm["outbounds"].(type) {
+		case []string:
+			gm["outbounds"] = next
+		default:
+			arr := make([]any, len(next))
+			for i, s := range next {
+				arr[i] = s
+			}
+			gm["outbounds"] = arr
+		}
+		if dflt, ok := gm["default"].(string); ok && dflt != "" {
+			found := false
+			for _, s := range next {
+				if s == dflt {
+					found = true
+					break
+				}
+			}
+			if !found {
+				if len(next) > 0 {
+					gm["default"] = next[0]
+				} else {
+					delete(gm, "default")
+				}
+			}
+		}
+	}
+
+	for range items {
+		fullAdj := make(map[string][]string, len(items))
+		for _, g := range groupOrder {
+			fullAdj[g] = append(fullAdj[g], origMembers[g]...)
+		}
+		for _, tag := range itemOrder {
+			if d, ok := itemByTag[tag]["detour"].(string); ok && d != "" {
+				fullAdj[tag] = append(fullAdj[tag], d)
+			}
+		}
+
+		pruned := make(map[string][]string, len(groupOrder))
+		emptiedGroup := ""
+		for _, g := range groupOrder {
+			members := origMembers[g]
+			next := make([]string, 0, len(members))
+			for _, mb := range members {
+				if !knownGroups[mb] && reaches(fullAdj, mb, g) {
+					continue
+				}
+				next = append(next, mb)
+			}
+			if len(members) > 0 && len(next) == 0 {
+				emptiedGroup = g
+				break
+			}
+			pruned[g] = next
+		}
+
+		if emptiedGroup != "" {
+			victim := ""
+			for _, tag := range itemOrder {
+				d, ok := itemByTag[tag]["detour"].(string)
+				if !ok || d == "" {
+					continue
+				}
+				if reaches(fullAdj, tag, emptiedGroup) && reaches(fullAdj, emptiedGroup, tag) {
+					if knownGroups[d] {
+						victim = tag
+						break
+					}
+					if victim == "" {
+						victim = tag
+					}
+				}
+			}
+			if victim == "" {
+				break
+			}
+			delete(itemByTag[victim], "detour")
+			if rep != nil {
+				rep.AddDegrade("underlying_proxy_omitted")
+			}
+			continue
+		}
+
+		prunedAdj := make(map[string][]string, len(items))
+		for _, g := range groupOrder {
+			prunedAdj[g] = append(prunedAdj[g], pruned[g]...)
+		}
+		for _, tag := range itemOrder {
+			if d, ok := itemByTag[tag]["detour"].(string); ok && d != "" {
+				prunedAdj[tag] = append(prunedAdj[tag], d)
+			}
+		}
+		victim := ""
+		for _, tag := range itemOrder {
+			d, ok := itemByTag[tag]["detour"].(string)
+			if !ok || d == "" {
+				continue
+			}
+			if reaches(prunedAdj, d, tag) {
+				if knownGroups[d] {
+					victim = tag
+					break
+				}
+				if victim == "" {
+					victim = tag
+				}
+			}
+		}
+		if victim != "" {
+			delete(itemByTag[victim], "detour")
+			if rep != nil {
+				rep.AddDegrade("underlying_proxy_omitted")
+			}
+			continue
+		}
+
+		for _, g := range groupOrder {
+			applyGroupMembers(groupMaps[g], pruned[g])
+		}
+		return
+	}
+}
+
+func obArrMapItems(arr []any) []map[string]any {
+	out := make([]map[string]any, 0, len(arr))
+	for _, v := range arr {
+		if m, ok := v.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
 }

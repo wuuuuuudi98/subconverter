@@ -179,6 +179,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
     <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
     <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
+    <button type="button" class="tab" role="tab" id="tab-expert" aria-controls="panel-expert" aria-selected="false" data-tab="expert" tabindex="-1">口令空间</button>
     <button type="button" class="tab" role="tab" id="tab-templates" aria-controls="panel-templates" aria-selected="false" data-tab="templates" tabindex="-1">模板管理</button>
     <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">运行日志</button>
   </nav>
@@ -213,6 +214,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
         <div class="def-item"><div class="def-term">addr</div><div class="def-val" id="roAddr">-</div></div>
         <div class="def-item"><div class="def-term">log_dir</div><div class="def-val" id="roLogDir">-</div></div>
         <div class="def-item"><div class="def-term">template_dir</div><div class="def-val" id="roTemplateDir">-</div></div>
+        <div class="def-item"><div class="def-term">profile_dir</div><div class="def-val" id="roProfileDir">-</div></div>
         <div class="def-item"><div class="def-term">default_template</div><div class="def-val" id="roDefaultTemplate">-</div></div>
         <div class="def-item"><div class="def-term">admin_enabled</div><div class="def-val" id="roAdminEnabled">-</div></div>
         <div class="def-item"><div class="def-term">admin_path</div><div class="def-val" id="roAdminPath">-</div></div>
@@ -245,6 +247,51 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
         <div class="alert alert-success" id="resetPassBox" role="status" style="margin-top:14px;">
           <div>新后台密码（仅此一次显示，关闭后不再出现，请立即复制保存）：</div>
           <div class="form-actions" style="margin-top:8px;"><code id="resetPassValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="panel-expert" role="tabpanel" aria-labelledby="tab-expert" hidden>
+    <div class="alert" id="expertFeedback" role="status"></div>
+    <div class="card">
+      <div class="card-head"><h2 class="card-title">权限与治理开关</h2><span class="badge badge-off" id="expertCapBadge">未加载</span></div>
+      <div class="card-body"><form id="expertConfigForm" novalidate>
+        <div class="form-grid" style="margin-bottom:16px;">
+          <label class="switch-row" for="cfgExpertEnabled"><div class="switch-text"><strong>专家模式总开关</strong></div><input type="checkbox" id="cfgExpertEnabled"></label>
+          <label class="switch-row" for="cfgExpertSelfRegister"><div class="switch-text"><strong>允许普通用户自助领取口令</strong></div><input type="checkbox" id="cfgExpertSelfRegister"></label>
+          <label class="switch-row" for="cfgExpertIPRateLimit"><div class="switch-text"><strong>按 IP 限流开关</strong></div><input type="checkbox" id="cfgExpertIPRateLimit"></label>
+          <label class="switch-row" for="cfgExpertAllowStaticNodes"><div class="switch-text"><strong>允许保存静态节点文档</strong></div><input type="checkbox" id="cfgExpertAllowStaticNodes"></label>
+          <label class="switch-row" for="cfgExpertExpireEnabled"><div class="switch-text"><strong>僵尸空间自动清理开关</strong></div><input type="checkbox" id="cfgExpertExpireEnabled"></label>
+        </div>
+        <div class="form-grid">
+          <div><label class="field-label" for="cfgExpertMaxProfiles">单空间方案上限</label><input type="number" id="cfgExpertMaxProfiles" min="1" max="100" step="1" required></div>
+          <div><label class="field-label" for="cfgExpertMaxSpaces">全局空间总数上限</label><input type="number" id="cfgExpertMaxSpaces" min="1" max="10000" step="1" required></div>
+          <div><label class="field-label" for="cfgExpertExpireDays">僵尸空间清理天数</label><input type="number" id="cfgExpertExpireDays" min="1" max="3650" step="1" required></div>
+          <div><label class="field-label" for="cfgExpertCacheMode">缓存模式</label><select id="cfgExpertCacheMode"><option value="memory" selected>仅内存</option><option value="disk">磁盘缓存</option><option value="off">关闭</option></select></div>
+          <div><label class="field-label" for="cfgExpertCacheTtl">缓存有效期秒数</label><input type="number" id="cfgExpertCacheTtl" min="30" max="86400" step="1" required></div>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveExpertConfigBtn">保存权限配置</button></div>
+      </form></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <div><h2 class="card-title">空间治理列表</h2><p class="card-sub" id="spaceSummary">尚未加载</p></div>
+        <div class="topbar-actions"><button type="button" class="btn btn-sm" id="reloadSpacesBtn">刷新列表</button><button type="button" class="btn btn-sm" id="cleanupSpacesBtn">清理僵尸空间</button></div>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-success" id="issuedKeyBanner" role="status">
+          <div>新签发的口令仅完整显示这一次，请立即复制保存：</div>
+          <div class="form-actions" style="margin-top:8px;"><code id="issuedKeyValue" style="user-select:all;word-break:break-all;"></code><button type="button" class="btn btn-sm" id="copyIssuedKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-primary" id="dismissIssuedKeyBtn">关闭</button></div>
+        </div>
+        <form id="issueSpaceForm" novalidate>
+          <div class="form-grid">
+            <div><label class="field-label" for="issueNoteInput">备注</label><input type="text" id="issueNoteInput" placeholder="选填备注" maxlength="120" autocomplete="off" spellcheck="false"></div>
+            <div><label class="field-label" for="issueQuotaInput">单空间配额</label><input type="number" id="issueQuotaInput" min="1" max="100" step="1" placeholder="默认配额"></div>
+          </div>
+          <div class="form-actions" style="margin-top:12px;"><button type="submit" class="btn btn-primary" id="issueSpaceBtn">签发口令</button></div>
+        </form>
+        <div class="table-wrap" style="margin-top:16px;">
+          <table><thead><tr><th>空间标识</th><th>备注</th><th>来源</th><th>方案数</th><th>最后活跃时间</th><th>操作</th></tr></thead><tbody id="spacesTableBody"></tbody></table>
         </div>
       </div>
     </div>
@@ -303,7 +350,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   var passwordInput = document.getElementById('passwordInput'), sessionMeta = document.getElementById('sessionMeta');
   var metaUser = document.getElementById('metaUser'), metaExpires = document.getElementById('metaExpires');
   var refreshBtn = document.getElementById('refreshBtn'), logoutBtn = document.getElementById('logoutBtn');
-  var currentTab = 'overview', authEpoch = 0, currentConfig = null, logTimer = null, overviewTimer = null; var tabKeys = ['overview', 'config', 'templates', 'logs'];
+  var currentTab = 'overview', authEpoch = 0, currentConfig = null, logTimer = null, overviewTimer = null; var tabKeys = ['overview', 'config', 'expert', 'templates', 'logs'];
+  var expertConfigDirty = false;
   var tplItems = [], tplDefaultName = '', tplSelectedName = null, tplLoadedTarget = '', tplCreating = false, tplLoading = false, tplReqSeq = 0, tplListSeq = 0, targetBarRefs = [];
   var TARGET_BAR_DEFS = [
     ['target_mihomo', 'mihomo'], ['target_surge6', 'Surge 6'], ['target_surge5', 'Surge 5'], ['target_mixed', 'Mixed / Base64'],
@@ -353,6 +401,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   function setLoggedOut(message) {
     authEpoch++; stopTimers(); dashView.hidden = true; sessionMeta.hidden = true; refreshBtn.hidden = true; logoutBtn.hidden = true;
     loginView.hidden = false; passwordInput.value = ''; setBanner('pathOnceBanner', false, 'pathOnceValue', ''); setBanner('resetPassBox', false, 'resetPassValue', '');
+    setBanner('issuedKeyBanner', false, 'issuedKeyValue', ''); expertConfigDirty = false;
     if (message) showAlert(loginError, message, 'error'); else hideAlert(loginError);
     setTimeout(function () { passwordInput.focus(); }, 50);
   }
@@ -375,6 +424,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
       overviewTimer = setInterval(function () { if (!dashView.hidden && currentTab === 'overview') loadOverview(true); }, 15000);
     } else if (name === 'config') {
       if (!currentConfig) loadOverview();
+    } else if (name === 'expert') {
+      if (currentConfig) renderConfig(currentConfig);
+      loadOverview();
+      loadExpertSpaces();
     } else if (name === 'templates') {
       loadTemplates();
     } else if (name === 'logs') {
@@ -415,7 +468,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   });
   refreshBtn.addEventListener('click', async function () {
     refreshBtn.disabled = true; refreshBtn.textContent = '刷新中…';
-    try { if (currentTab === 'logs') await loadLogs(); else if (currentTab === 'templates') await loadTemplates(); else await loadOverview(); } finally {
+    try { if (currentTab === 'logs') await loadLogs(); else if (currentTab === 'templates') await loadTemplates(); else if (currentTab === 'expert') { await loadOverview(); await loadExpertSpaces(); } else await loadOverview(); } finally {
       refreshBtn.disabled = false; refreshBtn.textContent = '手动刷新'; }
   });
   function handleApiError(err, alertNode, label) {
@@ -461,9 +514,30 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     $('roEnvFile').textContent = cfg.env_file || '—'; $('roLastReloaded').textContent = fmtTime(cfg.last_reloaded_at);
     $('roAddr').textContent = cfg.addr || '—'; $('roLogDir').textContent = cfg.log_dir || '—';
     $('roTemplateDir').textContent = cfg.template_dir || '—'; $('roDefaultTemplate').textContent = cfg.default_template || '—';
+    $('roProfileDir').textContent = cfg.profile_dir || '—';
     $('roAdminEnabled').textContent = cfg.admin_enabled ? 'true' : 'false'; $('roAdminPath').textContent = cfg.admin_path || location.pathname;
     var pathInput = $('adminPathInput'); if (document.activeElement !== pathInput) pathInput.value = cfg.admin_path || location.pathname;
-    $('roAdminUser').textContent = cfg.admin_user || '—'; $('roSessionTtl').textContent = cfg.admin_session_ttl || '—'; }
+    $('roAdminUser').textContent = cfg.admin_user || '—'; $('roSessionTtl').textContent = cfg.admin_session_ttl || '—';
+    if (!expertConfigDirty) {
+      $('cfgExpertEnabled').checked = cfg.expert_enabled !== false;
+      $('cfgExpertSelfRegister').checked = cfg.expert_self_register !== false;
+      $('cfgExpertIPRateLimit').checked = cfg.expert_ip_rate_limit !== false;
+      $('cfgExpertAllowStaticNodes').checked = cfg.expert_allow_static_nodes !== false;
+      $('cfgExpertExpireEnabled').checked = cfg.expert_expire_enabled !== false;
+      syncExpertNumber('cfgExpertMaxProfiles', cfg.expert_max_profiles_per_space != null ? cfg.expert_max_profiles_per_space : 5);
+      syncExpertNumber('cfgExpertMaxSpaces', cfg.expert_max_spaces != null ? cfg.expert_max_spaces : 200);
+      syncExpertNumber('cfgExpertExpireDays', cfg.expert_expire_days != null ? cfg.expert_expire_days : 90);
+      syncExpertNumber('cfgExpertCacheTtl', cfg.expert_cache_ttl_sec != null ? cfg.expert_cache_ttl_sec : 300);
+      var cacheMode = String(cfg.expert_cache_mode || 'memory');
+      $('cfgExpertCacheMode').value = ['memory', 'disk', 'off'].indexOf(cacheMode) >= 0 ? cacheMode : 'memory';
+    }
+    updateExpertCapBadge(); }
+  function syncExpertNumber(id, val) { var node = $(id); if (document.activeElement !== node) node.value = String(val); }
+  function updateExpertCapBadge() {
+    var on = $('cfgExpertEnabled').checked, badge = $('expertCapBadge');
+    badge.textContent = on ? '专家模式已开启' : '专家模式已关闭';
+    badge.className = on ? 'badge badge-ok' : 'badge badge-off';
+  }
   $('cfgAllowGet').addEventListener('change', function (ev) { $('allowGetText').textContent = ev.target.checked ? '开启' : '关闭'; });
   $('configForm').addEventListener('submit', async function (ev) {
     ev.preventDefault(); var fb = $('configFeedback'), maxBody = Number($('cfgMaxBody').value), timeoutSec = Number($('cfgFetchTimeout').value);
@@ -477,7 +551,17 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     finally { saveBtn.disabled = false; saveBtn.textContent = '保存策略'; }
   });
   async function copyToClipboard(text, btn, label) {
-    try { await navigator.clipboard.writeText(text); btn.textContent = '已复制'; setTimeout(function () { btn.textContent = label; }, 1500); } catch (e) {}
+    var ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+    if (!ok && text) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+    btn.textContent = ok ? '已复制' : '复制失败';
+    setTimeout(function () { btn.textContent = label; }, 1500);
   }
   $('copyPathOnceBtn').addEventListener('click', function () { copyToClipboard($('pathOnceValue').textContent, this, '复制路径'); });
   $('dismissPathOnceBtn').addEventListener('click', function () { setBanner('pathOnceBanner', false, 'pathOnceValue', ''); });
@@ -742,6 +826,123 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     } catch (err) { handleApiError(err, fb, '热重载'); }
     finally { btn.disabled = false; btn.textContent = '热重载'; }
   });
+  $('expertConfigForm').addEventListener('input', function () { expertConfigDirty = true; });
+  $('expertConfigForm').addEventListener('change', function () { expertConfigDirty = true; });
+  $('cfgExpertEnabled').addEventListener('change', updateExpertCapBadge);
+  $('expertConfigForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var fb = $('expertFeedback'), maxP = Number($('cfgExpertMaxProfiles').value), maxS = Number($('cfgExpertMaxSpaces').value), days = Number($('cfgExpertExpireDays').value), ttl = Number($('cfgExpertCacheTtl').value);
+    if (!Number.isInteger(maxP) || maxP < 1 || maxP > 100) { showAlert(fb, '单空间方案上限须为 1–100 整数。', 'error'); return; }
+    if (!Number.isInteger(maxS) || maxS < 1 || maxS > 10000) { showAlert(fb, '全局空间总数上限须为 1–10000 整数。', 'error'); return; }
+    if (!Number.isInteger(days) || days < 1 || days > 3650) { showAlert(fb, '僵尸空间清理天数须为 1–3650 整数。', 'error'); return; }
+    if (!Number.isInteger(ttl) || ttl < 30 || ttl > 86400) { showAlert(fb, '缓存有效期须为 30–86400 整数秒。', 'error'); return; }
+    var body = {
+      expert_enabled: $('cfgExpertEnabled').checked,
+      expert_self_register: $('cfgExpertSelfRegister').checked,
+      expert_ip_rate_limit: $('cfgExpertIPRateLimit').checked,
+      expert_allow_static_nodes: $('cfgExpertAllowStaticNodes').checked,
+      expert_expire_enabled: $('cfgExpertExpireEnabled').checked,
+      expert_max_profiles_per_space: maxP,
+      expert_max_spaces: maxS,
+      expert_expire_days: days,
+      expert_cache_mode: $('cfgExpertCacheMode').value,
+      expert_cache_ttl_sec: ttl
+    };
+    var btn = $('saveExpertConfigBtn'); btn.disabled = true; btn.textContent = '保存中…';
+    try {
+      var data;
+      try { data = await api('/api/admin/config', { method: 'PUT', body: body }); }
+      catch (putErr) { if (putErr && putErr.status === 405) data = await api('/api/admin/config', { method: 'POST', body: body }); else throw putErr; }
+      expertConfigDirty = false;
+      if (data.config) renderConfig(data.config);
+      showAlert(fb, '权限配置已保存并热生效', 'ok');
+    } catch (err) { handleApiError(err, fb, '保存权限配置'); }
+    finally { btn.disabled = false; btn.textContent = '保存权限配置'; }
+  });
+  function spaceSourceLabel(s) {
+    var src = String(s.issued_by || s.source || s.origin || '').toLowerCase();
+    if (s.admin_created === true || src === 'admin' || src === 'admin_issue' || src === 'manual' || s.source === '管理员') return '管理员';
+    return '自助';
+  }
+  function renderSpacesList(spaces, totalSpaces, totalProfiles) {
+    $('spaceSummary').textContent = '当前空间数 ' + fmtNum(totalSpaces) + ' / 总方案数 ' + fmtNum(totalProfiles);
+    var tbody = $('spacesTableBody'); tbody.textContent = '';
+    if (!spaces.length) {
+      var emptyTd = el('td', 'empty-cell', '暂无口令空间'); emptyTd.colSpan = 6;
+      var emptyTr = el('tr'); emptyTr.appendChild(emptyTd); tbody.appendChild(emptyTr); return;
+    }
+    spaces.forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var fullOwner = String(s.owner_id || s.id || ''), prefix = String(s.owner_id_prefix || (fullOwner ? fullOwner.slice(0, 16) : '—'));
+      var row = el('tr');
+      row.appendChild(el('td', 'key-cell', prefix));
+      row.appendChild(el('td', '', s.label || s.note || s.remark || '—'));
+      row.appendChild(el('td', '', spaceSourceLabel(s)));
+      row.appendChild(el('td', 'mono', String(Number(s.profile_count) || 0) + ' / ' + (s.max_profiles != null ? String(s.max_profiles) : '—')));
+      row.appendChild(el('td', '', fmtTime(s.last_active_at || s.last_active || s.last_used_at || s.updated_at)));
+      var opTd = el('td'), btn = el('button', 'btn btn-sm btn-danger-outline', '吊销');
+      btn.type = 'button';
+      btn.addEventListener('click', function () { revokeExpertSpace(fullOwner || prefix, prefix, btn); });
+      opTd.appendChild(btn); row.appendChild(opTd);
+      tbody.appendChild(row);
+    });
+  }
+  async function loadExpertSpaces(silent) {
+    try {
+      var data = await api('/api/admin/expert/spaces');
+      var spaces = Array.isArray(data.spaces) ? data.spaces : (Array.isArray(data.items) ? data.items : []);
+      var sumP = spaces.reduce(function (acc, s) { return acc + (Number(s && s.profile_count) || 0); }, 0);
+      var totalS = data.total_spaces != null ? data.total_spaces : (data.space_count != null ? data.space_count : spaces.length);
+      var totalP = data.total_profiles != null ? data.total_profiles : (data.profile_count != null ? data.profile_count : sumP);
+      renderSpacesList(spaces, totalS, totalP);
+      if (!silent) hideAlert($('expertFeedback'));
+    } catch (err) { handleApiError(err, $('expertFeedback'), '获取口令空间列表'); }
+  }
+  async function revokeExpertSpace(ownerKey, label, btn) {
+    if (!ownerKey) return;
+    if (!window.confirm('确定吊销口令空间「' + label + '」？其下方案、短链与缓存将被彻底清除。')) return;
+    btn.disabled = true;
+    try {
+      await api('/api/admin/expert/spaces/' + encodeURIComponent(ownerKey), { method: 'DELETE' });
+      showAlert($('expertFeedback'), '已吊销空间 ' + label, 'ok');
+      await loadExpertSpaces(true);
+      loadOverview(true);
+    } catch (err) { handleApiError(err, $('expertFeedback'), '吊销空间'); }
+    finally { btn.disabled = false; }
+  }
+  $('issueSpaceForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var fb = $('expertFeedback'), note = $('issueNoteInput').value.trim(), quotaRaw = $('issueQuotaInput').value.trim();
+    var body = { label: note };
+    if (quotaRaw !== '') {
+      var q = Number(quotaRaw);
+      if (!Number.isInteger(q) || q < 1 || q > 100) { showAlert(fb, '单空间配额须为 1–100 整数，或留空使用默认值。', 'error'); return; }
+      body.max_profiles = q;
+    }
+    var btn = $('issueSpaceBtn'); btn.disabled = true; btn.textContent = '签发中…';
+    try {
+      var data = await api('/api/admin/expert/spaces', { method: 'POST', body: body });
+      var key = data.space_key || data.key || data.token || (data.space && data.space.space_key) || '';
+      if (key) { hideAlert(fb); setBanner('issuedKeyBanner', true, 'issuedKeyValue', key); }
+      else showAlert(fb, '已提交签发请求，但响应未包含明文口令。', 'error');
+      $('issueNoteInput').value = ''; $('issueQuotaInput').value = '';
+      await loadExpertSpaces(true);
+    } catch (err) { handleApiError(err, fb, '签发口令'); }
+    finally { btn.disabled = false; btn.textContent = '签发口令'; }
+  });
+  $('cleanupSpacesBtn').addEventListener('click', async function () {
+    var btn = $('cleanupSpacesBtn'); btn.disabled = true; btn.textContent = '清理中…';
+    try {
+      var data = await api('/api/admin/expert/cleanup', { method: 'POST', body: { force: true } });
+      var removed = data.removed != null ? data.removed : (data.removed_spaces != null ? data.removed_spaces : (data.deleted != null ? data.deleted : (data.cleaned != null ? data.cleaned : 0)));
+      showAlert($('expertFeedback'), '僵尸空间清理完成，共清理 ' + removed + ' 个空间。', 'ok');
+      await loadExpertSpaces(true);
+    } catch (err) { handleApiError(err, $('expertFeedback'), '清理僵尸空间'); }
+    finally { btn.disabled = false; btn.textContent = '清理僵尸空间'; }
+  });
+  $('reloadSpacesBtn').addEventListener('click', function () { loadExpertSpaces(); });
+  $('copyIssuedKeyBtn').addEventListener('click', function () { copyToClipboard($('issuedKeyValue').textContent, this, '复制口令'); });
+  $('dismissIssuedKeyBtn').addEventListener('click', function () { setBanner('issuedKeyBanner', false, 'issuedKeyValue', ''); });
   initTargetBars();
   checkSession(); })(); </script>
 </body>

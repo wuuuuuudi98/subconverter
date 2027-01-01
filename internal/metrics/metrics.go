@@ -11,16 +11,16 @@ import (
 )
 
 type Snapshot struct {
-	StartedAt       time.Time        `json:"started_at"`
-	UptimeSeconds   int64            `json:"uptime_seconds"`
-	GoVersion       string           `json:"go_version"`
-	TotalRequests   int64            `json:"total_requests"`
-	PostRequests    int64            `json:"post_requests"`
-	GetRequests     int64            `json:"get_requests"`
-	HeadRequests    int64            `json:"head_requests"`
-	Status2xx       int64            `json:"status_2xx"`
-	Status4xx       int64            `json:"status_4xx"`
-	Status5xx       int64            `json:"status_5xx"`
+	StartedAt          time.Time        `json:"started_at"`
+	UptimeSeconds      int64            `json:"uptime_seconds"`
+	GoVersion          string           `json:"go_version"`
+	TotalRequests      int64            `json:"total_requests"`
+	PostRequests       int64            `json:"post_requests"`
+	GetRequests        int64            `json:"get_requests"`
+	HeadRequests       int64            `json:"head_requests"`
+	Status2xx          int64            `json:"status_2xx"`
+	Status4xx          int64            `json:"status_4xx"`
+	Status5xx          int64            `json:"status_5xx"`
 	TargetMihomo       int64            `json:"target_mihomo"`
 	TargetMixed        int64            `json:"target_mixed"`
 	TargetSurge5       int64            `json:"target_surge5"`
@@ -30,11 +30,11 @@ type Snapshot struct {
 	TargetShadowrocket int64            `json:"target_shadowrocket"`
 	TargetSingBox      int64            `json:"target_singbox"`
 	TargetSurfboard    int64            `json:"target_surfboard"`
-	ExportedNodes   int64            `json:"exported_nodes"`
-	SkippedNodes    int64            `json:"skipped_nodes"`
-	DegradedParams  int64            `json:"degraded_params"`
-	SkippedReasons  map[string]int64 `json:"skipped_reasons"`
-	DegradedReasons map[string]int64 `json:"degraded_reasons"`
+	ExportedNodes      int64            `json:"exported_nodes"`
+	SkippedNodes       int64            `json:"skipped_nodes"`
+	DegradedParams     int64            `json:"degraded_params"`
+	SkippedReasons     map[string]int64 `json:"skipped_reasons"`
+	DegradedReasons    map[string]int64 `json:"degraded_reasons"`
 }
 
 type Store struct {

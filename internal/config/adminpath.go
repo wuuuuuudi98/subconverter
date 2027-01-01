@@ -29,7 +29,7 @@ func ValidateAdminPath(raw string) (string, error) {
 			return "", fmt.Errorf("invalid SUBCONVERTER_ADMIN_PATH %q: only unreserved URL path characters are allowed", p)
 		}
 	}
-	if path.Clean(p) != p || strings.Contains(p, "..") || p == "/" || p == "/healthz" || p == "/index.html" || p == "/sub" || strings.HasPrefix(p, "/sub/") || p == "/api" || strings.HasPrefix(p, "/api/") {
+	if path.Clean(p) != p || strings.Contains(p, "..") || p == "/" || p == "/healthz" || p == "/index.html" || p == "/sub" || strings.HasPrefix(p, "/sub/") || p == "/p" || strings.HasPrefix(p, "/p/") || p == "/api" || strings.HasPrefix(p, "/api/") {
 		return "", fmt.Errorf("invalid SUBCONVERTER_ADMIN_PATH %q: non-canonical path or conflicts with reserved route", p)
 	}
 	return p, nil

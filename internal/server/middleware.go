@@ -7,9 +7,17 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"strings"
 
 	"subconverter/internal/logging"
 )
+
+func sanitizeLogPath(p string) string {
+	if strings.HasPrefix(p, "/p/") {
+		return "/p/<redacted>"
+	}
+	return logging.SanitizeLogValue(p, 128)
+}
 
 type contextKey int
 
@@ -31,7 +39,7 @@ func withMiddleware(next http.Handler, logMgr *logging.Manager) http.Handler {
 		defer func() {
 			if rec := recover(); rec != nil {
 				if logMgr != nil {
-					logMgr.Logger().Error("panic recovered", "request_id", reqID, "method", r.Method, "path", logging.SanitizeLogValue(r.URL.Path, 128), "panic", logging.SanitizeLogValue(fmt.Sprint(rec), 256), "stack", string(debug.Stack()))
+					logMgr.Logger().Error("panic recovered", "request_id", reqID, "method", r.Method, "path", sanitizeLogPath(r.URL.Path), "panic", logging.SanitizeLogValue(fmt.Sprint(rec), 256), "stack", string(debug.Stack()))
 				}
 				if !rw.wrote {
 					writeConvertError(rw, r, http.StatusInternalServerError, "internal server error")

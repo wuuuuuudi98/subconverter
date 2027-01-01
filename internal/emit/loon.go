@@ -9,7 +9,7 @@ import (
 )
 
 func ExportLoonList(nodes []model.Proxy) (string, report.Report) {
-	nb, rep := buildLoonNodes(nodes)
+	nb, rep := buildLoonNodes(nodes, true)
 	var b strings.Builder
 	b.Grow(len(nb.proxyLines) * 140)
 	for _, l := range nb.proxyLines {
@@ -24,7 +24,7 @@ func ExportLoon(nodes []model.Proxy, managedLine string) (string, report.Report)
 }
 
 func ExportLoonWithTemplate(nodes []model.Proxy, managedLine, templateName string) (string, report.Report) {
-	nb, rep := buildLoonNodes(nodes)
+	nb, rep := buildLoonNodes(nodes, false)
 	norm, ok := NormalizeTemplateFor("loon", templateName)
 	if !ok {
 		norm = DefaultTemplateName()
@@ -40,7 +40,7 @@ func ExportLoonResolved(nodes []model.Proxy, managedLine string, rt ResolvedTemp
 	if !rt.Valid() || rt.target != "loon" {
 		return ExportLoonWithTemplate(nodes, managedLine, rt.name)
 	}
-	nb, rep := buildLoonNodes(nodes)
+	nb, rep := buildLoonNodes(nodes, false)
 	return renderLoonCompiled(rt.entry.compiled, nb, managedLine), rep
 }
 
@@ -51,7 +51,33 @@ func renderLoonCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string)
 			return name + " = url-test, " + writeConfGroupCSV(members) + ", url=http://www.gstatic.com/generate_204, interval=600, tolerance=50"
 		},
 	}
-	return renderConfCompiled(ct, nb, managedLine, opts)
+	out := renderConfCompiled(ct, nb, managedLine, opts)
+	if len(nb.chainLines) == 0 {
+		return out
+	}
+	return insertLoonProxyChainSection(out, nb.chainLines)
+}
+
+func insertLoonProxyChainSection(rendered string, chainLines []string) string {
+	lines := strings.Split(rendered, "\n")
+	block := make([]string, 0, len(chainLines)+2)
+	block = append(block, "[Proxy Chain]")
+	block = append(block, chainLines...)
+	block = append(block, "")
+	for i, ln := range lines {
+		if strings.EqualFold(strings.TrimSpace(ln), "[Rule]") {
+			merged := make([]string, 0, len(lines)+len(block))
+			merged = append(merged, lines[:i]...)
+			merged = append(merged, block...)
+			merged = append(merged, lines[i:]...)
+			return strings.Join(merged, "\n")
+		}
+	}
+	if len(lines) > 0 && lines[len(lines)-1] != "" {
+		lines = append(lines, "")
+	}
+	lines = append(lines, block...)
+	return strings.Join(lines, "\n")
 }
 
 func loonQuote(s string) string { return escapeQuoted(s) }
@@ -85,7 +111,7 @@ func joinIntsComma(vals []int) string {
 	return b.String()
 }
 
-func buildLoonNodes(nodes []model.Proxy) (surgeNodesBuild, report.Report) {
+func buildLoonNodes(nodes []model.Proxy, listOnly bool) (surgeNodesBuild, report.Report) {
 	rep := report.New()
 	out := surgeNodesBuild{}
 	type candidate struct {
@@ -111,6 +137,10 @@ func buildLoonNodes(nodes []model.Proxy) (surgeNodesBuild, report.Report) {
 	}
 
 	omitUnderlying := make([]bool, len(cands))
+	resolvedUp := make([]string, len(cands))
+	for i, c := range cands {
+		resolvedUp[i] = c.node.UnderlyingProxy
+	}
 	if needChain {
 		entries := make([]chainEntry, len(cands))
 		flagReasons := make([]string, len(cands))
@@ -121,24 +151,90 @@ func buildLoonNodes(nodes []model.Proxy) (surgeNodesBuild, report.Report) {
 		kept := resolveChains(entries, buildInputKeys(nodes), flagReasons, &rep)
 		next := make([]candidate, 0, len(kept))
 		omitUnderlying = make([]bool, len(kept))
-		for j, e := range kept {
+		resolvedUp = make([]string, 0, len(kept))
+		for _, e := range kept {
 			next = append(next, cands[e.idx])
-			if e.up != "" {
-				omitUnderlying[j] = true
-			}
+			resolvedUp = append(resolvedUp, e.up)
 		}
 		cands = next
 	}
 
+	nodeByName := make(map[string]model.Proxy, len(cands))
+	upByName := make(map[string]string, len(cands))
+	chainDedup := newNameDeduper(len(cands)*2 + 4)
+	for i, c := range cands {
+		nodeByName[c.nm] = c.node
+		if resolvedUp[i] != "" {
+			upByName[c.nm] = resolvedUp[i]
+		}
+		chainDedup.used[c.nm] = struct{}{}
+	}
+
+	resolveLoonPath := func(exitName string) ([]string, bool) {
+		rev := []string{exitName}
+		seen := map[string]bool{exitName: true}
+		cur := exitName
+		for {
+			up := upByName[cur]
+			if up == "" {
+				break
+			}
+			if seen[up] {
+				return nil, false
+			}
+			if _, exists := nodeByName[up]; !exists {
+				return nil, false
+			}
+			seen[up] = true
+			rev = append(rev, up)
+			cur = up
+		}
+		if len(rev) < 2 {
+			return nil, false
+		}
+		path := make([]string, len(rev))
+		for i := range rev {
+			hop := rev[len(rev)-1-i]
+			if strings.ContainsAny(hop, ",\r\n") {
+				return nil, false
+			}
+			if nodeByName[hop].Transport.NormalizedNetwork() == "grpc" {
+				return nil, false
+			}
+			path[i] = hop
+		}
+		return path, true
+	}
+
+	var chainLines []string
 	out.proxyLines = make([]string, 0, len(cands))
 	out.exportedNames = make([]string, 0, len(cands))
 	for i, c := range cands {
+		up := resolvedUp[i]
+		groupName := c.nm
+		if !listOnly && up != "" {
+			if path, ok := resolveLoonPath(c.nm); ok {
+				chainBase := strings.NewReplacer(",", "", "\"", "", "=", "", "\r", "", "\n", "").Replace(c.nm)
+				chainBase = strings.TrimLeft(strings.TrimSpace(chainBase), "#;")
+				chainName := chainDedup.dedup(firstNonEmpty(strings.TrimSpace(chainBase), "Chain") + "-Chain")
+				line := surgePolicyName(chainName) + " = " + strings.Join(path, ",")
+				if c.node.UDP != nil && *c.node.UDP {
+					line += ",udp=true"
+				}
+				chainLines = append(chainLines, line)
+				groupName = chainName
+			} else {
+				omitUnderlying[i] = true
+			}
+		} else if listOnly && up != "" {
+			omitUnderlying[i] = true
+		}
 		var lb strings.Builder
 		lb.WriteString(surgePolicyName(c.nm))
 		lb.WriteString(" = ")
 		lb.WriteString(strings.Join(c.s.args, ","))
 		out.proxyLines = append(out.proxyLines, lb.String())
-		out.exportedNames = append(out.exportedNames, c.nm)
+		out.exportedNames = append(out.exportedNames, groupName)
 		rep.AddExported()
 		for _, d := range c.s.deg {
 			rep.AddDegrade(d)
@@ -147,6 +243,7 @@ func buildLoonNodes(nodes []model.Proxy) (surgeNodesBuild, report.Report) {
 			rep.AddDegrade("underlying_proxy_omitted")
 		}
 	}
+	out.chainLines = chainLines
 	return out, rep
 }
 

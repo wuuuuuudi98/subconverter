@@ -16,6 +16,7 @@ import (
 	"subconverter/internal/emit"
 	"subconverter/internal/logging"
 	"subconverter/internal/metrics"
+	"subconverter/internal/profile"
 	"subconverter/internal/server"
 )
 
@@ -26,6 +27,7 @@ func main() {
 	flag.StringVar(&overrides.LogDir, "log-dir", "", "log directory override")
 	flag.StringVar(&overrides.LogLevel, "log-level", "", "log level: debug|info|warn|error")
 	flag.StringVar(&overrides.TemplateDir, "template-dir", "", "template directory override")
+	flag.StringVar(&overrides.ProfileDir, "profile-dir", "", "expert profile directory override")
 	flag.Parse()
 	cfgMgr, password, err := config.Load(overrides)
 	if err != nil {
@@ -51,9 +53,32 @@ func main() {
 		}
 		fmt.Fprintf(os.Stdout, "============================================================\n subconverter Admin Dashboard\n   Admin URL : http://%s%s\n   Username  : %s\n   Password  : %s\n NOTE: This runtime password was generated in memory only and\n is printed ONCE to this console. It is NEVER written to disk logs.\n============================================================\n", host, cfg.AdminPath, cfg.AdminUser, password)
 	}
-	srv := &http.Server{Addr: cfg.Addr, Handler: server.NewRouter(cfgMgr, logMgr, metrics.New()), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	profileStore, err := profile.NewStore(cfg.ProfileDir, cfgMgr.Snapshot)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "subconverter: failed to init profile store: %v\n", err)
+		os.Exit(1)
+	}
+	defer profileStore.Close()
+	srv := &http.Server{Addr: cfg.Addr, Handler: server.NewRouterWithProfileStore(cfgMgr, logMgr, metrics.New(), profileStore), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go func() {
+		if rs, rp, cerr := profileStore.CleanupExpired(false); cerr == nil && (rs > 0 || rp > 0) {
+			logMgr.Logger().Info("cleaned up expired expert spaces", "removed_spaces", rs, "removed_profiles", rp)
+		}
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if rs, rp, cerr := profileStore.CleanupExpired(false); cerr == nil && (rs > 0 || rp > 0) {
+					logMgr.Logger().Info("cleaned up expired expert spaces", "removed_spaces", rs, "removed_profiles", rp)
+				}
+			}
+		}
+	}()
 	errCh := make(chan error, 1)
 	go func() {
 		logMgr.Logger().Info("http server starting", "addr", cfg.Addr, "admin_enabled", cfg.AdminEnabled)

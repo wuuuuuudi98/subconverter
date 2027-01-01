@@ -74,7 +74,7 @@ func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
 
 func ExportMihomoWithTemplate(nodes []model.Proxy, templateName string) (string, report.Report, error) {
 	cands, names, rep := buildMihomoNodes(nodes)
-	out, err := renderMihomoTemplate(templateName, cands, names)
+	out, err := renderMihomoTemplate(templateName, cands, names, &rep)
 	return out, rep, err
 }
 
@@ -83,7 +83,8 @@ func ExportMihomoResolved(nodes []model.Proxy, rt ResolvedTemplate) (string, rep
 		return ExportMihomoWithTemplate(nodes, rt.name)
 	}
 	cands, names, rep := buildMihomoNodes(nodes)
-	return renderMihomoCompiled(rt.entry.compiled, cands, names), rep, nil
+	ct := rt.entry.compiled
+	return renderMihomoCompiled(ct, cands, names, &rep), rep, nil
 }
 
 func mihomoNodeInvalid(n model.Proxy) string {

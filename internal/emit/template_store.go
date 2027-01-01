@@ -1000,7 +1000,7 @@ func precheckTemplate(target, content string) error {
 			{Type: model.ProxySS, Name: "dummy-node-1", Server: "127.0.0.1", Port: 8388, SS: &model.SSConfig{Cipher: "aes-256-gcm", Password: "dummy"}},
 			{Type: model.ProxyHTTP, Name: "HK dummy-2", Server: "127.0.0.2", Port: 8080, HTTP: &model.HTTPConfig{}},
 		}
-		rendered := renderMihomoCompiled(ct, dummy, []string{"dummy-node-1", "HK dummy-2"})
+		rendered := renderMihomoCompiled(ct, dummy, []string{"dummy-node-1", "HK dummy-2"}, nil)
 		var doc map[string]any
 		if err := yaml.Unmarshal([]byte(rendered), &doc); err != nil {
 			return fmt.Errorf("mihomo template YAML validation failed: %w", err)

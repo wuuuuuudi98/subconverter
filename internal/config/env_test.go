@@ -292,3 +292,45 @@ func TestAdminPathConflictsWithSubRoute(t *testing.T) {
 		}
 	})
 }
+
+func TestAdminPathConflictsWithShortSubRoute(t *testing.T) {
+	for _, val := range []string{"/p", "/p/"} {
+		t.Run("ValidateAdminPath "+val, func(t *testing.T) {
+			if got, err := ValidateAdminPath(val); err == nil {
+				t.Fatalf("ValidateAdminPath(%q) expected error, got %q", val, got)
+			}
+		})
+		t.Run("Load .env "+val, func(t *testing.T) {
+			clearSubconverterEnv(t)
+			envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH="+val+"\n")
+			if _, _, err := Load(Overrides{EnvFile: envPath}); err == nil || !strings.Contains(err.Error(), "SUBCONVERTER_ADMIN_PATH") {
+				t.Fatalf("expected Load error for SUBCONVERTER_ADMIN_PATH=%s, got %v", val, err)
+			}
+		})
+		t.Run("OS env "+val, func(t *testing.T) {
+			clearSubconverterEnv(t)
+			t.Setenv("SUBCONVERTER_ADMIN_PATH", val)
+			envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH=/admin\n")
+			if _, _, err := Load(Overrides{EnvFile: envPath}); err == nil {
+				t.Fatalf("expected Load error when OS env SUBCONVERTER_ADMIN_PATH=%s overrides /admin", val)
+			}
+		})
+	}
+
+	t.Run("UpdateAdminPath rejects /p and /p/", func(t *testing.T) {
+		clearSubconverterEnv(t)
+		envPath := writeEnv(t, "SUBCONVERTER_ADMIN_PATH=/admin\n")
+		m, _, err := Load(Overrides{EnvFile: envPath})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, val := range []string{"/p", "/p/"} {
+			if _, _, err := m.UpdateAdminPath(val); err == nil {
+				t.Errorf("UpdateAdminPath(%q) expected error, got nil", val)
+			}
+		}
+		if got := m.Snapshot().AdminPath; got != "/admin" {
+			t.Fatalf("AdminPath changed after rejected updates: %q", got)
+		}
+	})
+}

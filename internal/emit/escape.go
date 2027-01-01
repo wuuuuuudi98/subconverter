@@ -77,6 +77,43 @@ func hasSurgeWGKeyDelimiter(s string) bool {
 	return hasLineControlChar(s) || strings.ContainsAny(s, ",\"() \t;") || strings.Contains(strings.TrimRight(s, "="), "=")
 }
 
+func splitCSVFields(s string) []string {
+	var out []string
+	var cur strings.Builder
+	inQ := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if inQ {
+			if c == '"' {
+				if i+1 < len(s) && s[i+1] == '"' {
+					cur.WriteByte('"')
+					i++
+					continue
+				}
+				inQ = false
+				continue
+			}
+			cur.WriteByte(c)
+			continue
+		}
+		switch c {
+		case '"':
+			if strings.TrimSpace(cur.String()) == "" {
+				inQ = true
+				continue
+			}
+			cur.WriteByte(c)
+		case ',':
+			out = append(out, strings.TrimSpace(cur.String()))
+			cur.Reset()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	out = append(out, strings.TrimSpace(cur.String()))
+	return out
+}
+
 func cleanInline(s string) string {
 	if strings.IndexAny(s, "\r\n") >= 0 {
 		s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
