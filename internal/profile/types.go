@@ -58,6 +58,8 @@ type RoutingRuleSpec struct {
 	Value     string `json:"value,omitempty"`
 	Policy    string `json:"policy"`
 	NoResolve bool   `json:"no_resolve,omitempty"`
+	Behavior  string `json:"behavior,omitempty"`
+	Format    string `json:"format,omitempty"`
 }
 
 type ProfileModules struct {

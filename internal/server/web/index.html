@@ -331,6 +331,10 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
 .rule-row:last-child { border-bottom: none; }
 .rule-row:hover { background: var(--surface-subtle); }
 .rule-row select, .rule-row input[type="text"] { height: var(--control-h-sm); padding: 4px 8px; font-size: 0.83rem; }
+.rule-remote { grid-column: 2 / -1; display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.rule-remote[hidden] { display: none; }
+.rule-row .rule-remote select { width: auto; min-width: 124px; }
+.rule-remote-hint { margin: 0 0 var(--space-3); }
 .rule-nr-slot { display: flex; align-items: center; min-width: 0; min-height: var(--control-h-sm); }
 .rule-nr-wrap { display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; color: var(--text-secondary); cursor: pointer; white-space: nowrap; min-height: var(--control-h-sm); }
 .rule-nr-wrap input { accent-color: var(--accent); margin: 0; width: 14px; height: 14px; }
@@ -366,6 +370,7 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
   .rule-table-head { display: none; }
   .rule-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--space-2) var(--space-3); gap: var(--space-2); }
   .rule-value { grid-column: 1 / -1; grid-row: 2; }
+  .rule-remote { grid-column: 1 / -1; grid-row: 4; }
   .rule-nr-slot { grid-column: 1; grid-row: 3; min-height: 0; }
   .rule-nr-slot:has(.rule-nr-wrap[hidden]) { display: none; }
   .rule-tools { grid-column: 2; grid-row: 3; }
@@ -417,16 +422,12 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
       <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <h1 class="brand-title">subconverter</h1>
     </div>
-    <div class="mode-segment" role="radiogroup" aria-label="工作台模式">
+    <div class="mode-segment" role="radiogroup" aria-label="模式切换">
       <label class="mode-option"><input type="radio" name="viewMode" value="basic" checked><span class="seg-label">基础模式</span></label>
       <label class="mode-option"><input type="radio" name="viewMode" value="advanced"><span class="seg-label">进阶模式</span></label>
-      <label class="mode-option" id="expertModeLabel"><input type="radio" name="viewMode" value="expert"><span class="seg-label">专家工作台</span></label>
+      <label class="mode-option" id="expertModeLabel"><input type="radio" name="viewMode" value="expert"><span class="seg-label">专家模式</span></label>
     </div>
     <div class="header-actions">
-      <button type="button" class="btn btn-sm btn-ghost" id="adminEntryBtn" title="打开后台管理入口">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 11v4M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span>后台管理</span>
-      </button>
       <button type="button" class="btn btn-sm btn-ghost" id="themeBtn" aria-label="切换深浅色主题" aria-pressed="false" title="切换深浅色主题">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span id="themeLabel">深色</span>
@@ -574,7 +575,7 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     </aside>
   </section>
 
-  <section id="expertPanel" class="expert-wrap" hidden aria-label="专家工作台">
+  <section id="expertPanel" class="expert-wrap" hidden aria-label="专家模式">
     <div class="banner-key" id="newKeyBanner" role="status" hidden style="margin-bottom:0;">
       <div>新口令仅完整显示这一次，请立即复制保存：</div>
       <div class="key-banner-row"><code class="mono" id="newKeyValue" style="user-select:all;word-break:break-all;"></code><div class="header-actions"><button type="button" class="btn btn-sm btn-primary" id="copyNewKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-ghost" id="dismissNewKeyBtn">知道了</button></div></div>
@@ -621,7 +622,7 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     </div>
 
     <div id="expertEditor" class="expert-shell" hidden>
-      <nav class="expert-nav" id="expertNav" role="tablist" aria-label="专家工作台分区">
+      <nav class="expert-nav" id="expertNav" role="tablist" aria-label="专家模式分区">
         <button type="button" class="expert-tab" role="tab" id="exp-tab-basic" aria-controls="exp-panel-basic" aria-selected="true" tabindex="0" data-section="basic">
           <span>基础设置</span>
         </button>
@@ -649,15 +650,15 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
             <span class="meta">切换客户端或模板会自动填充默认 DNS、节点组与规则</span>
           </div>
           <div class="card-body">
-            <div class="field-grid-3 field">
+            <div class="field-grid-2 field">
               <div>
-                <label class="field-label" for="expertProfileNameInput">方案名称</label>
+                <label class="field-label" for="expertProfileNameInput"><span>方案名称</span><span class="opt">同时作为客户端中的配置名</span></label>
                 <input type="text" id="expertProfileNameInput" placeholder="例如：主力分流方案" autocomplete="off">
               </div>
               <div>
                 <label class="field-label" for="expertTargetSelect">目标客户端</label>
                 <select id="expertTargetSelect">
-                  <option value="mihomo" selected>mihomo / Clash</option><option value="singbox">sing-box</option><option value="surge6">Surge 6</option><option value="surge5">Surge 5</option><option value="loon">Loon</option><option value="quanx">Quantumult X</option><option value="shadowrocket">Shadowrocket</option><option value="surfboard">Surfboard</option><option value="mixed">Base64 订阅</option><option value="auto">自动识别</option>
+                  <option value="mihomo" selected>mihomo / Clash</option><option value="singbox">sing-box</option><option value="surge6">Surge 6</option><option value="surge5">Surge 5</option><option value="loon">Loon</option><option value="quanx">Quantumult X</option><option value="surfboard">Surfboard</option>
                 </select>
               </div>
               <div id="expertTemplateRow">
@@ -666,26 +667,9 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
                   <option value="balanced" selected>精简分流</option><option value="region">地区分组</option><option value="whitelist">纯净白名单</option><option value="minimal">极简零依赖</option>
                 </select>
               </div>
-            </div>
-
-            <div class="form-section">
-              <h3 class="form-section-title">输出</h3>
-              <div class="output-grid">
-                <div>
-                  <span class="field-label">输出模式</span>
-                  <div class="radio-row" role="radiogroup" aria-label="专家输出模式">
-                    <label class="radio-label"><input type="radio" name="expertOutputMode" value="full" checked>完整配置</label>
-                    <label class="radio-label"><input type="radio" name="expertOutputMode" value="list">节点列表</label>
-                  </div>
-                </div>
-                <div>
-                  <label class="field-label" for="expertIntervalInput">更新间隔</label>
-                  <select id="expertIntervalInput"><option value="86400" selected>24 小时</option><option value="3600">1 小时</option><option value="21600">6 小时</option><option value="43200">12 小时</option><option value="0">不设置</option></select>
-                </div>
-                <div>
-                  <label class="field-label" for="expertFilenameInput">自定义文件名</label>
-                  <input type="text" id="expertFilenameInput" spellcheck="false" autocomplete="off" placeholder="留空默认">
-                </div>
+              <div>
+                <label class="field-label" for="expertIntervalInput">更新间隔</label>
+                <select id="expertIntervalInput"><option value="86400" selected>24 小时</option><option value="3600">1 小时</option><option value="21600">6 小时</option><option value="43200">12 小时</option><option value="0">不设置</option></select>
               </div>
             </div>
 
@@ -705,11 +689,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
 
             <div class="form-section">
               <h3 class="form-section-title">高级</h3>
-              <div class="field">
-                <label class="field-label" for="expertBaseInput">后端地址</label>
-                <input type="text" id="expertBaseInput" class="mono" spellcheck="false" autocomplete="off" placeholder="留空使用当前站点">
-                <div class="field-error" id="expertBaseError" hidden></div>
-              </div>
               <div class="field">
                 <span class="field-label">扩展功能</span>
                 <div class="option-buttons">
@@ -804,12 +783,14 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
             <h2 class="card-title">分流规则</h2>
             <div class="actions-grid">
               <span class="meta" id="ruleCountMeta"></span>
+              <button type="button" class="btn btn-sm btn-outline" id="addRemoteRuleBtn">添加远程规则</button>
               <button type="button" class="btn btn-sm btn-outline" id="addRuleBtn">添加规则</button>
               <button type="button" class="btn btn-sm" id="restoreRulesBtn">恢复模板默认</button>
               <button type="button" class="btn btn-sm btn-ghost" id="clearRulesBtn">清空</button>
             </div>
           </div>
           <div class="card-body">
+            <p class="meta rule-remote-hint" id="ruleRemoteHint"></p>
             <div class="rule-table">
               <div class="rule-table-head" id="ruleTableHead" aria-hidden="true">
                 <span>规则类型</span>
@@ -848,7 +829,7 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     filenameInput = document.getElementById('filenameInput'), includeInput = document.getElementById('includeInput'), excludeInput = document.getElementById('excludeInput'), skipFailedInput = document.getElementById('skipFailedInput'), strictInput = document.getElementById('strictInput'), strictWrap = document.getElementById('strictWrap'), linkCount = document.getElementById('linkCount'), clearLinkBtn = document.getElementById('clearLinkBtn'),
     subUrlOutput = document.getElementById('subUrlOutput'), copyLinkBtn = document.getElementById('copyLinkBtn'), errorBox = document.getElementById('errorBox'), errorTitle = document.getElementById('errorTitle'), errorDetail = document.getElementById('errorDetail'),
     mobileJumpBar = document.getElementById('mobileJumpBar'),
-    themeBtn = document.getElementById('themeBtn'), themeLabel = document.getElementById('themeLabel'), adminEntryBtn = document.getElementById('adminEntryBtn'),
+    themeBtn = document.getElementById('themeBtn'), themeLabel = document.getElementById('themeLabel'),
     basicWorkspace = document.getElementById('basicWorkspace'), modeDescText = document.getElementById('modeDescText'), expertPanel = document.getElementById('expertPanel'), expertModeLabel = document.getElementById('expertModeLabel'),
     moreOptionsBtn = document.getElementById('moreOptionsBtn'), moreOptionsMenu = document.getElementById('moreOptionsMenu'), moreOptionsLabel = document.getElementById('moreOptionsLabel'), customFuncBtn = document.getElementById('customFuncBtn'), renamePanel = document.getElementById('renamePanel'), renameList = document.getElementById('renameList'), renameCountMeta = document.getElementById('renameCountMeta'), addRenameBtn = document.getElementById('addRenameBtn'),
     optEmoji = document.getElementById('optEmoji'), optScv = document.getElementById('optScv'), optUdp = document.getElementById('optUdp'), optTfo = document.getElementById('optTfo'), optAppendType = document.getElementById('optAppendType'), optSort = document.getElementById('optSort'), optFdn = document.getElementById('optFdn'), optExpand = document.getElementById('optExpand'),
@@ -858,8 +839,7 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     expertEditor = document.getElementById('expertEditor'), expertNav = document.getElementById('expertNav'),
     navCountSources = document.getElementById('navCountSources'), navCountChains = document.getElementById('navCountChains'), navCountGroups = document.getElementById('navCountGroups'), navCountRules = document.getElementById('navCountRules'), navCountDns = document.getElementById('navCountDns'),
     expertProfileNameInput = document.getElementById('expertProfileNameInput'), expertUrlsInput = document.getElementById('expertUrlsInput'), expertStaticRow = document.getElementById('expertStaticRow'), expertStaticInput = document.getElementById('expertStaticInput'),
-    expertTargetSelect = document.getElementById('expertTargetSelect'), expertTemplateRow = document.getElementById('expertTemplateRow'), expertTemplateSelect = document.getElementById('expertTemplateSelect'), expertIntervalInput = document.getElementById('expertIntervalInput'), expertFilenameInput = document.getElementById('expertFilenameInput'), expertIncludeInput = document.getElementById('expertIncludeInput'), expertExcludeInput = document.getElementById('expertExcludeInput'),
-    expertBaseInput = document.getElementById('expertBaseInput'), expertBaseError = document.getElementById('expertBaseError'),
+    expertTargetSelect = document.getElementById('expertTargetSelect'), expertTemplateRow = document.getElementById('expertTemplateRow'), expertTemplateSelect = document.getElementById('expertTemplateSelect'), expertIntervalInput = document.getElementById('expertIntervalInput'), expertIncludeInput = document.getElementById('expertIncludeInput'), expertExcludeInput = document.getElementById('expertExcludeInput'),
     expertMoreBtn = document.getElementById('expertMoreBtn'), expertMoreMenu = document.getElementById('expertMoreMenu'), expertMoreLabel = document.getElementById('expertMoreLabel'), expertCustomBtn = document.getElementById('expertCustomBtn'), expertRenamePanel = document.getElementById('expertRenamePanel'), expertRenameList = document.getElementById('expertRenameList'), expertRenameCountMeta = document.getElementById('expertRenameCountMeta'), expertAddRenameBtn = document.getElementById('expertAddRenameBtn'),
     expOptEmoji = document.getElementById('expOptEmoji'), expOptScv = document.getElementById('expOptScv'), expOptUdp = document.getElementById('expOptUdp'), expOptTfo = document.getElementById('expOptTfo'), expOptAppendType = document.getElementById('expOptAppendType'), expOptSort = document.getElementById('expOptSort'), expOptFdn = document.getElementById('expOptFdn'), expOptExpand = document.getElementById('expOptExpand'), expOptSkipFailed = document.getElementById('expOptSkipFailed'), expOptStrict = document.getElementById('expOptStrict'), expOptStrictWrap = document.getElementById('expOptStrictWrap'),
     chainSupportHint = document.getElementById('chainSupportHint'), chainList = document.getElementById('chainList'), addChainBtn = document.getElementById('addChainBtn'), expertNodeDatalist = document.getElementById('expertNodeDatalist'), expertDialerDatalist = document.getElementById('expertDialerDatalist'),
@@ -867,13 +847,12 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     expertCommandBar = document.getElementById('expertCommandBar'), topbarEl = document.querySelector('.topbar'),
     groupList = document.getElementById('groupList'), groupCountMeta = document.getElementById('groupCountMeta'), addGroupBtn = document.getElementById('addGroupBtn'), restoreGroupsBtn = document.getElementById('restoreGroupsBtn'), clearGroupsBtn = document.getElementById('clearGroupsBtn'),
     expertDnsInput = document.getElementById('expertDnsInput'), dnsMeta = document.getElementById('dnsMeta'), restoreDnsBtn = document.getElementById('restoreDnsBtn'), clearDnsBtn = document.getElementById('clearDnsBtn'),
-    ruleList = document.getElementById('ruleList'), ruleTableHead = document.getElementById('ruleTableHead'), ruleCountMeta = document.getElementById('ruleCountMeta'), addRuleBtn = document.getElementById('addRuleBtn'), restoreRulesBtn = document.getElementById('restoreRulesBtn'), clearRulesBtn = document.getElementById('clearRulesBtn'),
+    ruleList = document.getElementById('ruleList'), ruleTableHead = document.getElementById('ruleTableHead'), ruleCountMeta = document.getElementById('ruleCountMeta'), addRuleBtn = document.getElementById('addRuleBtn'), addRemoteRuleBtn = document.getElementById('addRemoteRuleBtn'), ruleRemoteHint = document.getElementById('ruleRemoteHint'), restoreRulesBtn = document.getElementById('restoreRulesBtn'), clearRulesBtn = document.getElementById('clearRulesBtn'),
     expertShortLinkBox = document.getElementById('expertShortLinkBox'), expertSubUrlOutput = document.getElementById('expertSubUrlOutput'), expertCopySubBtn = document.getElementById('expertCopySubBtn'), expertImportBtns = document.getElementById('expertImportBtns'), rotateTokenBtn = document.getElementById('rotateTokenBtn'), deleteProfileBtn = document.getElementById('deleteProfileBtn');
 
   var currentSubUrl = '', currentExpertShortUrl = '', currentViewMode = 'basic';
   var EXPERT_SECTIONS = ['basic', 'sources', 'chains', 'groups', 'rules', 'dns'];
   var SPACE_KEY_STORAGE = 'subconverter-expert-key';
-  var ADMIN_PATH_STORAGE = 'subconverter-admin-path';
   var expertCaps = { enabled: true, self_register: true, allow_static_nodes: true, max_profiles_per_space: 5, cache_mode: 'memory' };
   var spaceKey = '', expertProfiles = [], activeProfileId = '', activeSubToken = '', expertBusy = false, nodesBusy = false, spaceMaxProfiles = 5, profileLoadSeq = 0, spaceEpoch = 0, nodesSeq = 0, moduleLoadSeq = 0;
   var mergedNodeNames = [];
@@ -884,7 +863,21 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
   var GROUP_TYPES = [['select', '手动选择'], ['url-test', '自动测速'], ['fallback', '故障转移'], ['load-balance', '负载均衡']];
   var TEST_GROUP_TYPES = { 'url-test': true, 'fallback': true, 'load-balance': true };
   var RULE_TYPES = ['DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN', 'DOMAIN-WILDCARD', 'IP-CIDR', 'IP-CIDR6', 'GEOIP', 'RULE-SET', 'MATCH', 'FINAL'];
-  var IP_RULE_TYPES = { 'IP-CIDR': true, 'IP-CIDR6': true, 'GEOIP': true };
+  var NO_RESOLVE_TYPES = { 'IP-CIDR': true, 'IP-CIDR6': true, 'GEOIP': true, 'RULE-SET': true };
+  var RULE_TYPE_LABELS = { 'RULE-SET': 'RULE-SET 远程' };
+  var LEGACY_TARGETS = { shadowrocket: 'Shadowrocket', mixed: 'Base64 订阅', auto: '自动识别' };
+  var SURGE_BEHAVIORS = [['', '内容：完整规则'], ['domain', '内容：仅域名']];
+  var REMOTE_BEHAVIORS = { mihomo: [['', '内容：自动'], ['classical', '内容：完整规则'], ['domain', '内容：仅域名'], ['ipcidr', '内容：仅 IP 段']], surge: SURGE_BEHAVIORS, surfboard: SURGE_BEHAVIORS };
+  var REMOTE_FORMATS = {
+    mihomo: [['', '格式：自动'], ['yaml', 'YAML'], ['text', '文本'], ['mrs', 'MRS']],
+    singbox: [['', '格式：自动'], ['binary', 'SRS'], ['source', 'JSON']]
+  };
+  var REMOTE_HINTS = {
+    mihomo: '支持 .yaml / .list / .txt / .mrs。内容只有域名或只有 IP 段时，请把“内容”选为对应类型。',
+    singbox: 'sing-box 只支持 .srs 和 .json 规则集，不能使用 Clash 或 Surge 的 .list / .yaml。',
+    surge: '支持 Surge 规则列表；内容只有域名时请选“仅域名”。', surfboard: '支持 Surge 规则列表；内容只有域名时请选“仅域名”。',
+    loon: '支持 Loon 规则列表链接。', quanx: '支持 Quantumult X 分流规则链接。'
+  };
   var PLACEHOLDERS = ['{{ALL_NODES}}', '{{AUTO_NODES}}', '{{AI_NODES}}', '{{REGION_GROUP_NAMES}}', '{{AI_REGION_GROUP_NAMES}}'];
   var copyTimers = typeof WeakMap === 'function' ? new WeakMap() : null;
   var uidSeq = 0;
@@ -1014,20 +1007,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
       syncLabel();
     });
   }
-  adminEntryBtn.addEventListener('click', function () {
-    var saved = '/admin';
-    try { saved = localStorage.getItem(ADMIN_PATH_STORAGE) || saved; } catch (e) {}
-    var path = saved;
-    if (typeof window.prompt === 'function') {
-      var input = window.prompt('请输入后台管理入口路径', saved);
-      if (input === null) return;
-      path = String(input).trim() || saved;
-    }
-    if (path.charAt(0) !== '/' || path.charAt(1) === '/') { showError('后台入口路径无效', '路径需以 / 开头的本站相对路径'); return; }
-    try { localStorage.setItem(ADMIN_PATH_STORAGE, path); } catch (e) {}
-    try { window.location.href = path; } catch (e) {}
-  });
-
   function parseLines(raw) { return String(raw || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean); }
   function parseSourceUrls(raw) { return String(raw || '').split(/[\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean); }
   function specForTarget(val) {
@@ -1043,10 +1022,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
   }
   function isListMode() {
     var checked = document.querySelector('input[name="outputMode"]:checked');
-    return !!checked && checked.value === 'list';
-  }
-  function isExpertListMode() {
-    var checked = document.querySelector('input[name="expertOutputMode"]:checked');
     return !!checked && checked.value === 'list';
   }
   function defaultFilename(spec) {
@@ -1874,13 +1849,39 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
 
   function syncRuleRowState(row) {
     var type = row.querySelector('.rule-type').value, val = row.querySelector('.rule-value'), nrWrap = row.querySelector('.rule-nr-wrap'), nr = row.querySelector('.rule-nr');
-    var isFinal = type === 'MATCH' || type === 'FINAL', isIp = !!IP_RULE_TYPES[type];
+    var isFinal = type === 'MATCH' || type === 'FINAL', isIp = !!NO_RESOLVE_TYPES[type];
     val.disabled = isFinal;
     if (isFinal) { val.value = ''; val.classList.remove('is-invalid'); }
-    val.placeholder = isFinal ? '无需匹配值' : '输入匹配值';
+    val.placeholder = isFinal ? '无需匹配值' : (type === 'RULE-SET' ? 'https://… 远程规则链接' : '输入匹配值');
+    syncRemoteFields(row);
     nrWrap.hidden = !isIp;
     nr.disabled = !isIp;
     if (!isIp) nr.checked = false;
+  }
+  function isRuleUrl(v) { return /^https?:\/\/[^\s/]+/i.test(v) && !/\s/.test(v); }
+  function fillSelect(sel, pairs, value) {
+    sel.textContent = '';
+    pairs.forEach(function (p) { var o = el('option', '', p[1]); o.value = p[0]; sel.appendChild(o); });
+    sel.value = value;
+    if (sel.selectedIndex < 0) sel.value = '';
+  }
+  function syncRemoteFields(row) {
+    var target = specForTarget(expertTargetSelect.value).target, remote = row.querySelector('.rule-type').value === 'RULE-SET' && /:\/\//.test(row.querySelector('.rule-value').value);
+    var behavior = row.querySelector('.rule-behavior'), format = row.querySelector('.rule-format');
+    var formats = REMOTE_FORMATS[target], behaviors = REMOTE_BEHAVIORS[target];
+    if (row.getAttribute('data-remote-target') !== target) {
+      fillSelect(behavior, behaviors || [['', '']], behavior.value);
+      fillSelect(format, formats || [['', '']], format.value);
+      row.setAttribute('data-remote-target', target);
+    }
+    behavior.hidden = !behaviors; format.hidden = !formats;
+    row.querySelector('.rule-remote').hidden = !remote || (!behaviors && !formats);
+  }
+  function syncRemoteHint() {
+    var hint = REMOTE_HINTS[specForTarget(expertTargetSelect.value).target] || '';
+    ruleRemoteHint.textContent = hint ? '远程规则：' + hint : '';
+    ruleRemoteHint.hidden = !hint;
+    Array.prototype.forEach.call(ruleList.querySelectorAll('.rule-row'), syncRemoteFields);
   }
   function updateRuleMeta() {
     var count = ruleList.querySelectorAll('.rule-row').length;
@@ -1903,18 +1904,26 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
       hint.parentNode.removeChild(hint);
     }
   }
-  function addRuleRow(r) {
+  function addRuleRow(r, beforeFinal) {
     var empty = ruleList.querySelector('.rule-empty-hint');
     if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
     var data = r || {}, row = el('div', 'rule-row'), typeSel = document.createElement('select'), valIn = document.createElement('input'), polSel = document.createElement('select');
     typeSel.className = 'rule-type'; typeSel.setAttribute('aria-label', '规则类型');
-    RULE_TYPES.forEach(function (t) { var o = el('option', '', t); o.value = t; typeSel.appendChild(o); });
+    RULE_TYPES.forEach(function (t) { var o = el('option', '', RULE_TYPE_LABELS[t] || t); o.value = t; typeSel.appendChild(o); });
     var rt = String(data.type || 'DOMAIN-SUFFIX').toUpperCase();
     if (RULE_TYPES.indexOf(rt) < 0) rt = 'DOMAIN-SUFFIX';
     typeSel.value = rt;
     valIn.type = 'text'; valIn.className = 'rule-value mono'; valIn.value = data.value || ''; valIn.spellcheck = false; valIn.setAttribute('aria-label', '规则匹配值');
     polSel.className = 'rule-policy'; polSel.setAttribute('aria-label', '目标节点组');
     fillPolicySelect(polSel, data.policy !== undefined ? data.policy : undefined);
+    var remote = el('div', 'rule-remote'), behaviorSel = document.createElement('select'), formatSel = document.createElement('select');
+    behaviorSel.className = 'rule-behavior'; behaviorSel.setAttribute('aria-label', '远程规则内容类型');
+    formatSel.className = 'rule-format'; formatSel.setAttribute('aria-label', '远程规则文件格式');
+    var ruleTarget = specForTarget(expertTargetSelect.value).target;
+    fillSelect(behaviorSel, REMOTE_BEHAVIORS[ruleTarget] || [['', '']], data.behavior || '');
+    fillSelect(formatSel, REMOTE_FORMATS[ruleTarget] || [['', '']], data.format || '');
+    row.setAttribute('data-remote-target', ruleTarget);
+    remote.appendChild(behaviorSel); remote.appendChild(formatSel);
     var nrSlot = el('div', 'rule-nr-slot');
     var nrWrap = el('label', 'rule-nr-wrap'), nr = document.createElement('input');
     nr.type = 'checkbox'; nr.className = 'rule-nr'; nr.checked = !!data.no_resolve;
@@ -1942,11 +1951,13 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
       focusAfterDelete(ruleList, '.rule-row', '.rule-delete', idx, addRuleBtn);
     });
     typeSel.addEventListener('change', function () { syncRuleRowState(row); });
-    valIn.addEventListener('input', function () { valIn.classList.remove('is-invalid'); });
-    row.appendChild(typeSel); row.appendChild(valIn); row.appendChild(polSel); row.appendChild(nrSlot); row.appendChild(tools);
+    valIn.addEventListener('input', function () { valIn.classList.remove('is-invalid'); syncRemoteFields(row); });
+    row.appendChild(typeSel); row.appendChild(valIn); row.appendChild(polSel); row.appendChild(nrSlot); row.appendChild(tools); row.appendChild(remote);
     tools.appendChild(up); tools.appendChild(down); tools.appendChild(del);
     syncRuleRowState(row);
-    ruleList.appendChild(row);
+    // 兜底规则之后的规则不会生效，手动新增时插到它前面。
+    var finalRow = beforeFinal ? Array.prototype.filter.call(ruleList.querySelectorAll('.rule-row'), function (x) { return /^(MATCH|FINAL)$/.test(x.querySelector('.rule-type').value); })[0] : null;
+    ruleList.insertBefore(row, finalRow || null);
     updateRuleMeta();
     return row;
   }
@@ -1955,21 +1966,35 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     Array.prototype.forEach.call(ruleList.querySelectorAll('.rule-row'), function (row) {
       var type = row.querySelector('.rule-type').value, val = row.querySelector('.rule-value').value.trim(), pol = row.querySelector('.rule-policy').value.trim(), nr = row.querySelector('.rule-nr');
       var isFinal = type === 'MATCH' || type === 'FINAL';
-      out.push({ type: type, value: isFinal ? '' : val, policy: pol, no_resolve: IP_RULE_TYPES[type] ? !!nr.checked : false });
+      var item = { type: type, value: isFinal ? '' : val, policy: pol, no_resolve: NO_RESOLVE_TYPES[type] ? !!nr.checked : false };
+      if (type === 'RULE-SET' && isRuleUrl(val)) {
+        item.behavior = row.querySelector('.rule-behavior').value;
+        item.format = row.querySelector('.rule-format').value;
+      }
+      out.push(item);
     });
     return out;
   }
+  function remoteRuleError(r) {
+    if (r.type !== 'RULE-SET' || r.value.indexOf('://') < 0) return '';
+    if (!isRuleUrl(r.value)) return '远程规则链接必须以 http:// 或 https:// 开头，且不能包含空格。';
+    if (r.value.indexOf(',') >= 0) return '远程规则链接不能包含逗号，请改用 %2C。';
+    if (specForTarget(expertTargetSelect.value).target === 'singbox' && !r.format && !/\.(srs|json)$/i.test(r.value.split(/[?#]/)[0])) return 'sing-box 只支持 .srs 或 .json 规则集；链接没有扩展名时请手动选择格式。';
+    return '';
+  }
   function validateRules(rules) {
-    var rows = ruleList.querySelectorAll('.rule-row'), ok = true, firstBad = null;
+    var rows = ruleList.querySelectorAll('.rule-row'), ok = true, firstBad = null, detail = '请填写非 MATCH / FINAL 规则的匹配值，并选择目标节点组。';
     for (var i = 0; i < rows.length; i += 1) {
       var valIn = rows[i].querySelector('.rule-value');
       if (rules[i].type !== 'MATCH' && rules[i].type !== 'FINAL' && !rules[i].value) {
         valIn.classList.add('is-invalid'); ok = false; if (!firstBad) firstBad = valIn;
       }
+      var remoteErr = remoteRuleError(rules[i]);
+      if (remoteErr) { valIn.classList.add('is-invalid'); ok = false; if (!firstBad) { firstBad = valIn; detail = remoteErr; } }
       if (!rules[i].policy) { ok = false; if (!firstBad) firstBad = rows[i].querySelector('.rule-policy'); }
     }
     if (!ok) {
-      showError('分流规则不完整', '请填写非 MATCH / FINAL 规则的匹配值，并选择目标节点组。', true);
+      showError('分流规则不完整', detail, true);
       activateExpertSection('rules', firstBad);
     }
     return ok;
@@ -1989,8 +2014,11 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     }).filter(function (g) { return g.name !== ''; }) : [];
     var rules = Array.isArray(data.rules) ? data.rules.map(function (r) {
       var rt = String((r && r.type) || '').toUpperCase();
+      var value = String((r && r.value) || ''), behavior = String((r && r.behavior) || '');
+      // 旧版曾把 Surge 的 DOMAIN-SET 存成 DOMAIN-SUFFIX + 链接，载入时还原。
+      if (rt === 'DOMAIN-SET' || (rt === 'DOMAIN-SUFFIX' && isRuleUrl(value))) { rt = 'RULE-SET'; behavior = 'domain'; }
       if (RULE_TYPES.indexOf(rt) < 0) rt = 'DOMAIN-SUFFIX';
-      return { type: rt, value: String((r && r.value) || ''), policy: String((r && r.policy) || 'DIRECT'), no_resolve: !!(r && (r.no_resolve || r.noResolve)) };
+      return { type: rt, value: value, policy: String((r && r.policy) || 'DIRECT'), no_resolve: !!(r && (r.no_resolve || r.noResolve)), behavior: behavior, format: String((r && r.format) || '') };
     }) : [];
     return { dns: typeof data.dns === 'string' ? data.dns : '', groups: groups, rules: rules };
   }
@@ -2098,23 +2126,24 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     };
   }
   function updateExpertChainHint() {
-    var spec = specForTarget(expertTargetSelect.value), listMode = isExpertListMode(), t = spec.target;
-    expOptStrictWrap.hidden = t !== 'surge' || listMode;
-    expertTemplateRow.hidden = listMode || t === 'mixed' || t === 'shadowrocket';
+    var t = specForTarget(expertTargetSelect.value).target;
+    expOptStrictWrap.hidden = t !== 'surge';
+    expertTemplateRow.hidden = t === 'mixed' || t === 'shadowrocket';
     if (t === 'mihomo' || t === 'singbox' || t === 'surge' || t === 'surfboard') chainSupportHint.textContent = '派生新节点';
     else if (t === 'auto') chainSupportHint.textContent = '按客户端支持方式导出';
-    else if (t === 'loon' && !listMode) chainSupportHint.textContent = '生成代理链段';
+    else if (t === 'loon') chainSupportHint.textContent = '生成代理链段';
     else chainSupportHint.textContent = '当前客户端以兼容方式处理链路';
+    syncRemoteHint();
   }
   function collectExpertPreviewBody(refresh, chains) {
-    var spec = specForTarget(expertTargetSelect.value), listMode = isExpertListMode();
+    var spec = specForTarget(expertTargetSelect.value);
     return {
       urls: parseSourceUrls(expertUrlsInput.value),
       static_nodes: expertCaps.allow_static_nodes ? expertStaticInput.value : '',
       target: spec.target,
       ver: spec.ver ? Number(spec.ver) : 6,
       template: expertTemplateSelect.value || currentDefaultTemplate,
-      list: listMode,
+      list: false,
       skip_failed: expOptSkipFailed.checked,
       options: readExpertOptions(),
       chains: Array.isArray(chains) ? chains : collectChains(false).chains,
@@ -2128,7 +2157,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     body.name = expertProfileNameInput.value.trim();
     body.strict = expOptStrict.checked;
     body.interval = Number(expertIntervalInput.value) || 0;
-    body.filename = expertFilenameInput.value.trim();
     body.modules = collectModulesBody(false);
     return body;
   }
@@ -2232,6 +2260,12 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     expertStaticInput.value = p.static_nodes || '';
     var targetVal = p.target || 'mihomo';
     if (targetVal === 'surge') targetVal = Number(p.ver) === 5 ? 'surge5' : 'surge6';
+    removeLegacyTarget();
+    if (LEGACY_TARGETS[targetVal]) {
+      var legacy = el('option', '', LEGACY_TARGETS[targetVal] + '（仅节点，旧方案）');
+      legacy.value = targetVal; legacy.className = 'legacy-target';
+      expertTargetSelect.appendChild(legacy);
+    }
     expertTargetSelect.value = targetVal;
     if (expertTargetSelect.value !== targetVal) expertTargetSelect.value = 'mihomo';
     refreshExpertTemplates();
@@ -2240,12 +2274,9 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
       if (!hasTmpl) { var opt = el('option', '', TEMPLATE_LABELS[p.template] || p.template); opt.value = p.template; expertTemplateSelect.appendChild(opt); }
       expertTemplateSelect.value = p.template;
     }
-    var listMode = !!p.list;
-    document.querySelectorAll('input[name="expertOutputMode"]').forEach(function (r) { r.checked = (r.value === 'list') === listMode; });
     var iv = p.interval !== undefined && p.interval !== null ? String(p.interval) : '86400';
     expertIntervalInput.value = iv;
     if (expertIntervalInput.value !== iv) expertIntervalInput.value = '86400';
-    expertFilenameInput.value = p.filename || '';
     var o = p.options || {};
     expOptEmoji.checked = o.emoji === true;
     expOptScv.checked = o.scv === true;
@@ -2279,14 +2310,19 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     }
   }
 
+  function removeLegacyTarget() {
+    var old = expertTargetSelect.querySelector('.legacy-target');
+    if (old) old.parentNode.removeChild(old);
+  }
+
   function resetExpertForm() {
     ++profileLoadSeq; ++nodesSeq; ++moduleLoadSeq;
     profileLoading = false; profileLoadFailed = false;
     activeProfileId = ''; activeSubToken = ''; currentExpertShortUrl = '';
     expertProfileNameInput.value = ''; expertUrlsInput.value = ''; expertStaticInput.value = '';
+    removeLegacyTarget();
     expertTargetSelect.value = 'mihomo'; refreshExpertTemplates();
-    document.querySelectorAll('input[name="expertOutputMode"]').forEach(function (r) { r.checked = r.value === 'full'; });
-    expertIntervalInput.value = '86400'; expertFilenameInput.value = '';
+    expertIntervalInput.value = '86400';
     expertIncludeInput.value = ''; expertExcludeInput.value = '';
     expOptEmoji.checked = false; expOptScv.checked = false; expOptUdp.checked = false; expOptTfo.checked = false;
     expOptAppendType.checked = false; expOptSort.checked = false; expOptFdn.checked = true; expOptExpand.checked = false;
@@ -2441,39 +2477,29 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
   }
 
   function expertShortFilename(spec) {
-    var f = expertFilenameInput.value.trim();
-    if (f) return f;
-    var listMode = isExpertListMode();
-    if (spec.target === 'surge') return listMode ? (spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list') : (spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf');
-    if (spec.target === 'singbox') return 'sing-box.json';
-    if (spec.target === 'loon') return listMode ? 'loon.list' : 'loon.conf';
-    if (spec.target === 'quanx') return listMode ? 'quanx.list' : 'quanx.conf';
-    if (spec.target === 'surfboard') return listMode ? 'surfboard.list' : 'surfboard.conf';
-    if (spec.target === 'shadowrocket') return 'shadowrocket.txt';
-    if (spec.target === 'mixed') return 'sub.txt';
-    return listMode ? 'mihomo-proxies.yaml' : 'mihomo.yaml';
+    var name = expertProfileNameInput.value.trim();
+    if (name) return name;
+    if (spec.target === 'surge') return spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf';
+    var names = { singbox: 'sing-box.json', loon: 'loon.conf', quanx: 'quanx.conf', surfboard: 'surfboard.conf', shadowrocket: 'shadowrocket.txt', mixed: 'sub.txt' };
+    return names[spec.target] || 'mihomo.yaml';
   }
   function renderExpertShortLink() {
-    var baseCheck = validateBase(expertBaseInput.value), spec = specForTarget(expertTargetSelect.value), listMode = isExpertListMode();
-    expertBaseInput.classList.toggle('is-invalid', !baseCheck.ok);
-    expertBaseError.hidden = baseCheck.ok;
-    expertBaseError.textContent = baseCheck.ok ? '' : '请输入有效的后端地址';
+    var spec = specForTarget(expertTargetSelect.value);
     expertShortLinkBox.hidden = !activeSubToken || !spaceKey;
-    currentExpertShortUrl = activeSubToken && baseCheck.ok ? baseCheck.base + '/p/' + encodeURIComponent(activeSubToken) : '';
+    currentExpertShortUrl = activeSubToken ? window.location.origin + '/p/' + encodeURIComponent(activeSubToken) : '';
     expertSubUrlOutput.value = currentExpertShortUrl;
     expertCopySubBtn.disabled = !currentExpertShortUrl;
     expertImportBtns.textContent = '';
     var importKindMap = { mihomo: 'clash', surge: 'surge', singbox: 'singbox', loon: 'loon', quanx: 'quanx', shadowrocket: 'shadowrocket', surfboard: 'surfboard' };
     var visibleKinds = spec.target === 'auto' ? ['clash', 'surge'] : (importKindMap[spec.target] ? [importKindMap[spec.target]] : []);
-    var fullOnly = ['clash', 'surge', 'singbox', 'surfboard'];
-    var labels = { clash: '导入 Clash', surge: '导入 Surge', singbox: '导入 sing-box', loon: '导入 Loon', quanx: '导入 Quantumult X', shadowrocket: '导入 Shadowrocket', surfboard: '导入 Surfboard' };
+    var labels = { clash: '导入 Clash', surge: '导入 Surge', singbox: '导入 sing-box', loon: '导入 Loon', quanx: '导入节点到 Quantumult X', shadowrocket: '导入 Shadowrocket', surfboard: '导入 Surfboard' };
     visibleKinds.forEach(function (kind) {
       var btn = el('button', 'btn btn-sm btn-outline', labels[kind] || ('导入 ' + kind));
       btn.type = 'button';
-      btn.disabled = !currentExpertShortUrl || (listMode && fullOnly.indexOf(kind) >= 0);
+      btn.disabled = !currentExpertShortUrl;
       btn.addEventListener('click', function () {
         if (!currentExpertShortUrl || btn.disabled) return;
-        var link = buildImportUrl(kind, currentExpertShortUrl, expertShortFilename(spec), listMode, expertFilenameInput.value.trim());
+        var link = buildImportUrl(kind, currentExpertShortUrl, expertShortFilename(spec), false, expertProfileNameInput.value.trim());
         if (link) { try { window.location.href = link; } catch (e) {} }
       });
       expertImportBtns.appendChild(btn);
@@ -2499,11 +2525,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     if (!body.urls.length && !body.static_nodes.trim()) {
       showError('请填写上游订阅链接或自建节点文档', '', true);
       activateExpertSection('sources', expertUrlsInput);
-      return;
-    }
-    if (!validateBase(expertBaseInput.value).ok) {
-      showError('后端地址无效', '', true);
-      activateExpertSection('basic', expertBaseInput);
       return;
     }
     var groupsOk = validateGroups(body.modules ? body.modules.groups : []);
@@ -2627,8 +2648,6 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
     updateExpertChainHint();
     fillTemplateModules(['dns', 'groups', 'rules'], null, false);
   });
-  document.querySelectorAll('input[name="expertOutputMode"]').forEach(function (r) { r.addEventListener('change', function () { updateExpertChainHint(); renderExpertShortLink(); updateOptionLabels(); }); });
-  [expertBaseInput, expertFilenameInput].forEach(function (n) { n.addEventListener('input', renderExpertShortLink); });
   expertSubUrlOutput.addEventListener('click', function () { expertSubUrlOutput.select(); });
   expertCopySubBtn.addEventListener('click', function () { copyText(currentExpertShortUrl, expertCopySubBtn, expertCopySubBtn, '复制'); });
   expertPreviewBtn.addEventListener('click', function () { runExpertPreview(false); });
@@ -2648,8 +2667,11 @@ input:disabled { background: var(--surface-hover); color: var(--muted); cursor: 
   clearDnsBtn.addEventListener('click', function () { expertDnsInput.value = ''; updateDnsMeta(); });
   restoreDnsBtn.addEventListener('click', function () { fillTemplateModules(['dns'], null, true); });
   addRuleBtn.addEventListener('click', function () {
-    var row = addRuleRow({ type: 'DOMAIN-SUFFIX', value: '', policy: currentGroupNames('')[0] || 'DIRECT', no_resolve: false });
+    var row = addRuleRow({ type: 'DOMAIN-SUFFIX', value: '', policy: currentGroupNames('')[0] || 'DIRECT', no_resolve: false }, true);
     if (row) { var val = row.querySelector('.rule-value'); if (val && !val.disabled) val.focus(); }
+  });
+  addRemoteRuleBtn.addEventListener('click', function () {
+    addRuleRow({ type: 'RULE-SET', value: '', policy: currentGroupNames('')[0] || 'DIRECT' }, true).querySelector('.rule-value').focus();
   });
   clearRulesBtn.addEventListener('click', function () { ruleList.textContent = ''; updateRuleMeta(); });
   restoreRulesBtn.addEventListener('click', function () { fillTemplateModules(['rules'], null, true); });

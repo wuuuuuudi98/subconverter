@@ -126,6 +126,7 @@ Docker Compose 默认挂载的是 Docker 命名卷 `subconverter_templates`（`/
 
 - **专属口令空间**：首页切换至「专家模式」可自助领取或输入管理员签发的专属个人口令（`SC-...`，通过 `X-Space-Key` 鉴权，服务端仅存哈希并按目录隔离），管理名下全部专家方案。
 - **混合源与可视化代理链**：每个方案支持上游订阅 URL 与静态节点文档（如自建落地节点）混合输入，并可可视化配置代理链（落地节点匹配正则 → 前置节点或策略组），自动按目标客户端原生语法输出（mihomo `dialer-proxy`、sing-box `detour`、Surge/Surfboard `underlying-proxy`、Loon `[Proxy Chain]`；含组介导防环检测）。
+- **分流规则支持远程订阅**：在「分流规则」点「添加远程规则」填写规则集 URL 并选择目标策略，输出时自动写入对应客户端的声明（mihomo `rule-providers`、sing-box `route.rule_set`、Loon `[Remote Rule]`、Quantumult X `[filter_remote]`、Surge/Surfboard `RULE-SET`）。规则集由客户端自行下载，文件格式需与目标客户端匹配；sing-box 仅支持 `.srs` / `.json`。
 - **固定短链订阅**：保存后生成只读固定短链 `/p/<sub_token>`（支持 `?target=` / `?ver=` / `?list=` 跨客户端复用），修改方案后客户端下次自动刷新即生效，并支持一键重置作废旧短链。
 - **缓存与数据目录**：默认存放在 `./profiles`（`SUBCONVERTER_PROFILE_DIR` / `-profile-dir`）。原生二进制运行且仅使用无状态 `/sub` 时，会在首次创建专家空间时才惰性创建 `./profiles`；Docker 镜像则在构建期预建 `/app/profiles` 并通过 Compose 挂载可写命名卷以适配只读根文件系统。
 - **后台独立权限开关**：管理后台「口令空间」分页提供全部治理开关的热生效控制——专家模式总开关、允许普通用户自助领口令、按 IP 限流开关、允许保存静态节点文档、单空间方案上限（默认 5）、总空间上限（默认 200）、僵尸空间自动清理开关与天数（默认 90 天）、缓存模式（`memory`/`disk`/`off`）与缓存 TTL，以及手动签发/吊销口令与清理僵尸空间。

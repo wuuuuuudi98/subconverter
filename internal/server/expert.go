@@ -287,6 +287,11 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 			writeExpertErr(w, code, msg)
 			return
 		}
+		if p.Target == string(model.TargetMihomo) && p.Modules != nil {
+			mods := *p.Modules
+			mods.DNS = emit.FormatInlineYAML(mods.DNS)
+			p.Modules = &mods
+		}
 		writeExpertJSON(w, http.StatusOK, p)
 	case http.MethodPut:
 		if !eh.limiter.Allow(eh.clientIP(r), "write_profile") {
@@ -711,6 +716,9 @@ func convertParamsFromProfile(prof profile.Profile, ua string, overrides url.Val
 	if overrides != nil && overrides.Has("filename") {
 		rawFilename = overrides.Get("filename")
 	}
+	if strings.TrimSpace(rawFilename) == "" {
+		rawFilename = prof.Name
+	}
 	p.Filename = strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 || strings.ContainsRune(`/\"'`, r) {
 			return -1
@@ -829,6 +837,8 @@ func toEmitModules(pm *profile.ProfileModules) emit.TemplateModules {
 				Value:     r.Value,
 				Policy:    r.Policy,
 				NoResolve: r.NoResolve,
+				Behavior:  r.Behavior,
+				Format:    r.Format,
 			}
 		}
 	}
