@@ -120,7 +120,7 @@ templates/
 - 模板里可使用 `{{PROXIES}}`、`{{ALL_NODES}}`、`{{AUTO_NODES}}`、`{{AI_NODES}}`、`{{REGION_GROUP_NAMES}}`、`{{REGION_GROUPS}}` 等占位符（内置示例见 `internal/emit/templates/`）。
 - 修改或新增文件后，在管理后台「模板管理」里重载模板即可生效，无需重启程序。
 
-Docker 默认把 `./templates` 对应到命名卷 `/app/templates`。若要直接往宿主机文件夹放模板文件，把 `docker-compose.yml` 中注释掉的 `./templates:/app/templates` 挂载行启用（并执行 `mkdir -p ./templates && chown -R 10001:10001 ./templates`）即可。
+Docker Compose 默认挂载的是 Docker 命名卷 `subconverter_templates`（`/app/templates`），**不是**宿主机的 `./templates` 目录——宿主机 `./templates` 下的文件不会自动出现在容器里。若要直接使用宿主机文件夹维护模板，把 `docker-compose.yml` 中注释掉的 `./templates:/app/templates` 挂载行启用（并先执行 `mkdir -p ./templates && chown -R 10001:10001 ./templates`）。
 
 ## 5. 专家模式与专属口令空间
 
@@ -129,11 +129,12 @@ Docker 默认把 `./templates` 对应到命名卷 `/app/templates`。若要直�
 - **固定短链订阅**：保存后生成只读固定短链 `/p/<sub_token>`（支持 `?target=` / `?ver=` / `?list=` 跨客户端复用），修改方案后客户端下次自动刷新即生效，并支持一键重置作废旧短链。
 - **缓存与数据目录**：默认存放在 `./profiles`（`SUBCONVERTER_PROFILE_DIR` / `-profile-dir`）。原生二进制运行且仅使用无状态 `/sub` 时，会在首次创建专家空间时才惰性创建 `./profiles`；Docker 镜像则在构建期预建 `/app/profiles` 并通过 Compose 挂载可写命名卷以适配只读根文件系统。
 - **后台独立权限开关**：管理后台「口令空间」分页提供全部治理开关的热生效控制——专家模式总开关、允许普通用户自助领口令、按 IP 限流开关、允许保存静态节点文档、单空间方案上限（默认 5）、总空间上限（默认 200）、僵尸空间自动清理开关与天数（默认 90 天）、缓存模式（`memory`/`disk`/`off`）与缓存 TTL，以及手动签发/吊销口令与清理僵尸空间。
+- **总空间额度预留**：用户自助领取的空间最多使用总额度的 90%（预留 `max/10` 给管理员，总额度小于 10 时不预留）；管理员签发的空间可使用全部额度，配额满时均返回相同的配额超限错误。
 
 ## 6. 管理后台
 
 - **地址**：默认是启动随机生成的路径（形如 `/a-xxxxxxxxxxxx`，可用 `SUBCONVERTER_ADMIN_PATH` 指定）。首次登录成功后路径会自动写入 `.env` 固定（重启不变），并在页面顶部只提示一次；首页不提供入口，需手动输入 URL。
-- **登录与密码**：用户名默认 `admin`（登录框不预填），初始密码在启动时随机生成并只打印一次到控制台，不写入 `.env` 或日志文件。登录后可在后台重置密码（新密码只显示一次，旧密码立即失效）或手动修改后台路径。
+- **登录与密码**：用户名默认 `admin`（登录框不预填），初始密码在启动时随机生成并只打印一次到控制台（stdout），不写入 `.env` 或应用自身的日志文件（但容器日志驱动会收集 stdout，见下方「Docker 注意」）。登录后可在后台重置密码（新密码只显示一次，旧密码立即失效）或手动修改后台路径。
 - **常用功能**：查看运行指标与最近日志、在线调整日志级别 / 超时 / 请求体上限等运行参数、重载模板与重载 `.env`。「重新加载 `.env`」会热更新常规配置，但后台路径、端口与当前密码保持当前内存值。
 - **Docker 注意**：`.env` 默认以 `:rw` 挂载到容器 `/app/.env`，需保证宿主机文件对容器用户 `10001` 可写；若权限不足，后台改路径只会本次进程内存生效。另外 Docker 默认日志驱动会把启动时打印密码的控制台横幅收集到宿主机容器日志，介意的话可在记录密码后配置非落盘日志驱动并用后台「重置密码」换用新密码。
 
@@ -160,13 +161,19 @@ SUBCONVERTER_ALLOW_GET_FETCH=true
 SUBCONVERTER_ALLOW_PRIVATE_FETCH=false
 SUBCONVERTER_MAX_BODY_MB=20
 SUBCONVERTER_FETCH_TIMEOUT_SEC=15
+SUBCONVERTER_TRUSTED_PROXIES=
 SUBCONVERTER_ADMIN_ENABLED=true
 SUBCONVERTER_ADMIN_PATH=
 SUBCONVERTER_ADMIN_USER=admin
 SUBCONVERTER_ADMIN_SESSION_TTL=12h
 ```
 
-说明：`SUBCONVERTER_ALLOW_PRIVATE_FETCH=false` 默认禁止服务端拉取内网/回环地址（防 SSRF），拉取家庭内网订阅时需改为 `true`；`SUBCONVERTER_ADMIN_SESSION_TTL` 为登录会话有效期；上述 `SUBCONVERTER_EXPERT_*` 开关均可在管理后台热调整生效。
+说明：
+- `SUBCONVERTER_ALLOW_PRIVATE_FETCH=false` 默认禁止服务端拉取内网/回环地址（防 SSRF），拉取家庭内网订阅时需改为 `true`。
+- `SUBCONVERTER_ALLOW_GET_FETCH=false` 除禁止通过 `url` 参数拉取订阅外，也会同时禁用规则展开（rule-provider 规则集/远程规则）的出站请求。
+- `SUBCONVERTER_TRUSTED_PROXIES`：逗号分隔的可信反向代理 IP/CIDR，默认空（只按 `RemoteAddr` 识别客户端 IP，不解析 `X-Forwarded-For`）。非空时仅当直接对端属于可信代理才解析 `X-Forwarded-For`（从右往左跳过可信代理，取第一个不可信地址，非法值回退到对端 IP），同时允许可信代理用 `X-Forwarded-Host` 参与后台 Origin 校验；请只填入真正受控的代理网段，否则伪造 `X-Forwarded-For` 会导致后台与专家模式的按 IP 限流失效。
+- 转换接口（`/sub`、`/api/convert`、`/p/`、专家预览）有内置上限：全局并发 64，单个客户端 IP 并发 16，排队超过 2 秒返回 `503` 和 `Retry-After`；单次转换超过 50000 个节点或输出超过 64 MiB 返回 `413`。**部署在反向代理后必须配置 `SUBCONVERTER_TRUSTED_PROXIES`**，否则所有用户会被识别为代理 IP，共用同一份 16 并发和限流额度。
+- `SUBCONVERTER_ADMIN_SESSION_TTL` 为登录会话有效期；上述 `SUBCONVERTER_EXPERT_*` 开关均可在管理后台热调整生效。
 
 ## 8. 开发与测试
 

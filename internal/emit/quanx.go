@@ -38,11 +38,24 @@ func ExportQuanXWithTemplate(nodes []model.Proxy, managedLine, templateName stri
 }
 
 func ExportQuanXResolved(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report) {
-	if !rt.Valid() || rt.target != "quanx" {
-		return ExportQuanXWithTemplate(nodes, managedLine, rt.name)
-	}
+	out, rep, _ := ExportQuanXResolvedWithNames(nodes, managedLine, rt)
+	return out, rep
+}
+
+func ExportQuanXResolvedWithNames(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report, []string) {
 	nb, rep := buildQuanXNodes(nodes)
-	return renderQuanXCompiled(rt.entry.compiled, nb, managedLine), rep
+	if !rt.Valid() || rt.target != "quanx" {
+		norm, ok := NormalizeTemplateFor("quanx", rt.name)
+		if !ok {
+			norm = DefaultTemplateName()
+		}
+		ct, ok := getCompiledTemplate("quanx", norm)
+		if !ok {
+			ct, _ = getCompiledTemplate("quanx", DefaultTemplate)
+		}
+		return renderQuanXCompiled(ct, nb, managedLine), rep, nb.exportedNames
+	}
+	return renderQuanXCompiled(rt.entry.compiled, nb, managedLine), rep, nb.exportedNames
 }
 
 func renderQuanXCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string) string {
@@ -114,7 +127,7 @@ func (l *qxLine) add(vals ...string) *qxLine { l.args = append(l.args, vals...);
 
 func (l *qxLine) kv(k, v string) *qxLine {
 	if v != "" {
-		if strings.ContainsAny(v, ",\r\n") {
+		if strings.ContainsAny(v, ",\r\n") || hasUnicodeLineBreak(v) {
 			l.badDelimiter = true
 			return l
 		}

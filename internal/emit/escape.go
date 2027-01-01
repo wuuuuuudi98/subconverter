@@ -42,6 +42,10 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
+func hasUnicodeLineBreak(s string) bool {
+	return strings.ContainsAny(s, "\u0085\u2028\u2029")
+}
+
 func hasLineControlChar(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] < 32 || s[i] == 127 {
@@ -114,30 +118,32 @@ func splitCSVFields(s string) []string {
 	return out
 }
 
+var inlineLineBreakReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\u0085", " ", "\u2028", " ", "\u2029", " ")
+
 func cleanInline(s string) string {
-	if strings.IndexAny(s, "\r\n") >= 0 {
-		s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
+	if strings.IndexAny(s, "\r\n") >= 0 || hasUnicodeLineBreak(s) {
+		s = inlineLineBreakReplacer.Replace(s)
 	}
 	return strings.TrimSpace(s)
 }
 
 func escapeQuoted(s string) string {
-	if strings.IndexAny(s, `\"\r`+"\n") < 0 {
+	if strings.IndexAny(s, `\"\r`+"\n") < 0 && !hasUnicodeLineBreak(s) {
 		return `"` + s + `"`
 	}
 	var b strings.Builder
 	b.Grow(len(s) + 4)
 	b.WriteByte('"')
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
+	for _, r := range s {
+		switch r {
 		case '\\':
 			b.WriteString(`\\`)
 		case '"':
 			b.WriteString(`\"`)
-		case '\r', '\n':
+		case '\r', '\n', '\u0085', '\u2028', '\u2029':
 			b.WriteByte(' ')
 		default:
-			b.WriteByte(s[i])
+			b.WriteRune(r)
 		}
 	}
 	b.WriteByte('"')
@@ -145,7 +151,7 @@ func escapeQuoted(s string) string {
 }
 
 func surgeValue(s string) string {
-	if s == "" || s[0] <= ' ' || s[len(s)-1] <= ' ' || strings.ContainsAny(s, ",=\"\\| \t\r\n") {
+	if s == "" || s[0] <= ' ' || s[len(s)-1] <= ' ' || strings.ContainsAny(s, ",=\"\\| \t\r\n") || hasUnicodeLineBreak(s) {
 		return escapeQuoted(s)
 	}
 	return s
@@ -434,8 +440,8 @@ func writeYAMLScalar(b *strings.Builder, s string) {
 	}
 	const hexDigits = "0123456789ABCDEF"
 	b.WriteByte('"')
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; c {
+	for _, r := range s {
+		switch r {
 		case '"':
 			b.WriteString(`\"`)
 		case '\\':
@@ -447,16 +453,32 @@ func writeYAMLScalar(b *strings.Builder, s string) {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if c < 0x20 || c == 0x7f {
+			switch {
+			case r < 0x20 || (r >= 0x7f && r <= 0x9f):
 				b.WriteString(`\x`)
-				b.WriteByte(hexDigits[c>>4])
-				b.WriteByte(hexDigits[c&15])
-			} else {
-				b.WriteByte(c)
+				b.WriteByte(hexDigits[byte(r)>>4])
+				b.WriteByte(hexDigits[byte(r)&15])
+			case r == 0x2028 || r == 0x2029 || r == 0xfeff || r == 0xfffe || r == 0xffff:
+				b.WriteString(`\u`)
+				b.WriteByte(hexDigits[byte(r>>12)&15])
+				b.WriteByte(hexDigits[byte(r>>8)&15])
+				b.WriteByte(hexDigits[byte(r>>4)&15])
+				b.WriteByte(hexDigits[byte(r)&15])
+			default:
+				b.WriteRune(r)
 			}
 		}
 	}
 	b.WriteByte('"')
+}
+
+func hasYAMLNonPrintableRune(s string) bool {
+	for _, r := range s {
+		if (r >= 0x80 && r <= 0x9f) || r == 0x2028 || r == 0x2029 || r == 0xfeff || r == 0xfffe || r == 0xffff {
+			return true
+		}
+	}
+	return false
 }
 
 func needsYAMLQuotes(s string) bool {
@@ -465,6 +487,9 @@ func needsYAMLQuotes(s string) bool {
 	}
 	switch s[0] {
 	case '-', '?', ':', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`':
+		return true
+	}
+	if hasYAMLNonPrintableRune(s) {
 		return true
 	}
 	for i := 0; i < len(s); i++ {

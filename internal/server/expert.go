@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"subconverter/internal/clientip"
 	"subconverter/internal/config"
 	"subconverter/internal/emit"
 	"subconverter/internal/filter"
@@ -71,12 +71,8 @@ func mapProfileErr(err error) (int, string) {
 	}
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
+func (eh *expertHandler) clientIP(r *http.Request) string {
+	return clientip.NewResolver(eh.cfgMgr.Snapshot().TrustedProxies).ClientIPFromRequest(r)
 }
 
 func (eh *expertHandler) requireStore(w http.ResponseWriter) bool {
@@ -100,7 +96,7 @@ func (eh *expertHandler) authSpace(w http.ResponseWriter, r *http.Request) (prof
 		writeExpertErr(w, http.StatusUnauthorized, "missing X-Space-Key header")
 		return profile.Space{}, 0, false
 	}
-	ip := clientIP(r)
+	ip := eh.clientIP(r)
 	sp, effMax, err := eh.store.AuthenticateSpace(key)
 	if err != nil {
 		if errors.Is(err, profile.ErrUnauthorized) {
@@ -152,7 +148,7 @@ func (eh *expertHandler) handleSpaces(w http.ResponseWriter, r *http.Request) {
 	if !eh.requireStore(w) {
 		return
 	}
-	if !eh.limiter.Allow(clientIP(r), "create_space") {
+	if !eh.limiter.Allow(eh.clientIP(r), "create_space") {
 		writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded for creating space")
 		return
 	}
@@ -221,7 +217,7 @@ func (eh *expertHandler) handleProfilesRoot(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	if !eh.limiter.Allow(clientIP(r), "write_profile") {
+	if !eh.limiter.Allow(eh.clientIP(r), "write_profile") {
 		writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded")
 		return
 	}
@@ -260,7 +256,7 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 			writeExpertErr(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		if !eh.limiter.Allow(clientIP(r), "write_profile") {
+		if !eh.limiter.Allow(eh.clientIP(r), "write_profile") {
 			writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded")
 			return
 		}
@@ -293,7 +289,7 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 		}
 		writeExpertJSON(w, http.StatusOK, p)
 	case http.MethodPut:
-		if !eh.limiter.Allow(clientIP(r), "write_profile") {
+		if !eh.limiter.Allow(eh.clientIP(r), "write_profile") {
 			writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded")
 			return
 		}
@@ -315,7 +311,7 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 		}
 		writeExpertJSON(w, http.StatusOK, updated)
 	case http.MethodDelete:
-		if !eh.limiter.Allow(clientIP(r), "write_profile") {
+		if !eh.limiter.Allow(eh.clientIP(r), "write_profile") {
 			writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded")
 			return
 		}
@@ -354,7 +350,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !eh.limiter.Allow(clientIP(r), "preview") {
+	if !eh.limiter.Allow(eh.clientIP(r), "preview") {
 		writeExpertErr(w, http.StatusTooManyRequests, "rate limit exceeded for preview")
 		return
 	}
@@ -407,7 +403,8 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 			writeExpertErr(w, http.StatusForbidden, "server-side URL fetch is disabled")
 			return
 		}
-		urlsHash := computeURLsHash(p.URLs, p.SkipFailed, cfg.AllowPrivateFetch)
+		upUA := upstreamUserAgent(r.Header.Get("User-Agent"))
+		urlsHash := computeURLsHash(p.URLs, p.SkipFailed, cfg.AllowPrivateFetch, upUA)
 		if !req.Refresh {
 			if snap, hit := eh.store.GetPreviewCache(urlsHash); hit {
 				allNodes = append(allNodes, snap.Nodes...)
@@ -419,7 +416,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		if !cacheHit {
 			timeout := time.Duration(cfg.FetchTimeoutSec) * time.Second
 			maxBytes := int64(cfg.MaxBodyMB) << 20
-			srcs, ferr := fetchSources(r.Context(), p, upstreamUserAgent(r.Header.Get("User-Agent")), timeout, maxBytes, cfg.AllowPrivateFetch)
+			srcs, ferr := fetchSources(r.Context(), p, upUA, timeout, maxBytes, cfg.AllowPrivateFetch)
 			if ferr != nil {
 				code, msg := fetchErrorStatus(ferr)
 				writeExpertErr(w, code, msg)
@@ -449,6 +446,10 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		}
 		allNodes = append(allNodes, pr.Nodes...)
 	}
+	if len(allNodes) > maxConvertNodes {
+		writeExpertErr(w, http.StatusRequestEntityTooLarge, "node count exceeds limit")
+		return
+	}
 	transformed := filter.ApplyWithOptions(allNodes, p.transformOptions())
 	nodeItems := make([]previewNodeItem, 0, len(transformed))
 	for _, n := range transformed {
@@ -463,11 +464,15 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 	st := &convRun{p: p, nodes: transformed, rep: report.New(), userInfo: userInfo, badLines: badLines}
 	cfgPreview := ""
 	if len(transformed) > 0 {
-		out, status, _ := renderExport(r, cfg, st)
+		out, status, msg := renderExport(r, cfg, st)
 		if status == http.StatusOK {
 			cfgPreview = out
+		} else if status == http.StatusRequestEntityTooLarge {
+			writeExpertErr(w, http.StatusRequestEntityTooLarge, msg)
+			return
 		}
 	}
+	tightenWriteDeadline(w)
 	writeExpertJSON(w, http.StatusOK, map[string]any{
 		"nodes":              nodeItems,
 		"raw_count":          len(allNodes),
@@ -540,7 +545,8 @@ func (eh *expertHandler) runShortSub(w http.ResponseWriter, r *http.Request, st 
 		if !cfg.AllowGetFetch {
 			return writeConvertError(w, r, http.StatusForbidden, "server-side URL fetch is disabled")
 		}
-		urlsHash := computeURLsHash(p.URLs, p.SkipFailed, cfg.AllowPrivateFetch)
+		upUA := upstreamUserAgent(r.Header.Get("User-Agent"))
+		urlsHash := computeURLsHash(p.URLs, p.SkipFailed, cfg.AllowPrivateFetch, upUA)
 		if snap, hit, _ := eh.store.GetSnapshot(prof.OwnerID, prof.ID, urlsHash, false); hit {
 			allNodes = append(allNodes, snap.Nodes...)
 			st.userInfo = snap.UserInfo
@@ -552,7 +558,7 @@ func (eh *expertHandler) runShortSub(w http.ResponseWriter, r *http.Request, st 
 			fetchStart := time.Now()
 			timeout := time.Duration(cfg.FetchTimeoutSec) * time.Second
 			maxBytes := int64(cfg.MaxBodyMB) << 20
-			srcs, ferr := fetchSources(r.Context(), p, upstreamUserAgent(r.Header.Get("User-Agent")), timeout, maxBytes, cfg.AllowPrivateFetch)
+			srcs, ferr := fetchSources(r.Context(), p, upUA, timeout, maxBytes, cfg.AllowPrivateFetch)
 			st.upstreamElapsed = time.Since(fetchStart)
 			var fetched []model.Proxy
 			if ferr == nil {
@@ -593,6 +599,9 @@ func (eh *expertHandler) runShortSub(w http.ResponseWriter, r *http.Request, st 
 			pr.Nodes[i].SourceID = srcID
 		}
 		allNodes = append(allNodes, pr.Nodes...)
+	}
+	if len(allNodes) > maxConvertNodes {
+		return writeConvertError(w, r, http.StatusRequestEntityTooLarge, "node count exceeds limit")
 	}
 	st.nodes = filter.ApplyWithOptions(allNodes, p.transformOptions())
 	if len(st.nodes) == 0 {
@@ -838,12 +847,12 @@ func cleanURLsList(urls []string) []string {
 	return out
 }
 
-func computeURLsHash(urls []string, skipFailed, allowPrivate bool) string {
+func computeURLsHash(urls []string, skipFailed, allowPrivate bool, upstreamUA string) string {
 	h := sha256.New()
 	for _, u := range urls {
 		_, _ = io.WriteString(h, u)
 		_, _ = h.Write([]byte{0})
 	}
-	_, _ = io.WriteString(h, strconv.FormatBool(skipFailed)+"|"+strconv.FormatBool(allowPrivate))
+	_, _ = io.WriteString(h, strconv.FormatBool(skipFailed)+"|"+strconv.FormatBool(allowPrivate)+"|"+strconv.Itoa(len(upstreamUA))+"|"+upstreamUA)
 	return hex.EncodeToString(h.Sum(nil))
 }

@@ -59,7 +59,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer profileStore.Close()
-	srv := &http.Server{Addr: cfg.Addr, Handler: server.NewRouterWithProfileStore(cfgMgr, logMgr, metrics.New(), profileStore), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	// WriteTimeout 非 0 时 Go 会在 keep-alive 的每个新请求重置写截止时间，因此不能为 0。
+	// 必须大于单次请求最长合法处理耗时：上游拉取单 URL 受 FetchTimeoutSec 上限 120s 约束
+	// （fetch.FetchWithOptions 同时设置 context.WithTimeout(timeout) 和 http.Client.Timeout），
+	// 最多 maxURLsPerRequest=10 个 URL 在 fetchSources 中并发拉取，拉取阶段约 ≤120s（非 10×120s）；
+	// 之后规则展开共享 maxRuleExpandDuration=45s 会话超时（子请求 context 派生自会话 ctx，不会超出 45s），
+	// 合计约 165s；再加 ReadTimeout=30s 请求体读取预算和 5 万节点解析/过滤/序列化余量，取 300s。
+	// 转换结果开始写出前由 handler 用 ResponseController.SetWriteDeadline 收紧到 60s。
+	srv := &http.Server{Addr: cfg.Addr, Handler: server.NewRouterWithProfileStore(cfgMgr, logMgr, metrics.New(), profileStore), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 300 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

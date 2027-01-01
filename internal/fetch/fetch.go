@@ -23,10 +23,15 @@ var ErrTooManyRedirects = errors.New("too many redirects")
 var ErrPrivateIP = errors.New("upstream resolved to a blocked private or local IP")
 
 var blockedNets = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
-	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("100::/64"), netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("fec0::/10"), netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("::/96"),
 }
+
+var nat64Prefix = netip.MustParsePrefix("64:ff9b::/96")
 var publicTransport = newPooledTransport(false)
 var privateTransport = newPooledTransport(true)
 
@@ -183,8 +188,20 @@ func mapDoErr(ctx context.Context, err error) error {
 	return errors.New("upstream request failed")
 }
 func isBlockedIP(a netip.Addr) bool {
-	if !a.IsValid() || a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsMulticast() || a.IsUnspecified() {
+	if !a.IsValid() {
 		return true
+	}
+	if a.Is4In6() {
+		a = a.Unmap()
+	}
+	if a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsMulticast() || a.IsUnspecified() {
+		return true
+	}
+	if nat64Prefix.Contains(a) {
+		v6 := a.As16()
+		var v4 [4]byte
+		copy(v4[:], v6[12:])
+		return isBlockedIP(netip.AddrFrom4(v4))
 	}
 	for _, p := range blockedNets {
 		if p.Contains(a) {

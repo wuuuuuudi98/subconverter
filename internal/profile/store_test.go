@@ -518,7 +518,7 @@ func TestCleanupExpiredAndForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.cacheMu.Lock()
-	s.memSnapshots[old.OwnerID+"/"+oldP.ID] = []byte(`{"nodes":[]}`)
+	s.putMemSnapshotLocked(old.OwnerID+"/"+oldP.ID, []byte(`{"nodes":[]}`))
 	s.cacheMu.Unlock()
 
 	// Enabled with old space exceeding threshold.
