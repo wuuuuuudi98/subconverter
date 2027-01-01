@@ -6,109 +6,49 @@ import (
 	"subconverter/internal/model"
 )
 
-type vlessTransportRule struct {
-	allowNone      bool
-	allowTLS       bool
-	allowReality   bool
-	allowVisionTLS bool
-	allowVisionEnc bool
-}
+type vlessTransportRule struct{ allowNone, allowTLS, allowReality, allowVisionTLS, allowVisionEnc bool }
 
 type surgePolicy struct {
-	ver                        model.SurgeVer
-	allowSnellV6               bool
-	allowHTTPUpgrade           bool
-	allowHy2OBFS               bool
-	emitALPN                   bool
-	emitCertVerifyName         bool
-	emitClientFingerprint      bool
-	emitECH                    bool
-	unsupportedProtocolReasons map[model.ProxyType]string
-	defaultSkipReason          string
-	hy2OBFSReason              string
-	httpUpgradeReason          string
-	snellV6Reason              string
-	snellMaxVersion            int
+	ver                           model.SurgeVer
+	snellV6, httpUpgrade, hy2OBFS bool
+	alpn, certName, clientFP, ech bool
+	unsupported                   map[model.ProxyType]string
+	snellMax                      int
 }
 
+var surgeSTAllowed = map[model.ProxyType]bool{model.ProxySS: true, model.ProxyTrojan: true, model.ProxySnell: true, model.ProxyAnyTLS: true}
+
 var ssCipherWhitelist = map[string]bool{
-	"2022-blake3-aes-128-gcm": true,
-	"2022-blake3-aes-256-gcm": true,
-	"aes-128-gcm":             true,
-	"aes-192-gcm":             true,
-	"aes-256-gcm":             true,
-	"chacha20-ietf-poly1305":  true,
-	"xchacha20-ietf-poly1305": true,
-	"aes-128-cfb":             true,
-	"aes-192-cfb":             true,
-	"aes-256-cfb":             true,
-	"aes-128-ctr":             true,
-	"aes-192-ctr":             true,
-	"aes-256-ctr":             true,
-	"rc4-md5":                 true,
-	"chacha20-ietf":           true,
-	"none":                    true,
+	"2022-blake3-aes-128-gcm": true, "2022-blake3-aes-256-gcm": true, "aes-128-gcm": true, "aes-192-gcm": true,
+	"aes-256-gcm": true, "chacha20-ietf-poly1305": true, "xchacha20-ietf-poly1305": true, "aes-128-cfb": true,
+	"aes-192-cfb": true, "aes-256-cfb": true, "aes-128-ctr": true, "aes-192-ctr": true, "aes-256-ctr": true,
+	"rc4-md5": true, "chacha20-ietf": true, "none": true,
 }
 
 var surgeVLESSTransports = map[string]vlessTransportRule{
-	"tcp":         {allowNone: true, allowTLS: true, allowReality: true, allowVisionTLS: true, allowVisionEnc: true},
-	"ws":          {allowNone: true, allowTLS: true, allowVisionEnc: true},
-	"httpupgrade": {allowNone: true, allowTLS: true, allowVisionEnc: true},
-	"grpc":        {allowTLS: true, allowReality: true},
-	"xhttp":       {allowNone: true, allowTLS: true, allowReality: true, allowVisionEnc: true},
+	"tcp": {true, true, true, true, true}, "ws": {true, true, false, false, true},
+	"httpupgrade": {true, true, false, false, true}, "grpc": {false, true, true, false, false}, "xhttp": {true, true, true, false, true},
 }
 
 var supportedSurgeTypes = map[model.ProxyType]bool{
-	model.ProxySS:          true,
-	model.ProxyVMess:       true,
-	model.ProxyVLESS:       true,
-	model.ProxyTrojan:      true,
-	model.ProxySnell:       true,
-	model.ProxyHTTP:        true,
-	model.ProxySOCKS5:      true,
-	model.ProxyHysteria2:   true,
-	model.ProxyTUIC:        true,
-	model.ProxyAnyTLS:      true,
-	model.ProxyWireGuard:   true,
-	model.ProxySSH:         true,
-	model.ProxyTrustTunnel: true,
+	model.ProxySS: true, model.ProxyVMess: true, model.ProxyVLESS: true, model.ProxyTrojan: true, model.ProxySnell: true,
+	model.ProxyHTTP: true, model.ProxySOCKS5: true, model.ProxyHysteria2: true, model.ProxyTUIC: true, model.ProxyAnyTLS: true,
+	model.ProxyWireGuard: true, model.ProxySSH: true, model.ProxyTrustTunnel: true,
 }
 
 var surgePolicies = map[model.SurgeVer]surgePolicy{
 	model.SurgeVer5: {
-		ver: model.SurgeVer5,
-		unsupportedProtocolReasons: map[model.ProxyType]string{
-			model.ProxySSR:         "ssr_not_supported",
-			model.ProxyHysteria:    "hysteria_not_supported",
-			model.ProxyMASQUE:      "masque_not_supported",
-			model.ProxyTailscale:   "tailscale_not_supported",
-			model.ProxyVLESS:       "surge5_vless",
-			model.ProxyAnyTLS:      "surge5_anytls",
-			model.ProxyTrustTunnel: "surge5_trusttunnel",
+		ver: model.SurgeVer5, snellMax: 5,
+		unsupported: map[model.ProxyType]string{
+			model.ProxySSR: "ssr_not_supported", model.ProxyHysteria: "hysteria_not_supported", model.ProxyMASQUE: "masque_not_supported",
+			model.ProxyTailscale: "tailscale_not_supported", model.ProxyVLESS: "surge5_vless", model.ProxyAnyTLS: "surge5_anytls", model.ProxyTrustTunnel: "surge5_trusttunnel",
 		},
-		defaultSkipReason: "unsupported_protocol",
-		hy2OBFSReason:     "surge5_hy2_obfs",
-		httpUpgradeReason: "surge5_httpupgrade",
-		snellV6Reason:     "surge5_snell_v6",
-		snellMaxVersion:   5,
 	},
 	model.SurgeVer6: {
-		ver:                   model.SurgeVer6,
-		allowSnellV6:          true,
-		allowHTTPUpgrade:      true,
-		allowHy2OBFS:          true,
-		emitALPN:              true,
-		emitCertVerifyName:    true,
-		emitClientFingerprint: true,
-		emitECH:               true,
-		unsupportedProtocolReasons: map[model.ProxyType]string{
-			model.ProxySSR:       "ssr_not_supported",
-			model.ProxyHysteria:  "hysteria_not_supported",
-			model.ProxyMASQUE:    "masque_not_supported",
-			model.ProxyTailscale: "tailscale_not_supported",
+		ver: model.SurgeVer6, snellV6: true, httpUpgrade: true, hy2OBFS: true, alpn: true, certName: true, clientFP: true, ech: true, snellMax: 6,
+		unsupported: map[model.ProxyType]string{
+			model.ProxySSR: "ssr_not_supported", model.ProxyHysteria: "hysteria_not_supported", model.ProxyMASQUE: "masque_not_supported", model.ProxyTailscale: "tailscale_not_supported",
 		},
-		defaultSkipReason: "unsupported_protocol",
-		snellMaxVersion:   6,
 	},
 }
 
@@ -120,13 +60,10 @@ func surgePolicyFor(ver model.SurgeVer) surgePolicy {
 }
 
 func (p surgePolicy) protocolSkipReason(t model.ProxyType) string {
-	if reason, ok := p.unsupportedProtocolReasons[t]; ok {
-		return reason
+	if r, ok := p.unsupported[t]; ok {
+		return r
 	}
-	if !supportedSurgeTypes[t] {
-		return p.defaultSkipReason
-	}
-	return ""
+	return checkReason(condReason{!supportedSurgeTypes[t], "unsupported_protocol"})
 }
 
 func (p surgePolicy) wsTransportAllowed(net, unsupportedReason string) (bool, string) {
@@ -134,55 +71,45 @@ func (p surgePolicy) wsTransportAllowed(net, unsupportedReason string) (bool, st
 	case "tcp", "ws":
 		return true, ""
 	case "httpupgrade":
-		if p.allowHTTPUpgrade {
+		if p.httpUpgrade {
 			return true, ""
 		}
-		return false, p.httpUpgradeReason
+		return false, "surge5_httpupgrade"
 	default:
 		return false, unsupportedReason
 	}
 }
 
-func (p surgePolicy) vlessComboAllowed(net string, tlsEnabled, reality bool, flow, encryption string) (bool, string) {
-	rule, ok := surgeVLESSTransports[net]
+func (p surgePolicy) vlessComboAllowed(net string, tlsOn, reality bool, flow, enc string) (bool, string) {
+	r, ok := surgeVLESSTransports[net]
 	if !ok {
 		return false, "vless_transport_unsupported"
 	}
-	if net == "grpc" && !tlsEnabled && !reality {
+	if net == "grpc" && !tlsOn && !reality {
 		return false, "vless_grpc_requires_tls"
 	}
+	secOK := r.allowNone
 	if reality {
-		if !rule.allowReality {
-			return false, "vless_reality_transport_unsupported"
-		}
-	} else if tlsEnabled {
-		if !rule.allowTLS {
-			return false, "vless_tls_transport_unsupported"
-		}
-	} else if !rule.allowNone {
-		return false, "vless_security_unsupported"
+		secOK = r.allowReality
+	} else if tlsOn {
+		secOK = r.allowTLS
 	}
-	if strings.TrimSpace(flow) != "" {
-		hasEnc := encryption != "" && !strings.EqualFold(strings.TrimSpace(encryption), "none")
-		if !((tlsEnabled || reality) && rule.allowVisionTLS || hasEnc && rule.allowVisionEnc) {
-			return false, "vless_vision_unsupported"
-		}
+	if !secOK {
+		return false, checkReason(condReason{reality, "vless_reality_transport_unsupported"}, condReason{tlsOn, "vless_tls_transport_unsupported"}, condReason{true, "vless_security_unsupported"})
+	}
+	hasEnc := enc != "" && !strings.EqualFold(strings.TrimSpace(enc), "none")
+	if strings.TrimSpace(flow) != "" && !((tlsOn || reality) && r.allowVisionTLS || hasEnc && r.allowVisionEnc) {
+		return false, "vless_vision_unsupported"
 	}
 	return true, ""
 }
 
 func (p surgePolicy) snellAllowed(version int, obfs, mode string) (bool, string) {
-	if version == 0 {
-		version = 1
-	}
-	if version == 6 && !p.allowSnellV6 {
-		return false, p.snellV6Reason
-	}
-	if version < 1 || version > p.snellMaxVersion {
-		return false, "snell_version_unsupported"
+	version = max(version, 1)
+	if r := checkReason(condReason{version == 6 && !p.snellV6, "surge5_snell_v6"}, condReason{version > p.snellMax, "snell_version_unsupported"}); r != "" {
+		return false, r
 	}
 	switch obfs {
-	case "":
 	case "http":
 		if version > 5 {
 			return false, "snell_obfs_unsupported"
@@ -191,13 +118,11 @@ func (p surgePolicy) snellAllowed(version int, obfs, mode string) (bool, string)
 		if version > 3 {
 			return false, "snell_obfs_tls_unsupported"
 		}
+	case "":
 	default:
 		return false, "snell_obfs_unsupported"
 	}
 	if strings.TrimSpace(mode) != "" && version >= 6 {
-		if !p.allowSnellV6 {
-			return false, "snell_mode_unsupported"
-		}
 		if mode != "default" && mode != "unshaped" && mode != "unsafe-raw" {
 			return false, "snell_mode_invalid"
 		}
@@ -206,14 +131,14 @@ func (p surgePolicy) snellAllowed(version int, obfs, mode string) (bool, string)
 }
 
 func (p surgePolicy) hy2OBFSAllowed(obfs string) (bool, string) {
-	if strings.TrimSpace(obfs) == "" || p.allowHy2OBFS {
+	if strings.TrimSpace(obfs) == "" || p.hy2OBFS {
 		return true, ""
 	}
-	return false, p.hy2OBFSReason
+	return false, "surge5_hy2_obfs"
 }
 
 func (p surgePolicy) snellModeOutput(version int, mode string) string {
-	if mode == "" || version < 6 || !p.allowSnellV6 {
+	if mode == "" || version < 6 || !p.snellV6 {
 		return ""
 	}
 	return mode

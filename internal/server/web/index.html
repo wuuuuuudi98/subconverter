@@ -6,424 +6,101 @@
 <meta name="color-scheme" content="light dark">
 <title>subconverter</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var theme = null;
+  try { theme = localStorage.getItem('subconverter-theme'); } catch (e) {}
+  if (theme !== 'dark' && theme !== 'light') {
+    theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', theme);
+})();
+</script>
 <style>
 :root {
   color-scheme: light;
-  --bg: #f1f5f9;
-  --surface: #ffffff;
-  --surface-subtle: #f8fafc;
-  --surface-hover: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-secondary: #334155;
-  --muted: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
-  --on-accent: #ffffff;
-  --success: #15803d;
-  --warn: #b45309;
-  --danger: #dc2626;
-  --danger-soft: #fef2f2;
-  --danger-border: #fecaca;
-  --code-bg: #0f172a;
-  --code-fg: #e2e8f0;
-  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.05);
-  --radius: 12px;
-  --radius-sm: 8px;
+  --bg: #f1f5f9; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-hover: #f1f5f9;
+  --border: #e2e8f0; --border-strong: #cbd5e1; --text: #0f172a; --text-secondary: #334155; --muted: #64748b;
+  --accent: #2563eb; --accent-hover: #1d4ed8; --accent-soft: #eff6ff; --accent-border: #bfdbfe; --on-accent: #ffffff;
+  --success: #15803d; --warn: #b45309; --danger: #dc2626; --danger-soft: #fef2f2; --danger-border: #fecaca; --radius: 12px; --radius-sm: 8px;
+  --code-bg: #0f172a; --code-fg: #e2e8f0; --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.05);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0b1120;
-    --surface: #111827;
-    --surface-subtle: #162032;
-    --surface-hover: #1e293b;
-    --border: #243044;
-    --border-strong: #334155;
-    --text: #f8fafc;
-    --text-secondary: #cbd5e1;
-    --muted: #94a3b8;
-    --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-soft: #172554;
-    --accent-border: #1e40af;
-    --success: #4ade80;
-    --warn: #fbbf24;
-    --danger: #f87171;
-    --danger-soft: #450a0a;
-    --danger-border: #991b1b;
-    --code-bg: #090f1d;
-    --code-fg: #e2e8f0;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.35);
-  }
-}
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-subtle: #162032;
-  --surface-hover: #1e293b;
-  --border: #243044;
-  --border-strong: #334155;
-  --text: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-soft: #172554;
-  --accent-border: #1e40af;
-  --success: #4ade80;
-  --warn: #fbbf24;
-  --danger: #f87171;
-  --danger-soft: #450a0a;
-  --danger-border: #991b1b;
-  --code-bg: #090f1d;
-  --code-fg: #e2e8f0;
+  --bg: #0b1120; --surface: #111827; --surface-subtle: #162032; --surface-hover: #1e293b;
+  --border: #243044; --border-strong: #334155; --text: #f8fafc; --text-secondary: #cbd5e1; --muted: #94a3b8; --accent: #3b82f6;
+  --accent-hover: #2563eb; --accent-soft: #172554; --accent-border: #1e40af; --success: #4ade80; --warn: #fbbf24; --danger: #f87171;
+  --danger-soft: #450a0a; --danger-border: #991b1b; --code-bg: #090f1d; --code-fg: #e2e8f0;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.35);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.5;
-  min-height: 100vh;
-}
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: not-allowed; opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.page {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 28px 16px 48px;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.card + .card { margin-top: 16px; }
-
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.brand-title {
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  margin: 0;
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.card-body { padding: 22px 24px 24px; }
-
-.form-row {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-bottom: 16px;
-}
+.page { max-width: 820px; margin: 0 auto; padding: 28px 16px 48px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.card + .card { margin-top: 16px; } .card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.brand, .header-actions { display: flex; align-items: center; }
+.brand { gap: 10px; } .brand-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.brand-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
+.header-actions { gap: 6px; } .card-body { padding: 22px 24px 24px; }
+.form-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
 .form-row.center { align-items: center; }
 .form-row:last-child { margin-bottom: 0; }
-.form-label {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-align: right;
-  padding-top: 9px;
-  user-select: none;
-}
+.form-label { font-size: 0.88rem; font-weight: 600; color: var(--text-secondary); text-align: right; padding-top: 9px; user-select: none; }
 .form-row.center .form-label { padding-top: 0; }
 .form-control { min-width: 0; }
-
-textarea, input[type="text"], select {
-  width: 100%;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 9px 12px;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
+textarea, input[type="text"], select { width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.5; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 textarea:hover, input:hover, select:hover { border-color: var(--accent); }
-textarea:focus, input:focus, select:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-border);
-}
+textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
 input.is-invalid { border-color: var(--danger); }
 .mono { font-family: var(--font-mono); font-size: 0.85rem; }
 #linkInput { min-height: 96px; resize: vertical; }
 .filter-textarea { min-height: 68px; resize: vertical; }
-
-.field-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-  min-height: 22px;
-}
-.meta {
-  font-size: 0.78rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.field-error {
-  font-size: 0.8rem;
-  color: var(--danger);
-  margin-top: 5px;
-}
-
-.radio-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
-}
-.radio-label, .check-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.9rem;
-  color: var(--text);
-  cursor: pointer;
-  min-height: 36px;
-}
-.radio-label input, .check-label input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
-  margin: 0;
-  cursor: pointer;
-}
-
-.inline-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.divider {
-  border: none;
-  border-top: 1px dashed var(--border-strong);
-  margin: 20px 0;
-}
-
-.input-group {
-  display: flex;
-  align-items: stretch;
-}
-.input-group input {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  border-right: none;
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  flex: 1;
-  min-width: 0;
-}
-.input-group .btn {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  flex-shrink: 0;
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 8px 15px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-weight: 500;
-  font-size: 0.88rem;
-  text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: var(--muted);
-  color: var(--text);
-}
-.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: var(--on-accent);
-}
-.btn-outline {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.btn-outline:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent-hover);
-  color: var(--accent-hover);
-}
-.btn-ghost {
-  border-color: transparent;
-  background: transparent;
-}
-.btn-ghost:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: transparent;
-}
-.btn-sm {
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 0.8rem;
-}
-
-.actions-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.alert {
-  padding: 11px 14px;
-  border-radius: var(--radius-sm);
-  margin-bottom: 16px;
-  font-size: 0.87rem;
-  background: var(--danger-soft);
-  border: 1px solid var(--danger-border);
-  color: var(--danger);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+.field-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 22px; }
+.meta { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; } .field-error { font-size: 0.8rem; color: var(--danger); margin-top: 5px; }
+.radio-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.radio-label, .check-label { display: inline-flex; align-items: center; gap: 7px; font-size: 0.9rem; color: var(--text); cursor: pointer; min-height: 36px; }
+.radio-label input, .check-label input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; cursor: pointer; }
+.inline-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.divider { border: none; border-top: 1px dashed var(--border-strong); margin: 20px 0; }
+.input-group { display: flex; align-items: stretch; }
+.input-group input { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none; background: var(--accent-soft); border-color: var(--accent-border); flex: 1; min-width: 0; }
+.input-group .btn { border-top-left-radius: 0; border-bottom-left-radius: 0; flex-shrink: 0; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 8px 15px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); font-weight: 500; font-size: 0.88rem; text-decoration: none; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); color: var(--text); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+.btn-outline { border-color: var(--accent); color: var(--accent); }
+.btn-outline:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-hover); color: var(--accent-hover); }
+.btn-ghost { border-color: transparent; background: transparent; }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-hover); border-color: transparent; }
+.btn-sm { min-height: 32px; padding: 4px 10px; font-size: 0.8rem; }
+.actions-grid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.alert { padding: 11px 14px; border-radius: var(--radius-sm); margin-bottom: 16px; font-size: 0.87rem; background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); white-space: pre-wrap; word-break: break-word; }
 .alert-title { font-weight: 700; margin-right: 6px; }
-
-.kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.kpi-item {
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-}
+.kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.kpi-item { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface-subtle); border: 1px solid var(--border); }
 .kpi-label { font-size: 0.76rem; color: var(--muted); }
-.kpi-value {
-  font-size: 1.35rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
+.kpi-value { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .kpi-item.success .kpi-value { color: var(--success); }
 .kpi-item.warn .kpi-value { color: var(--warn); }
-
-.userinfo-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin-bottom: 12px;
-  padding: 9px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  font-size: 0.83rem;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
+.userinfo-bar { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 12px; padding: 9px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent-border); font-size: 0.83rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .userinfo-bar strong { color: var(--text); font-weight: 600; }
-
-.result-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  flex-wrap: wrap;
-}
-.code-preview {
-  margin: 0;
-  padding: 14px 16px;
-  background: var(--code-bg);
-  color: var(--code-fg);
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  line-height: 1.6;
-  max-height: 480px;
-  overflow: auto;
-  tab-size: 2;
-  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
-  white-space: pre;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
-}
+.result-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: var(--surface-subtle); border: 1px solid var(--border); border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; flex-wrap: wrap; }
+.code-preview { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-fg); font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.6; max-height: 480px; overflow: auto; tab-size: 2; border-radius: 0 0 var(--radius-sm) var(--radius-sm); white-space: pre; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media (max-width: 640px) {
-  .page { padding: 14px 10px 32px; }
-  .card-header { padding: 14px 16px; }
-  .card-body { padding: 16px; }
-  .form-row { grid-template-columns: 1fr; gap: 6px; margin-bottom: 14px; }
-  .form-label { text-align: left; padding-top: 0; }
-  .form-label:empty { display: none; }
-  .inline-pair { grid-template-columns: 1fr; }
-  .btn { min-height: 44px; }
-  .btn-sm { min-height: 36px; }
-  .kpi-strip { gap: 8px; }
-  .kpi-item { padding: 8px 10px; }
-  .kpi-value { font-size: 1.15rem; }
+  .page { padding: 14px 10px 32px; } .card-header { padding: 14px 16px; } .card-body { padding: 16px; }
+  .form-row { grid-template-columns: 1fr; gap: 6px; margin-bottom: 14px; } .form-label { text-align: left; padding-top: 0; }
+  .form-label:empty { display: none; } .inline-pair { grid-template-columns: 1fr; } .btn { min-height: 44px; }
+  .btn-sm { min-height: 36px; } .kpi-strip { gap: 8px; } .kpi-item { padding: 8px 10px; } .kpi-value { font-size: 1.15rem; }
 }
 </style>
 </head>
@@ -432,9 +109,7 @@ input.is-invalid { border-color: var(--danger); }
   <section class="card">
     <header class="card-header">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
+        <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <h1 class="brand-title">subconverter</h1>
       </div>
       <div class="header-actions">
@@ -443,255 +118,117 @@ input.is-invalid { border-color: var(--danger); }
         </button>
       </div>
     </header>
-
     <div class="card-body">
-      <div class="alert" id="errorBox" role="alert" tabindex="-1" hidden>
-        <span class="alert-title" id="errorTitle"></span><span id="errorDetail"></span>
-      </div>
-
+      <div class="alert" id="errorBox" role="alert" tabindex="-1" hidden><span class="alert-title" id="errorTitle"></span><span id="errorDetail"></span></div>
       <div class="form-row center">
         <span class="form-label">模式设置</span>
-        <div class="form-control">
-          <div class="radio-row" role="radiogroup" aria-label="模式设置">
-            <label class="radio-label"><input type="radio" name="viewMode" value="basic" checked>基础模式</label>
-            <label class="radio-label"><input type="radio" name="viewMode" value="advanced">进阶模式</label>
-          </div>
-        </div>
+        <div class="form-control"><div class="radio-row" role="radiogroup" aria-label="模式设置">
+          <label class="radio-label"><input type="radio" name="viewMode" value="basic" checked>基础模式</label>
+          <label class="radio-label"><input type="radio" name="viewMode" value="advanced">进阶模式</label>
+        </div></div>
       </div>
-
       <div class="form-row">
         <label class="form-label" for="linkInput">订阅链接</label>
         <div class="form-control">
           <textarea id="linkInput" class="mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="请输入订阅链接，每行一个或用 | 分隔"></textarea>
-          <div class="field-foot">
-            <span class="meta" id="linkCount">0 个链接</span>
-            <button type="button" class="btn btn-sm btn-ghost" id="clearLinkBtn">清空</button>
-          </div>
+          <div class="field-foot"><span class="meta" id="linkCount">0 个链接</span><button type="button" class="btn btn-sm btn-ghost" id="clearLinkBtn">清空</button></div>
         </div>
       </div>
-
       <div class="form-row center">
         <label class="form-label" for="targetSelect">客户端</label>
-        <div class="form-control">
-          <select id="targetSelect">
-            <option value="mihomo" selected>mihomo / Clash</option>
-            <option value="surge6">Surge 6</option>
-            <option value="surge5">Surge 5</option>
-            <option value="mixed">Base64 订阅</option>
-            <option value="auto">自动识别</option>
-          </select>
-        </div>
+        <div class="form-control"><select id="targetSelect">
+          <option value="mihomo" selected>mihomo / Clash</option><option value="surge6">Surge 6</option><option value="surge5">Surge 5</option><option value="mixed">Base64 订阅</option><option value="auto">自动识别</option>
+        </select></div>
       </div>
-
       <div class="form-row center" id="templateRow">
         <label class="form-label" for="templateSelect">规则模板</label>
-        <div class="form-control">
-          <select id="templateSelect">
-            <option value="balanced" selected>精简分流</option>
-            <option value="region">地区分组</option>
-            <option value="whitelist">纯净白名单</option>
-            <option value="minimal">极简零依赖</option>
-          </select>
-        </div>
+        <div class="form-control"><select id="templateSelect">
+          <option value="balanced" selected>精简分流</option><option value="region">地区分组</option><option value="whitelist">纯净白名单</option><option value="minimal">极简零依赖</option>
+        </select></div>
       </div>
-
       <div id="advancedFields" hidden>
         <div class="form-row">
           <label class="form-label" for="baseInput">后端地址</label>
-          <div class="form-control">
-            <input type="text" id="baseInput" class="mono" spellcheck="false" autocomplete="off" placeholder="自定义后端地址">
-            <div class="field-error" id="baseError" hidden></div>
-          </div>
+          <div class="form-control"><input type="text" id="baseInput" class="mono" spellcheck="false" autocomplete="off" placeholder="自定义后端地址"><div class="field-error" id="baseError" hidden></div></div>
         </div>
-
         <div class="form-row center">
           <span class="form-label">输出模式</span>
-          <div class="form-control">
-            <div class="radio-row" role="radiogroup" aria-label="输出模式">
-              <label class="radio-label"><input type="radio" name="outputMode" value="full" checked>完整配置</label>
-              <label class="radio-label"><input type="radio" name="outputMode" value="list">节点列表</label>
-            </div>
-          </div>
+          <div class="form-control"><div class="radio-row" role="radiogroup" aria-label="输出模式">
+            <label class="radio-label"><input type="radio" name="outputMode" value="full" checked>完整配置</label>
+            <label class="radio-label"><input type="radio" name="outputMode" value="list">节点列表</label>
+          </div></div>
         </div>
-
         <div class="form-row">
           <label class="form-label" for="filenameInput">订阅参数</label>
-          <div class="form-control">
-            <div class="inline-pair">
-              <select id="intervalInput" aria-label="更新间隔">
-                <option value="86400" selected>更新间隔：24 小时</option>
-                <option value="3600">更新间隔：1 小时</option>
-                <option value="21600">更新间隔：6 小时</option>
-                <option value="43200">更新间隔：12 小时</option>
-                <option value="0">不设置更新间隔</option>
-              </select>
-              <input type="text" id="filenameInput" spellcheck="false" autocomplete="off" placeholder="自定义文件名">
-            </div>
-          </div>
+          <div class="form-control"><div class="inline-pair">
+            <select id="intervalInput" aria-label="更新间隔"><option value="86400" selected>更新间隔：24 小时</option><option value="3600">更新间隔：1 小时</option><option value="21600">更新间隔：6 小时</option><option value="43200">更新间隔：12 小时</option><option value="0">不设置更新间隔</option></select>
+            <input type="text" id="filenameInput" spellcheck="false" autocomplete="off" placeholder="自定义文件名">
+          </div></div>
         </div>
-
-        <div class="form-row">
-          <label class="form-label" for="includeInput">包含节点</label>
-          <div class="form-control">
-            <textarea id="includeInput" class="mono filter-textarea" spellcheck="false" placeholder="包含正则，每行一条"></textarea>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <label class="form-label" for="excludeInput">排除节点</label>
-          <div class="form-control">
-            <textarea id="excludeInput" class="mono filter-textarea" spellcheck="false" placeholder="排除正则，每行一条"></textarea>
-          </div>
-        </div>
-
+        <div class="form-row"><label class="form-label" for="includeInput">包含节点</label><div class="form-control"><textarea id="includeInput" class="mono filter-textarea" spellcheck="false" placeholder="包含正则，每行一条"></textarea></div></div>
+        <div class="form-row"><label class="form-label" for="excludeInput">排除节点</label><div class="form-control"><textarea id="excludeInput" class="mono filter-textarea" spellcheck="false" placeholder="排除正则，每行一条"></textarea></div></div>
         <div class="form-row center">
           <span class="form-label">更多选项</span>
-          <div class="form-control">
-            <div class="radio-row">
-              <label class="check-label"><input type="checkbox" id="skipFailedInput">跳过失败源</label>
-              <label class="check-label" id="strictWrap"><input type="checkbox" id="strictInput" checked>Surge 严格托管</label>
-            </div>
-          </div>
+          <div class="form-control"><div class="radio-row">
+            <label class="check-label"><input type="checkbox" id="skipFailedInput">跳过失败源</label>
+            <label class="check-label" id="strictWrap"><input type="checkbox" id="strictInput" checked>Surge 严格托管</label>
+          </div></div>
         </div>
       </div>
-
       <hr class="divider">
-
       <div class="form-row">
         <label class="form-label" for="subUrlOutput">定制订阅</label>
-        <div class="form-control">
-          <div class="input-group">
-            <input type="text" id="subUrlOutput" class="mono" readonly placeholder="自动生成订阅链接">
-            <button type="button" class="btn btn-primary" id="copyLinkBtn" disabled>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2"/></svg>
-              <span>复制</span>
-            </button>
-          </div>
-        </div>
+        <div class="form-control"><div class="input-group">
+          <input type="text" id="subUrlOutput" class="mono" readonly placeholder="自动生成订阅链接">
+          <button type="button" class="btn btn-primary" id="copyLinkBtn" disabled><span>复制</span></button>
+        </div></div>
       </div>
-
       <div class="form-row center">
         <span class="form-label" aria-hidden="true"></span>
-        <div class="form-control">
-          <div class="actions-grid">
-            <button type="button" class="btn btn-outline" id="testPreviewBtn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>测试并预览</span>
-            </button>
-            <button type="button" class="btn" id="importClashBtn" disabled>导入 Clash</button>
-            <button type="button" class="btn" id="importSurgeBtn" disabled>导入 Surge</button>
-          </div>
-        </div>
+        <div class="form-control"><div class="actions-grid">
+          <button type="button" class="btn btn-outline" id="testPreviewBtn"><span>测试并预览</span></button>
+          <button type="button" class="btn" id="importClashBtn" disabled>导入 Clash</button>
+          <button type="button" class="btn" id="importSurgeBtn" disabled>导入 Surge</button>
+        </div></div>
       </div>
     </div>
   </section>
-
   <section class="card" id="resultCard" hidden aria-labelledby="resultTitle">
-    <header class="card-header">
-      <h2 class="brand-title" id="resultTitle">转换预览</h2>
-      <span class="meta" id="resultMeta"></span>
-    </header>
+    <header class="card-header"><h2 class="brand-title" id="resultTitle">转换预览</h2><span class="meta" id="resultMeta"></span></header>
     <div class="card-body">
       <div class="kpi-strip" aria-live="polite">
-        <div class="kpi-item success">
-          <div class="kpi-label">导出节点</div>
-          <div class="kpi-value" id="statConverted">—</div>
-        </div>
-        <div class="kpi-item warn">
-          <div class="kpi-label">跳过节点</div>
-          <div class="kpi-value" id="statSkipped">—</div>
-        </div>
-        <div class="kpi-item">
-          <div class="kpi-label">降级参数</div>
-          <div class="kpi-value" id="statDegraded">—</div>
-        </div>
+        <div class="kpi-item success"><div class="kpi-label">导出节点</div><div class="kpi-value" id="statConverted">—</div></div>
+        <div class="kpi-item warn"><div class="kpi-label">跳过节点</div><div class="kpi-value" id="statSkipped">—</div></div>
+        <div class="kpi-item"><div class="kpi-label">降级参数</div><div class="kpi-value" id="statDegraded">—</div></div>
       </div>
-
       <div class="userinfo-bar" id="userInfoBox" hidden></div>
-
       <div class="result-bar">
         <span class="mono" id="fileNameLabel">mihomo.yaml</span>
-        <div class="header-actions">
-          <button type="button" class="btn btn-sm" id="copyBtn">复制配置</button>
-          <button type="button" class="btn btn-sm btn-primary" id="downloadBtn">下载配置</button>
-        </div>
+        <div class="header-actions"><button type="button" class="btn btn-sm" id="copyBtn">复制配置</button><button type="button" class="btn btn-sm btn-primary" id="downloadBtn">下载配置</button></div>
       </div>
       <pre class="code-preview" tabindex="0"><code id="previewCode"></code></pre>
     </div>
   </section>
 </main>
-
 <script>
 (function () {
   'use strict';
-
-  var linkInput = document.getElementById('linkInput');
-  var targetSelect = document.getElementById('targetSelect');
-  var templateRow = document.getElementById('templateRow');
-  var templateSelect = document.getElementById('templateSelect');
-  var advancedFields = document.getElementById('advancedFields');
-  var baseInput = document.getElementById('baseInput');
-  var baseError = document.getElementById('baseError');
-  var intervalInput = document.getElementById('intervalInput');
-  var filenameInput = document.getElementById('filenameInput');
-  var includeInput = document.getElementById('includeInput');
-  var excludeInput = document.getElementById('excludeInput');
-  var skipFailedInput = document.getElementById('skipFailedInput');
-  var strictInput = document.getElementById('strictInput');
-  var strictWrap = document.getElementById('strictWrap');
-  var linkCount = document.getElementById('linkCount');
-  var clearLinkBtn = document.getElementById('clearLinkBtn');
-  var subUrlOutput = document.getElementById('subUrlOutput');
-  var copyLinkBtn = document.getElementById('copyLinkBtn');
-  var importClashBtn = document.getElementById('importClashBtn');
-  var importSurgeBtn = document.getElementById('importSurgeBtn');
-  var testPreviewBtn = document.getElementById('testPreviewBtn');
-  var errorBox = document.getElementById('errorBox');
-  var errorTitle = document.getElementById('errorTitle');
-  var errorDetail = document.getElementById('errorDetail');
-  var resultCard = document.getElementById('resultCard');
-  var resultMeta = document.getElementById('resultMeta');
-  var statConverted = document.getElementById('statConverted');
-  var statSkipped = document.getElementById('statSkipped');
-  var statDegraded = document.getElementById('statDegraded');
-  var userInfoBox = document.getElementById('userInfoBox');
-  var fileNameLabel = document.getElementById('fileNameLabel');
-  var previewCode = document.getElementById('previewCode');
-  var copyBtn = document.getElementById('copyBtn');
-  var downloadBtn = document.getElementById('downloadBtn');
-  var themeBtn = document.getElementById('themeBtn');
-
-  var currentSubUrl = '';
-  var currentConfig = '';
-  var currentFilename = 'mihomo.yaml';
-  var inFlight = false;
+  var linkInput = document.getElementById('linkInput'), targetSelect = document.getElementById('targetSelect'), templateRow = document.getElementById('templateRow'), templateSelect = document.getElementById('templateSelect'), advancedFields = document.getElementById('advancedFields'), baseInput = document.getElementById('baseInput'), baseError = document.getElementById('baseError'), intervalInput = document.getElementById('intervalInput'),
+    filenameInput = document.getElementById('filenameInput'), includeInput = document.getElementById('includeInput'), excludeInput = document.getElementById('excludeInput'), skipFailedInput = document.getElementById('skipFailedInput'), strictInput = document.getElementById('strictInput'), strictWrap = document.getElementById('strictWrap'), linkCount = document.getElementById('linkCount'), clearLinkBtn = document.getElementById('clearLinkBtn'),
+    subUrlOutput = document.getElementById('subUrlOutput'), copyLinkBtn = document.getElementById('copyLinkBtn'), importClashBtn = document.getElementById('importClashBtn'), importSurgeBtn = document.getElementById('importSurgeBtn'), testPreviewBtn = document.getElementById('testPreviewBtn'), errorBox = document.getElementById('errorBox'), errorTitle = document.getElementById('errorTitle'), errorDetail = document.getElementById('errorDetail'),
+    resultCard = document.getElementById('resultCard'), resultMeta = document.getElementById('resultMeta'), statConverted = document.getElementById('statConverted'), statSkipped = document.getElementById('statSkipped'), statDegraded = document.getElementById('statDegraded'), userInfoBox = document.getElementById('userInfoBox'), fileNameLabel = document.getElementById('fileNameLabel'), previewCode = document.getElementById('previewCode'),
+    copyBtn = document.getElementById('copyBtn'), downloadBtn = document.getElementById('downloadBtn'), themeBtn = document.getElementById('themeBtn');
+  var currentSubUrl = '', currentConfig = '', currentFilename = 'mihomo.yaml', inFlight = false;
   var copyTimers = typeof WeakMap === 'function' ? new WeakMap() : null;
-
   function initTheme() {
-    var saved = null;
-    try { saved = localStorage.getItem('subconverter-theme'); } catch (e) {}
-    if (saved === 'dark' || saved === 'light') {
-      document.documentElement.setAttribute('data-theme', saved);
-    }
     themeBtn.addEventListener('click', function () {
-      var explicit = document.documentElement.getAttribute('data-theme');
-      var isDark = explicit
-        ? explicit === 'dark'
-        : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      var next = isDark ? 'light' : 'dark';
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       try { localStorage.setItem('subconverter-theme', next); } catch (e) {}
     });
   }
-
-  function parseLines(raw) {
-    return raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-  }
-
-  function parseSourceUrls(raw) {
-    return raw.split(/[\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-  }
-
+  function parseLines(raw) { return raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean); }
+  function parseSourceUrls(raw) { return raw.split(/[\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean); }
   function getTargetSpec() {
     var val = targetSelect.value;
     if (val === 'surge6') return { target: 'surge', ver: '6' };
@@ -700,23 +237,18 @@ input.is-invalid { border-color: var(--danger); }
     if (val === 'auto') return { target: 'auto', ver: '' };
     return { target: 'mihomo', ver: '' };
   }
-
   function isListMode() {
     var checked = document.querySelector('input[name="outputMode"]:checked');
     return !!checked && checked.value === 'list';
   }
-
   function defaultFilename(spec) {
     if (filenameInput.value.trim()) return filenameInput.value.trim();
     if (spec.target === 'surge') {
-      return isListMode()
-        ? (spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list')
-        : (spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf');
+      return isListMode() ? (spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list') : (spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf');
     }
     if (spec.target === 'mixed') return 'sub.txt';
     return isListMode() ? 'mihomo-proxies.yaml' : 'mihomo.yaml';
   }
-
   function validateBase(rawBase) {
     var trimmed = rawBase.trim();
     var base = trimmed || window.location.origin;
@@ -726,47 +258,34 @@ input.is-invalid { border-color: var(--danger); }
       if (u.search || u.hash || u.username || u.password) return { ok: false, base: '', isCustom: false };
       var normalized = u.origin + u.pathname.replace(/\/+$/, '');
       return { ok: true, base: normalized, isCustom: !!trimmed && normalized !== window.location.origin };
-    } catch (e) {
-      return { ok: false, base: '', isCustom: false };
-    }
+    } catch (e) { return { ok: false, base: '', isCustom: false }; }
   }
-
   function buildLinkParams(urls, spec) {
     var params = new URLSearchParams();
     params.append('target', spec.target);
     if (spec.ver) params.append('ver', spec.ver);
     urls.forEach(function (u) { params.append('url', u); });
     if (isListMode()) params.append('list', 'true');
-    if (!isListMode() && spec.target !== 'mixed' && templateSelect.value && templateSelect.value !== 'balanced') {
-      params.append('template', templateSelect.value);
-    }
+    if (!isListMode() && spec.target !== 'mixed' && templateSelect.value && templateSelect.value !== 'balanced') params.append('template', templateSelect.value);
     if (intervalInput.value !== '0') params.append('interval', intervalInput.value);
     if (spec.target === 'surge' && !isListMode() && !strictInput.checked) params.append('strict', 'false');
-    var fname = filenameInput.value.trim();
-    if (fname) params.append('filename', fname);
+    if (filenameInput.value.trim()) params.append('filename', filenameInput.value.trim());
     parseLines(includeInput.value).forEach(function (line) { params.append('include', line); });
     parseLines(excludeInput.value).forEach(function (line) { params.append('exclude', line); });
     if (skipFailedInput.checked) params.append('skip_failed', 'true');
     return params;
   }
-
   function updateSubUrl() {
-    var urls = parseSourceUrls(linkInput.value);
-    var spec = getTargetSpec();
-    var listMode = isListMode();
-    var baseCheck = validateBase(baseInput.value);
-
+    var urls = parseSourceUrls(linkInput.value), spec = getTargetSpec(), listMode = isListMode(), baseCheck = validateBase(baseInput.value);
     linkCount.textContent = urls.length + ' 个链接';
     templateRow.hidden = listMode || spec.target === 'mixed';
     strictWrap.hidden = spec.target !== 'surge' || listMode;
     baseInput.classList.toggle('is-invalid', !baseCheck.ok);
     baseError.hidden = baseCheck.ok;
     baseError.textContent = baseCheck.ok ? '' : '请输入有效的后端地址';
-
     var canUse = urls.length > 0 && baseCheck.ok;
     currentSubUrl = canUse ? baseCheck.base + '/sub?' + buildLinkParams(urls, spec).toString() : '';
     subUrlOutput.value = currentSubUrl;
-
     var canClash = canUse && !listMode && (spec.target === 'mihomo' || spec.target === 'auto');
     var canSurge = canUse && !listMode && (spec.target === 'surge' || spec.target === 'auto');
     copyLinkBtn.disabled = !canUse;
@@ -775,20 +294,13 @@ input.is-invalid { border-color: var(--danger); }
     importClashBtn.classList.toggle('btn-outline', canClash);
     importSurgeBtn.classList.toggle('btn-outline', canSurge);
   }
-
   function showError(title, detail) {
     errorTitle.textContent = title;
     errorDetail.textContent = detail || '';
     errorBox.hidden = false;
     errorBox.focus();
   }
-
-  function clearError() {
-    errorBox.hidden = true;
-    errorTitle.textContent = '';
-    errorDetail.textContent = '';
-  }
-
+  function clearError() { errorBox.hidden = true; errorTitle.textContent = ''; errorDetail.textContent = ''; }
   function extractErrorMessage(text, status) {
     if (!text) return 'HTTP ' + status;
     try {
@@ -800,7 +312,6 @@ input.is-invalid { border-color: var(--danger); }
     } catch (e) {}
     return text.length > 800 ? text.slice(0, 800) + '…' : text;
   }
-
   function formatBytes(n) {
     if (!isFinite(n) || n <= 0) return '0 B';
     var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
@@ -808,32 +319,19 @@ input.is-invalid { border-color: var(--danger); }
     var val = n / Math.pow(1024, idx);
     return (idx === 0 ? Math.round(val) : val.toFixed(2)) + ' ' + units[idx];
   }
-
   function renderUserInfo(rawHeader) {
     userInfoBox.textContent = '';
-    if (!rawHeader) {
-      userInfoBox.hidden = true;
-      return;
-    }
+    userInfoBox.hidden = true;
+    if (!rawHeader) return;
     var info = {};
     rawHeader.split(';').forEach(function (part) {
       var idx = part.indexOf('=');
       if (idx > 0) info[part.slice(0, idx).trim().toLowerCase()] = part.slice(idx + 1).trim();
     });
-    if (!('upload' in info || 'download' in info || 'total' in info || 'expire' in info)) {
-      userInfoBox.hidden = true;
-      return;
-    }
-    var used = (Number(info.upload) || 0) + (Number(info.download) || 0);
-    var total = Number(info.total) || 0;
-    var expire = Number(info.expire) || 0;
-    [
-      ['已用', formatBytes(used)],
-      ['总量', total > 0 ? formatBytes(total) : '不限'],
-      ['到期', expire > 0 ? new Date(expire * 1000).toLocaleString('zh-CN') : '长期有效']
-    ].forEach(function (pair) {
-      var span = document.createElement('span');
-      var strong = document.createElement('strong');
+    if (!('upload' in info || 'download' in info || 'total' in info || 'expire' in info)) return;
+    var used = (Number(info.upload) || 0) + (Number(info.download) || 0), total = Number(info.total) || 0, expire = Number(info.expire) || 0;
+    [['已用', formatBytes(used)], ['总量', total > 0 ? formatBytes(total) : '不限'], ['到期', expire > 0 ? new Date(expire * 1000).toLocaleString('zh-CN') : '长期有效']].forEach(function (pair) {
+      var span = document.createElement('span'), strong = document.createElement('strong');
       strong.textContent = pair[1];
       span.textContent = pair[0] + ' ';
       span.appendChild(strong);
@@ -841,7 +339,6 @@ input.is-invalid { border-color: var(--danger); }
     });
     userInfoBox.hidden = false;
   }
-
   function renderResult(headers, bodyText, label) {
     currentConfig = bodyText;
     currentFilename = defaultFilename(getTargetSpec());
@@ -850,46 +347,27 @@ input.is-invalid { border-color: var(--danger); }
     statDegraded.textContent = headers.get('X-Degraded-Params') || '0';
     renderUserInfo(headers.get('Subscription-UserInfo'));
     fileNameLabel.textContent = currentFilename;
-    var parts = [label, new Blob([bodyText]).size + ' 字节'];
-    var bad = headers.get('X-Bad-Lines');
+    var parts = [label, new Blob([bodyText]).size + ' 字节'], bad = headers.get('X-Bad-Lines');
     if (bad && bad !== '0') parts.push('跳过坏行 ' + bad);
     resultMeta.textContent = parts.join(' · ');
     previewCode.textContent = bodyText || '(空响应)';
     resultCard.hidden = false;
     resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-
   async function testAndPreview() {
     if (inFlight) return;
     clearError();
-    var urls = parseSourceUrls(linkInput.value);
-    if (!urls.length) {
-      showError('请输入订阅链接', '');
-      linkInput.focus();
-      return;
-    }
-    var baseCheck = validateBase(baseInput.value);
-    if (!baseCheck.ok) {
-      showError('后端地址无效', '');
-      baseInput.focus();
-      return;
-    }
-    var spec = getTargetSpec();
-    var reqPath = '/sub?' + buildLinkParams(urls, spec).toString();
+    var urls = parseSourceUrls(linkInput.value), baseCheck = validateBase(baseInput.value);
+    if (!urls.length) { showError('请输入订阅链接', ''); linkInput.focus(); return; }
+    if (!baseCheck.ok) { showError('后端地址无效', ''); baseInput.focus(); return; }
     inFlight = true;
     testPreviewBtn.disabled = true;
     testPreviewBtn.querySelector('span').textContent = '拉取中…';
-
     try {
-      var resp = await fetch(reqPath, { method: 'GET' });
+      var resp = await fetch('/sub?' + buildLinkParams(urls, getTargetSpec()).toString(), { method: 'GET' });
       var bodyText = await resp.text();
-      if (!resp.ok) {
-        showError('测试失败 · HTTP ' + resp.status, extractErrorMessage(bodyText, resp.status));
-        resultCard.hidden = true;
-        return;
-      }
-      var label = baseCheck.isCustom ? '当前站点预览' : '预览';
-      renderResult(resp.headers, bodyText, label);
+      if (!resp.ok) { showError('测试失败 · HTTP ' + resp.status, extractErrorMessage(bodyText, resp.status)); resultCard.hidden = true; return; }
+      renderResult(resp.headers, bodyText, baseCheck.isCustom ? '当前站点预览' : '预览');
     } catch (err) {
       showError('网络错误', (err && err.message) ? err.message : String(err));
     } finally {
@@ -898,16 +376,10 @@ input.is-invalid { border-color: var(--danger); }
       testPreviewBtn.querySelector('span').textContent = '测试并预览';
     }
   }
-
   async function copyText(text, btn, labelEl, defaultLabel) {
     if (!text) return;
     var ok = false;
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      }
-    } catch (e) {}
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
     if (!ok) {
       var helper = document.createElement('textarea');
       helper.value = text;
@@ -919,81 +391,38 @@ input.is-invalid { border-color: var(--danger); }
       try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(helper);
     }
-    if (!ok && btn === copyLinkBtn) {
-      subUrlOutput.focus();
-      subUrlOutput.select();
-    }
+    if (!ok && btn === copyLinkBtn) { subUrlOutput.focus(); subUrlOutput.select(); }
     labelEl.textContent = ok ? '已复制' : '复制失败';
     var prev = copyTimers ? copyTimers.get(btn) : null;
     if (prev) clearTimeout(prev);
     var next = setTimeout(function () { labelEl.textContent = defaultLabel; }, 1800);
     if (copyTimers) copyTimers.set(btn, next);
   }
-
   function downloadConfig() {
     if (!currentConfig) return;
     var mime = /\.ya?ml$/i.test(currentFilename) ? 'text/yaml;charset=utf-8' : 'text/plain;charset=utf-8';
-    var blob = new Blob([currentConfig], { type: mime });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = currentFilename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    var blob = new Blob([currentConfig], { type: mime }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = currentFilename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
-
   document.querySelectorAll('input[name="viewMode"]').forEach(function (radio) {
-    radio.addEventListener('change', function () {
-      advancedFields.hidden = radio.value !== 'advanced';
-    });
+    radio.addEventListener('change', function () { advancedFields.hidden = radio.value !== 'advanced'; });
   });
-
-  [linkInput, baseInput, filenameInput, includeInput, excludeInput].forEach(function (el) {
-    el.addEventListener('input', updateSubUrl);
-  });
-  [targetSelect, templateSelect, intervalInput, skipFailedInput, strictInput].forEach(function (el) {
-    el.addEventListener('change', updateSubUrl);
-  });
-  document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) {
-    radio.addEventListener('change', updateSubUrl);
-  });
-
-  clearLinkBtn.addEventListener('click', function () {
-    linkInput.value = '';
-    updateSubUrl();
-    clearError();
-    linkInput.focus();
-  });
-
+  [linkInput, baseInput, filenameInput, includeInput, excludeInput].forEach(function (n) { n.addEventListener('input', updateSubUrl); });
+  [targetSelect, templateSelect, intervalInput, skipFailedInput, strictInput].forEach(function (n) { n.addEventListener('change', updateSubUrl); });
+  document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) { radio.addEventListener('change', updateSubUrl); });
+  clearLinkBtn.addEventListener('click', function () { linkInput.value = ''; updateSubUrl(); clearError(); linkInput.focus(); });
   subUrlOutput.addEventListener('click', function () { subUrlOutput.select(); });
-  copyLinkBtn.addEventListener('click', function () {
-    copyText(currentSubUrl, copyLinkBtn, copyLinkBtn.querySelector('span'), '复制');
-  });
-  importClashBtn.addEventListener('click', function () {
-    if (currentSubUrl && !importClashBtn.disabled) {
-      window.location.href = 'clash://install-config?url=' + encodeURIComponent(currentSubUrl);
-    }
-  });
-  importSurgeBtn.addEventListener('click', function () {
-    if (currentSubUrl && !importSurgeBtn.disabled) {
-      window.location.href = 'surge:///install-config?url=' + encodeURIComponent(currentSubUrl);
-    }
-  });
+  copyLinkBtn.addEventListener('click', function () { copyText(currentSubUrl, copyLinkBtn, copyLinkBtn.querySelector('span'), '复制'); });
+  importClashBtn.addEventListener('click', function () { if (currentSubUrl && !importClashBtn.disabled) window.location.href = 'clash://install-config?url=' + encodeURIComponent(currentSubUrl); });
+  importSurgeBtn.addEventListener('click', function () { if (currentSubUrl && !importSurgeBtn.disabled) window.location.href = 'surge:///install-config?url=' + encodeURIComponent(currentSubUrl); });
   testPreviewBtn.addEventListener('click', testAndPreview);
-  copyBtn.addEventListener('click', function () {
-    copyText(currentConfig, copyBtn, copyBtn, '复制配置');
-  });
+  copyBtn.addEventListener('click', function () { copyText(currentConfig, copyBtn, copyBtn, '复制配置'); });
   downloadBtn.addEventListener('click', downloadConfig);
-
   document.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
-      ev.preventDefault();
-      testAndPreview();
-    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); testAndPreview(); }
   });
-
   initTheme();
   updateSubUrl();
 })();

@@ -6,100 +6,32 @@
 <meta name="color-scheme" content="light dark">
 <title>subconverter · Admin 管理后台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem('subconverter-theme'); } catch (e) {}
+  if (saved !== 'dark' && saved !== 'light') saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
 <style>
 :root {
   color-scheme: light;
-  --bg: #f4f6f9;
-  --surface: #ffffff;
-  --surface-subtle: #f8fafc;
-  --surface-hover: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-secondary: #334155;
-  --muted: #526071;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --accent-border: #bfdbfe;
-  --on-accent: #ffffff;
-  --success: #15803d;
-  --success-soft: #f0fdf4;
-  --success-border: #bbf7d0;
-  --warn: #b45309;
-  --warn-soft: #fffbeb;
-  --warn-border: #fde68a;
-  --danger: #dc2626;
-  --danger-soft: #fef2f2;
-  --danger-border: #fecaca;
-  --code-bg: #0f172a;
-  --code-fg: #e2e8f0;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 10px 32px rgba(15, 23, 42, 0.08);
-  --radius: 12px;
-  --radius-sm: 8px;
+  --bg: #f4f6f9; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-hover: #f1f5f9; --border: #e2e8f0; --border-strong: #cbd5e1;
+  --text: #0f172a; --text-secondary: #334155; --muted: #526071; --accent: #2563eb; --accent-hover: #1d4ed8; --accent-soft: #eff6ff; --accent-border: #bfdbfe; --on-accent: #ffffff;
+  --success: #15803d; --success-soft: #f0fdf4; --success-border: #bbf7d0; --warn: #b45309; --warn-soft: #fffbeb; --warn-border: #fde68a;
+  --danger: #dc2626; --danger-soft: #fef2f2; --danger-border: #fecaca; --code-bg: #0f172a; --code-fg: #e2e8f0;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04); --shadow-md: 0 10px 32px rgba(15, 23, 42, 0.08); --radius: 12px; --radius-sm: 8px;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
 }
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0b1120;
-    --surface: #111827;
-    --surface-subtle: #162032;
-    --surface-hover: #1e293b;
-    --border: #243044;
-    --border-strong: #3b4b63;
-    --text: #f1f5f9;
-    --text-secondary: #cbd5e1;
-    --muted: #94a3b8;
-    --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-soft: #172554;
-    --accent-border: #1e40af;
-    --success: #4ade80;
-    --success-soft: #052e16;
-    --success-border: #166534;
-    --warn: #fbbf24;
-    --warn-soft: #451a03;
-    --warn-border: #92400e;
-    --danger: #f87171;
-    --danger-soft: #450a0a;
-    --danger-border: #991b1b;
-    --code-bg: #0b1120;
-    --code-fg: #e2e8f0;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-    --shadow-md: 0 14px 40px rgba(0, 0, 0, 0.45);
-  }
-}
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-subtle: #162032;
-  --surface-hover: #1e293b;
-  --border: #243044;
-  --border-strong: #3b4b63;
-  --text: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --muted: #94a3b8;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-soft: #172554;
-  --accent-border: #1e40af;
-  --success: #4ade80;
-  --success-soft: #052e16;
-  --success-border: #166534;
-  --warn: #fbbf24;
-  --warn-soft: #451a03;
-  --warn-border: #92400e;
-  --danger: #f87171;
-  --danger-soft: #450a0a;
-  --danger-border: #991b1b;
-  --code-bg: #0b1120;
-  --code-fg: #e2e8f0;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 14px 40px rgba(0, 0, 0, 0.45);
+  --bg: #0b1120; --surface: #111827; --surface-subtle: #162032; --surface-hover: #1e293b; --border: #243044; --border-strong: #3b4b63;
+  --text: #f1f5f9; --text-secondary: #cbd5e1; --muted: #94a3b8; --accent: #3b82f6; --accent-hover: #2563eb; --accent-soft: #172554; --accent-border: #1e40af;
+  --success: #4ade80; --success-soft: #052e16; --success-border: #166534; --warn: #fbbf24; --warn-soft: #451a03; --warn-border: #92400e;
+  --danger: #f87171; --danger-soft: #450a0a; --danger-border: #991b1b; --code-bg: #0b1120; --code-fg: #e2e8f0;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25); --shadow-md: 0 14px 40px rgba(0, 0, 0, 0.45);
 }
 * { box-sizing: border-box; }
 html { font-size: 16px; -webkit-text-size-adjust: 100%; }
@@ -109,226 +41,102 @@ button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
-
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary);
-  font-weight: 500; font-size: 0.88rem; text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); font-weight: 500; font-size: 0.88rem; text-decoration: none; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); text-decoration: none; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
 .btn-danger-outline { border-color: var(--danger-border); color: var(--danger); background: var(--surface); }
-.btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
-.btn-sm { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; }
+.btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); } .btn-sm { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; }
 .btn-block { width: 100%; min-height: 44px; font-size: 0.95rem; }
-
-.topbar {
-  position: sticky; top: 0; z-index: 30;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
-}
-.topbar-inner {
-  max-width: 1240px; margin: 0 auto; padding: 11px 20px;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-}
+.topbar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.topbar-inner { max-width: 1240px; margin: 0 auto; padding: 11px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-mark {
-  width: 32px; height: 32px; border-radius: 8px; background: #2563eb; color: #fff;
-  display: inline-flex; align-items: center; justify-content: center;
-}
+.brand-mark { width: 32px; height: 32px; border-radius: 8px; background: #2563eb; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .brand-title { font-weight: 700; font-size: 1.02rem; }
-.brand-badge {
-  font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); margin-left: 6px;
-  vertical-align: middle;
-}
-.session-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); }
-.session-meta strong { color: var(--text); font-weight: 600; }
-.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-.container { max-width: 1240px; margin: 0 auto; padding: 22px 20px 48px; }
-
-.login-wrap {
-  min-height: calc(100vh - 140px); display: flex; align-items: center; justify-content: center; padding: 24px 16px;
-}
-.login-card {
-  width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 14px; box-shadow: var(--shadow-md); padding: 28px 28px 24px;
-}
-.login-icon {
-  width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft); color: var(--accent);
-  display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;
-}
+.brand-badge { font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); margin-left: 6px; vertical-align: middle; }
+.session-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); } .session-meta strong { color: var(--text); font-weight: 600; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .container { max-width: 1240px; margin: 0 auto; padding: 22px 20px 48px; }
+.login-wrap { min-height: calc(100vh - 140px); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.login-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-md); padding: 28px 28px 24px; }
+.login-icon { width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
 .login-card h1 { margin: 0 0 20px; font-size: 1.35rem; letter-spacing: -0.01em; }
-.field-label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; color: var(--text-secondary); }
-.field { margin-bottom: 16px; }
-input[type="text"], input[type="password"], input[type="number"], select {
-  width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.45;
-}
+.field-label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; color: var(--text-secondary); } .field { margin-bottom: 16px; }
+input[type="text"], input[type="password"], input[type="number"], select { width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.45; }
 input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
-.alert {
-  display: none; padding: 10px 12px; border-radius: var(--radius-sm);
-  font-size: 0.85rem; margin-bottom: 14px; word-break: break-word;
-}
-.alert.visible { display: block; }
+.alert { display: none; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; word-break: break-word; } .alert.visible { display: block; }
 .alert-error { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); }
 .alert-success { background: var(--success-soft); border: 1px solid var(--success-border); color: var(--success); }
-
-.tabs {
-  display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
-  overflow-x: auto; scrollbar-width: thin;
-}
-.tab {
-  background: transparent; border: none; border-bottom: 2px solid transparent;
-  padding: 10px 16px; font-size: 0.92rem; font-weight: 500; color: var(--muted);
-  white-space: nowrap; min-height: 44px; margin-bottom: -1px;
-}
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto; scrollbar-width: thin; }
+.tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 10px 16px; font-size: 0.92rem; font-weight: 500; color: var(--muted); white-space: nowrap; min-height: 44px; margin-bottom: -1px; }
 .tab:hover { color: var(--text); background: var(--surface-hover); border-radius: 8px 8px 0 0; }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-
-.card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow-sm); margin-bottom: 18px;
-}
-.card-head {
-  padding: 15px 20px; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-}
-.card-title { font-size: 0.98rem; font-weight: 600; margin: 0; }
-.card-sub { font-size: 0.8rem; color: var(--muted); margin: 2px 0 0; }
-.card-body { padding: 18px 20px; }
-
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); margin-bottom: 18px; }
+.card-head { padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-title { font-size: 0.98rem; font-weight: 600; margin: 0; } .card-sub { font-size: 0.8rem; color: var(--muted); margin: 2px 0 0; } .card-body { padding: 18px 20px; }
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-.kpi-card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 15px 16px; box-shadow: var(--shadow-sm); min-width: 0;
-}
+.kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 16px; box-shadow: var(--shadow-sm); min-width: 0; }
 .kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
 .kpi-value { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; word-break: break-word; }
 .kpi-detail { font-size: 0.76rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
-.kpi-card.ok .kpi-value { color: var(--success); }
-.kpi-card.warn .kpi-value { color: var(--warn); }
-.kpi-card.err .kpi-value { color: var(--danger); }
-
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.three-bars { display: grid; gap: 14px; }
+.kpi-card.ok .kpi-value { color: var(--success); } .kpi-card.warn .kpi-value { color: var(--warn); } .kpi-card.err .kpi-value { color: var(--danger); }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .three-bars { display: grid; gap: 14px; }
 .bar-row-head { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 6px; }
 .bar-track { height: 8px; background: var(--surface-hover); border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
-.bar-row:nth-child(2) .bar-fill { background: var(--success); }
-.bar-row:nth-child(3) .bar-fill { background: var(--warn); }
-
-.table-wrap { overflow-x: auto; }
+.bar-row:nth-child(2) .bar-fill { background: var(--success); } .bar-row:nth-child(3) .bar-fill { background: var(--warn); } .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-th {
-  text-align: left; font-weight: 600; color: var(--muted); font-size: 0.76rem;
-  padding: 9px 10px; background: var(--surface-subtle); border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.76rem; padding: 9px 10px; background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
 td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--text-secondary); vertical-align: top; }
 tr:last-child td { border-bottom: none; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.mono { font-family: var(--font-mono); }
-.key-cell { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text); word-break: break-all; }
-.empty-cell { color: var(--muted); text-align: center; padding: 22px 10px; }
-
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono { font-family: var(--font-mono); }
+.key-cell { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text); word-break: break-all; } .empty-cell { color: var(--muted); text-align: center; padding: 22px 10px; }
 .def-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .def-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
 .def-term { font-size: 0.75rem; color: var(--muted); margin-bottom: 3px; font-family: var(--font-mono); }
 .def-val { font-size: 0.88rem; font-weight: 500; word-break: break-all; font-family: var(--font-mono); }
-
-.badge {
-  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
-  font-size: 0.75rem; font-weight: 600; line-height: 1.4; white-space: nowrap;
-}
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .badge-ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
 .badge-off { background: var(--surface-hover); color: var(--muted); border: 1px solid var(--border-strong); }
-
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-.switch-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  background: var(--surface-subtle); cursor: pointer;
-}
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-subtle); cursor: pointer; }
 .switch-text strong { display: block; font-size: 0.88rem; color: var(--text); font-weight: 600; }
-.switch-text span { font-size: 0.76rem; color: var(--muted); }
 .switch-row input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
-
 .form-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-
 .log-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .log-toolbar label { font-size: 0.82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .log-toolbar select { width: auto; min-width: 96px; padding: 6px 10px; font-size: 0.84rem; min-height: 36px; }
 .log-check { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
 .log-check input { accent-color: var(--accent); width: 15px; height: 15px; }
-
-.log-list {
-  font-family: var(--font-mono); font-size: 0.8rem; background: var(--code-bg); color: var(--code-fg);
-  border-radius: var(--radius-sm); max-height: 640px; overflow: auto;
-}
-.log-row {
-  padding: 8px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.13);
-  display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; line-height: 1.5;
-}
+.log-list { font-family: var(--font-mono); font-size: 0.8rem; background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius-sm); max-height: 640px; overflow: auto; }
+.log-row { padding: 8px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.13); display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; line-height: 1.5; }
 .log-row:last-child { border-bottom: none; }
 .log-time { color: #94a3b8; white-space: nowrap; font-size: 0.76rem; padding-top: 1px; }
-.log-level {
-  font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-  min-width: 48px; text-align: center; letter-spacing: 0.03em; flex-shrink: 0;
-}
-.lvl-debug { background: #334155; color: #e2e8f0; }
-.lvl-info { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
-.lvl-warn { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
-.lvl-error { background: rgba(239, 68, 68, 0.26); color: #fca5a5; }
-.lvl-other { background: #475569; color: #f8fafc; }
+.log-level { font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; min-width: 48px; text-align: center; letter-spacing: 0.03em; flex-shrink: 0; }
+.lvl-debug { background: #334155; color: #e2e8f0; } .lvl-info { background: rgba(59, 130, 246, 0.24); color: #93c5fd; } .lvl-warn { background: rgba(245, 158, 11, 0.24); color: #fcd34d; } .lvl-error { background: rgba(239, 68, 68, 0.26); color: #fca5a5; } .lvl-other { background: #475569; color: #f8fafc; }
 .log-msg { color: #f1f5f9; font-weight: 500; word-break: break-word; min-width: 0; flex: 1 1 260px; }
 .log-fields { width: 100%; display: flex; flex-wrap: wrap; gap: 5px 12px; padding-left: 0; color: #cbd5e1; font-size: 0.76rem; }
-.log-kv { word-break: break-all; }
-.log-k { color: #7dd3fc; }
-.log-plain { color: #cbd5e1; word-break: break-all; white-space: pre-wrap; }
-.log-empty { padding: 28px 16px; text-align: center; color: #94a3b8; }
-
-.muted { color: var(--muted); font-size: 0.82rem; }
-
+.log-kv { word-break: break-all; } .log-k { color: #7dd3fc; } .log-plain { color: #cbd5e1; word-break: break-all; white-space: pre-wrap; }
+.log-empty { padding: 28px 16px; text-align: center; color: #94a3b8; } .muted { color: var(--muted); font-size: 0.82rem; }
 @media (max-width: 960px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .two-col { grid-template-columns: 1fr; }
-  .def-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two-col { grid-template-columns: 1fr; } .def-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
-  .container { padding: 16px 12px 36px; }
-  .topbar-inner { padding: 10px 12px; }
-  .session-meta { gap: 8px; width: 100%; }
-  .card-head, .card-body { padding-left: 14px; padding-right: 14px; }
-  .form-grid, .def-grid { grid-template-columns: 1fr; }
-  .kpi-grid { gap: 10px; }
-  .kpi-card { padding: 12px; }
-  .kpi-value { font-size: 1.3rem; }
-  .btn { min-height: 42px; }
-  .login-card { padding: 22px 20px 20px; }
+  .container { padding: 16px 12px 36px; } .topbar-inner { padding: 10px 12px; } .session-meta { gap: 8px; width: 100%; }
+  .card-head, .card-body { padding-left: 14px; padding-right: 14px; } .form-grid, .def-grid { grid-template-columns: 1fr; }
+  .kpi-grid { gap: 10px; } .kpi-card { padding: 12px; } .kpi-value { font-size: 1.3rem; } .btn { min-height: 42px; } .login-card { padding: 22px 20px 20px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
-}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
+      <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div><span class="brand-title">subconverter</span><span class="brand-badge">Admin</span></div>
     </div>
-    <div class="session-meta" id="sessionMeta" hidden>
-      <span>用户：<strong id="metaUser">-</strong></span>
-      <span>会话过期：<strong id="metaExpires">-</strong></span>
-    </div>
+    <div class="session-meta" id="sessionMeta" hidden><span>用户：<strong id="metaUser">-</strong></span><span>会话过期：<strong id="metaExpires">-</strong></span></div>
     <div class="topbar-actions" id="topbarActions">
       <a class="btn btn-sm" href="/">返回转换页</a>
       <button type="button" class="btn btn-sm" id="refreshBtn" hidden>手动刷新</button>
@@ -336,918 +144,374 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     </div>
   </div>
 </header>
-
 <div class="login-wrap" id="loginView" hidden>
   <form class="login-card" id="loginForm" novalidate>
-    <div class="login-icon" aria-hidden="true">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2"/></svg>
-    </div>
+    <div class="login-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2"/></svg></div>
     <h1>登录管理后台</h1>
-
     <div class="alert alert-error" id="loginError" role="alert"></div>
-
-    <div class="field">
-      <label class="field-label" for="usernameInput">用户名</label>
-      <input type="text" id="usernameInput" name="username" placeholder="请输入用户名" autocomplete="username" required spellcheck="false">
-    </div>
-    <div class="field">
-      <label class="field-label" for="passwordInput">密码</label>
-      <input type="password" id="passwordInput" name="password" autocomplete="current-password" placeholder="请输入密码" required>
-    </div>
+    <div class="field"><label class="field-label" for="usernameInput">用户名</label><input type="text" id="usernameInput" name="username" placeholder="请输入用户名" autocomplete="username" required spellcheck="false"></div>
+    <div class="field"><label class="field-label" for="passwordInput">密码</label><input type="password" id="passwordInput" name="password" autocomplete="current-password" placeholder="请输入密码" required></div>
     <button type="submit" class="btn btn-primary btn-block" id="loginBtn">登录</button>
   </form>
 </div>
-
 <main class="container" id="dashView" hidden>
   <div class="alert alert-success" id="pathOnceBanner" role="status">
     <div>后台路径首次登录提示（仅显示这一次，请手动保存，之后只能通过手动输入该路径进入后台）：</div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-      <code id="pathOnceValue" style="user-select:all;"></code>
-      <button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="dismissPathOnceBtn">知道了</button>
-    </div>
+    <div class="form-actions" style="margin-top:8px;"><code id="pathOnceValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button><button type="button" class="btn btn-sm" id="dismissPathOnceBtn">知道了</button></div>
   </div>
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
     <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
     <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
     <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">运行日志</button>
   </nav>
-
   <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
     <div class="alert alert-error" id="overviewError" role="alert"></div>
-
     <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">运行时长</div>
-        <div class="kpi-value" id="kpiUptime">-</div>
-        <div class="kpi-detail" id="kpiUptimeDetail">-</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">总请求</div>
-        <div class="kpi-value" id="kpiTotalReq">-</div>
-        <div class="kpi-detail" id="kpiMethodDetail">-</div>
-      </div>
-      <div class="kpi-card ok">
-        <div class="kpi-label">HTTP 2xx</div>
-        <div class="kpi-value" id="kpi2xx">-</div>
-        <div class="kpi-detail" id="kpi2xxRate">-</div>
-      </div>
-      <div class="kpi-card warn">
-        <div class="kpi-label">HTTP 4xx</div>
-        <div class="kpi-value" id="kpi4xx">-</div>
-      </div>
-      <div class="kpi-card err">
-        <div class="kpi-label">HTTP 5xx</div>
-        <div class="kpi-value" id="kpi5xx">-</div>
-      </div>
-      <div class="kpi-card ok">
-        <div class="kpi-label">导出节点</div>
-        <div class="kpi-value" id="kpiExported">-</div>
-      </div>
-      <div class="kpi-card warn">
-        <div class="kpi-label">跳过节点</div>
-        <div class="kpi-value" id="kpiSkipped">-</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">降级参数</div>
-        <div class="kpi-value" id="kpiDegraded">-</div>
-      </div>
+      <div class="kpi-card"><div class="kpi-label">运行时长</div><div class="kpi-value" id="kpiUptime">-</div><div class="kpi-detail" id="kpiUptimeDetail">-</div></div>
+      <div class="kpi-card"><div class="kpi-label">总请求</div><div class="kpi-value" id="kpiTotalReq">-</div><div class="kpi-detail" id="kpiMethodDetail">-</div></div>
+      <div class="kpi-card ok"><div class="kpi-label">HTTP 2xx</div><div class="kpi-value" id="kpi2xx">-</div><div class="kpi-detail" id="kpi2xxRate">-</div></div>
+      <div class="kpi-card warn"><div class="kpi-label">HTTP 4xx</div><div class="kpi-value" id="kpi4xx">-</div></div>
+      <div class="kpi-card err"><div class="kpi-label">HTTP 5xx</div><div class="kpi-value" id="kpi5xx">-</div></div>
+      <div class="kpi-card ok"><div class="kpi-label">导出节点</div><div class="kpi-value" id="kpiExported">-</div></div>
+      <div class="kpi-card warn"><div class="kpi-label">跳过节点</div><div class="kpi-value" id="kpiSkipped">-</div></div>
+      <div class="kpi-card"><div class="kpi-label">降级参数</div><div class="kpi-value" id="kpiDegraded">-</div></div>
     </div>
-
     <div class="card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">目标客户端分布</h2>
-          <p class="card-sub" id="targetDistSub">-</p>
-        </div>
-      </div>
+      <div class="card-head"><div><h2 class="card-title">目标客户端分布</h2><p class="card-sub" id="targetDistSub">-</p></div></div>
       <div class="card-body three-bars">
-        <div class="bar-row">
-          <div class="bar-row-head"><span>mihomo</span><strong id="tMihomoCount">0</strong></div>
-          <div class="bar-track"><div class="bar-fill" id="tMihomoBar" style="width:0%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-row-head"><span>Surge 6</span><strong id="tSurge6Count">0</strong></div>
-          <div class="bar-track"><div class="bar-fill" id="tSurge6Bar" style="width:0%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-row-head"><span>Surge 5</span><strong id="tSurge5Count">0</strong></div>
-          <div class="bar-track"><div class="bar-fill" id="tSurge5Bar" style="width:0%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-row-head"><span>Mixed / Base64</span><strong id="tMixedCount">0</strong></div>
-          <div class="bar-track"><div class="bar-fill" id="tMixedBar" style="width:0%"></div></div>
-        </div>
+        <div class="bar-row"><div class="bar-row-head"><span>mihomo</span><strong id="tMihomoCount">0</strong></div><div class="bar-track"><div class="bar-fill" id="tMihomoBar" style="width:0%"></div></div></div>
+        <div class="bar-row"><div class="bar-row-head"><span>Surge 6</span><strong id="tSurge6Count">0</strong></div><div class="bar-track"><div class="bar-fill" id="tSurge6Bar" style="width:0%"></div></div></div>
+        <div class="bar-row"><div class="bar-row-head"><span>Surge 5</span><strong id="tSurge5Count">0</strong></div><div class="bar-track"><div class="bar-fill" id="tSurge5Bar" style="width:0%"></div></div></div>
+        <div class="bar-row"><div class="bar-row-head"><span>Mixed / Base64</span><strong id="tMixedCount">0</strong></div><div class="bar-track"><div class="bar-fill" id="tMixedBar" style="width:0%"></div></div></div>
       </div>
     </div>
-
     <div class="two-col">
-      <div class="card">
-        <div class="card-head"><h2 class="card-title">跳过原因分布</h2><span class="muted" id="skippedTotalLabel"></span></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead>
-            <tbody id="skippedReasonsBody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2 class="card-title">降级原因分布</h2><span class="muted" id="degradedTotalLabel"></span></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead>
-            <tbody id="degradedReasonsBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <div class="card"><div class="card-head"><h2 class="card-title">跳过原因分布</h2><span class="muted" id="skippedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="skippedReasonsBody"></tbody></table></div></div>
+      <div class="card"><div class="card-head"><h2 class="card-title">降级原因分布</h2><span class="muted" id="degradedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="degradedReasonsBody"></tbody></table></div></div>
     </div>
   </section>
-
   <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
     <div class="alert" id="configFeedback" role="status"></div>
-
     <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">启动配置</h2>
-        <span class="badge badge-off" id="envBadge">未加载</span>
-      </div>
-      <div class="card-body">
-        <div class="def-grid" id="readonlyGrid">
-          <div class="def-item"><div class="def-term">env_file</div><div class="def-val" id="roEnvFile">-</div></div>
-          <div class="def-item"><div class="def-term">last_reloaded_at</div><div class="def-val" id="roLastReloaded">-</div></div>
-          <div class="def-item"><div class="def-term">addr</div><div class="def-val" id="roAddr">-</div></div>
-          <div class="def-item"><div class="def-term">log_dir</div><div class="def-val" id="roLogDir">-</div></div>
-          <div class="def-item"><div class="def-term">admin_enabled</div><div class="def-val" id="roAdminEnabled">-</div></div>
-          <div class="def-item"><div class="def-term">admin_path</div><div class="def-val" id="roAdminPath">-</div></div>
-          <div class="def-item"><div class="def-term">admin_user</div><div class="def-val" id="roAdminUser">-</div></div>
-          <div class="def-item"><div class="def-term">admin_session_ttl</div><div class="def-val" id="roSessionTtl">-</div></div>
+      <div class="card-head"><h2 class="card-title">启动配置</h2><span class="badge badge-off" id="envBadge">未加载</span></div>
+      <div class="card-body"><div class="def-grid" id="readonlyGrid">
+        <div class="def-item"><div class="def-term">env_file</div><div class="def-val" id="roEnvFile">-</div></div>
+        <div class="def-item"><div class="def-term">last_reloaded_at</div><div class="def-val" id="roLastReloaded">-</div></div>
+        <div class="def-item"><div class="def-term">addr</div><div class="def-val" id="roAddr">-</div></div>
+        <div class="def-item"><div class="def-term">log_dir</div><div class="def-val" id="roLogDir">-</div></div>
+        <div class="def-item"><div class="def-term">admin_enabled</div><div class="def-val" id="roAdminEnabled">-</div></div>
+        <div class="def-item"><div class="def-term">admin_path</div><div class="def-val" id="roAdminPath">-</div></div>
+        <div class="def-item"><div class="def-term">admin_user</div><div class="def-val" id="roAdminUser">-</div></div>
+        <div class="def-item"><div class="def-term">admin_session_ttl</div><div class="def-val" id="roSessionTtl">-</div></div>
+      </div></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2 class="card-title">运行策略</h2></div>
+      <div class="card-body"><form id="configForm" novalidate>
+        <div class="form-grid">
+          <div><label class="field-label" for="cfgLogLevel">日志级别</label><select id="cfgLogLevel"><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></select></div>
+          <div><div class="field-label">允许 GET 拉取</div><label class="switch-row" for="cfgAllowGet"><div class="switch-text"><strong id="allowGetText">开启</strong></div><input type="checkbox" id="cfgAllowGet"></label></div>
+          <div><label class="field-label" for="cfgMaxBody">最大请求体积 (MB)</label><input type="number" id="cfgMaxBody" min="1" max="100" step="1" required></div>
+          <div><label class="field-label" for="cfgFetchTimeout">上游拉取超时 (秒)</label><input type="number" id="cfgFetchTimeout" min="1" max="120" step="1" required></div>
         </div>
-      </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveConfigBtn">保存策略</button><button type="button" class="btn" id="reloadEnvBtn">重新加载 .env</button></div>
+      </form></div>
     </div>
-
     <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">运行策略</h2>
-      </div>
-      <div class="card-body">
-        <form id="configForm" novalidate>
-          <div class="form-grid">
-            <div>
-              <label class="field-label" for="cfgLogLevel">日志级别</label>
-              <select id="cfgLogLevel">
-                <option value="debug">debug</option>
-                <option value="info">info</option>
-                <option value="warn">warn</option>
-                <option value="error">error</option>
-              </select>
-            </div>
-
-            <div>
-              <div class="field-label">允许 GET 拉取</div>
-              <label class="switch-row" for="cfgAllowGet">
-                <div class="switch-text">
-                  <strong id="allowGetText">开启</strong>
-                </div>
-                <input type="checkbox" id="cfgAllowGet">
-              </label>
-            </div>
-
-            <div>
-              <label class="field-label" for="cfgMaxBody">最大请求体积 (MB)</label>
-              <input type="number" id="cfgMaxBody" min="1" max="100" step="1" required>
-            </div>
-
-            <div>
-              <label class="field-label" for="cfgFetchTimeout">上游拉取超时 (秒)</label>
-              <input type="number" id="cfgFetchTimeout" min="1" max="120" step="1" required>
-            </div>
-          </div>
-
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="saveConfigBtn">保存策略</button>
-            <button type="button" class="btn" id="reloadEnvBtn">重新加载 .env</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">后台入口与凭证</h2>
-      </div>
+      <div class="card-head"><h2 class="card-title">后台入口与凭证</h2></div>
       <div class="card-body">
         <form id="adminPathForm" novalidate>
-          <div class="field">
-            <label class="field-label" for="adminPathInput">修改后台路径（立即生效，并尝试写入 .env 固定）</label>
-            <input type="text" id="adminPathInput" placeholder="/例如 my-secret-entry" required spellcheck="false" autocomplete="off">
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button>
-          </div>
+          <div class="field"><label class="field-label" for="adminPathInput">修改后台路径（立即生效，并尝试写入 .env 固定）</label><input type="text" id="adminPathInput" placeholder="/例如 my-secret-entry" required spellcheck="false" autocomplete="off"></div>
+          <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button></div>
         </form>
         <hr style="border:0;border-top:1px solid var(--border);margin:18px 0;">
         <p class="muted" style="margin:0 0 12px;">后台密码仅保存在内存中且不可回查。重置后旧密码与当前所有会话立即失效，新密码仅显示这一次。</p>
         <button type="button" class="btn btn-danger-outline" id="resetPasswordBtn">重置后台密码</button>
         <div class="alert alert-success" id="resetPassBox" role="status" style="margin-top:14px;">
           <div>新后台密码（仅此一次显示，关闭后不再出现，请立即复制保存）：</div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
-            <code id="resetPassValue" style="user-select:all;"></code>
-            <button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button>
-            <button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button>
-          </div>
+          <div class="form-actions" style="margin-top:8px;"><code id="resetPassValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button></div>
         </div>
       </div>
     </div>
   </section>
-
   <section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
     <div class="card">
       <div class="card-head">
         <h2 class="card-title">运行日志</h2>
         <div class="log-toolbar">
-          <label for="logLevel">级别
-            <select id="logLevel">
-              <option value="ALL">ALL</option>
-              <option value="DEBUG">DEBUG</option>
-              <option value="INFO">INFO</option>
-              <option value="WARN">WARN</option>
-              <option value="ERROR">ERROR</option>
-            </select>
-          </label>
-          <label for="logLimit">条数
-            <select id="logLimit">
-              <option value="50">50</option>
-              <option value="100" selected>100</option>
-              <option value="200">200</option>
-              <option value="500">500</option>
-            </select>
-          </label>
+          <label for="logLevel">级别 <select id="logLevel"><option value="ALL">ALL</option><option value="DEBUG">DEBUG</option><option value="INFO">INFO</option><option value="WARN">WARN</option><option value="ERROR">ERROR</option></select></label>
+          <label for="logLimit">条数 <select id="logLimit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
           <label class="log-check"><input type="checkbox" id="logAuto">自动刷新</label>
           <button type="button" class="btn btn-sm btn-primary" id="logRefreshBtn">刷新日志</button>
         </div>
       </div>
-      <div class="card-body">
-        <div class="muted" id="logMeta" style="margin-bottom:10px;">尚未加载日志</div>
-        <div class="log-list" id="logList" role="log" aria-live="polite" aria-label="运行日志列表"></div>
-      </div>
+      <div class="card-body"><div class="muted" id="logMeta" style="margin-bottom:10px;">尚未加载日志</div><div class="log-list" id="logList" role="log" aria-live="polite" aria-label="运行日志列表"></div></div>
     </div>
   </section>
 </main>
-
 <script>
 (function () {
-  'use strict';
-
-  var loginView = document.getElementById('loginView');
-  var dashView = document.getElementById('dashView');
-  var loginForm = document.getElementById('loginForm');
-  var loginBtn = document.getElementById('loginBtn');
-  var loginError = document.getElementById('loginError');
-  var usernameInput = document.getElementById('usernameInput');
-  var passwordInput = document.getElementById('passwordInput');
-  var sessionMeta = document.getElementById('sessionMeta');
-  var metaUser = document.getElementById('metaUser');
-  var metaExpires = document.getElementById('metaExpires');
-  var refreshBtn = document.getElementById('refreshBtn');
-  var logoutBtn = document.getElementById('logoutBtn');
-
-  var currentTab = 'overview';
-  var authEpoch = 0;
-  var currentConfig = null;
-  var logTimer = null;
-  var overviewTimer = null;
-
+  'use strict'; var loginView = document.getElementById('loginView'), dashView = document.getElementById('dashView');
+  var loginForm = document.getElementById('loginForm'), loginBtn = document.getElementById('loginBtn');
+  var loginError = document.getElementById('loginError'), usernameInput = document.getElementById('usernameInput');
+  var passwordInput = document.getElementById('passwordInput'), sessionMeta = document.getElementById('sessionMeta');
+  var metaUser = document.getElementById('metaUser'), metaExpires = document.getElementById('metaExpires');
+  var refreshBtn = document.getElementById('refreshBtn'), logoutBtn = document.getElementById('logoutBtn');
+  var currentTab = 'overview', authEpoch = 0, currentConfig = null, logTimer = null, overviewTimer = null; var tabKeys = ['overview', 'config', 'logs'];
+  function $(id) { return document.getElementById(id); }
   function el(tag, className, text) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = String(text);
-    return node;
-  }
-
-  function initTheme() {
-    var saved = null;
-    try { saved = localStorage.getItem('subconverter-theme'); } catch (e) {}
-    if (saved === 'dark' || saved === 'light') {
-      document.documentElement.setAttribute('data-theme', saved);
-    }
-  }
-
+    var node = document.createElement(tag); if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text); return node; }
   function fmtNum(n) {
-    if (n === undefined || n === null || n === '' || Number.isNaN(Number(n))) return '0';
-    return Number(n).toLocaleString('zh-CN');
-  }
-
+    if (n === undefined || n === null || n === '' || Number.isNaN(Number(n))) return '0'; return Number(n).toLocaleString('zh-CN'); }
   function fmtTime(value) {
-    if (!value) return '—';
-    var d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleString('zh-CN', { hour12: false });
+    if (!value) return '—'; var d = new Date(value);
+    return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('zh-CN', { hour12: false });
   }
-
   function fmtClock(value) {
-    if (!value) return '';
-    var d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-    var ms = String(d.getMilliseconds()).padStart(3, '0');
-    var hh = String(d.getHours()).padStart(2, '0');
-    var mm = String(d.getMinutes()).padStart(2, '0');
-    var ss = String(d.getSeconds()).padStart(2, '0');
-    return hh + ':' + mm + ':' + ss + '.' + ms;
-  }
-
+    if (!value) return ''; var d = new Date(value); if (Number.isNaN(d.getTime())) return String(value);
+    var p = function (n, w) { return String(n).padStart(w, '0'); };
+    return p(d.getHours(), 2) + ':' + p(d.getMinutes(), 2) + ':' + p(d.getSeconds(), 2) + '.' + p(d.getMilliseconds(), 3); }
   function fmtDuration(sec) {
-    var s = Math.max(0, Math.floor(Number(sec) || 0));
-    var days = Math.floor(s / 86400);
-    var hours = Math.floor((s % 86400) / 3600);
-    var mins = Math.floor((s % 3600) / 60);
-    var secs = s % 60;
-    if (days > 0) return days + '天 ' + hours + '时 ' + mins + '分';
-    if (hours > 0) return hours + '时 ' + mins + '分 ' + secs + '秒';
-    if (mins > 0) return mins + '分 ' + secs + '秒';
-    return secs + '秒';
-  }
-
+    var s = Math.max(0, Math.floor(Number(sec) || 0)), days = Math.floor(s / 86400), hours = Math.floor((s % 86400) / 3600), mins = Math.floor((s % 3600) / 60), secs = s % 60;
+    if (days > 0) return days + '天 ' + hours + '时 ' + mins + '分'; if (hours > 0) return hours + '时 ' + mins + '分 ' + secs + '秒';
+    if (mins > 0) return mins + '分 ' + secs + '秒'; return secs + '秒'; }
   async function api(path, options) {
-    var opts = options || {};
-    var method = (opts.method || 'GET').toUpperCase();
-    var headers = {};
-    if (opts.body !== undefined || (method !== 'GET' && method !== 'HEAD')) {
-      headers['Content-Type'] = 'application/json';
-    }
-    var resp = await fetch(path, {
-      method: method,
-      headers: headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      credentials: 'same-origin',
-      cache: 'no-store'
-    });
-    var text = await resp.text();
-    var data = null;
-    if (text) {
-      try { data = JSON.parse(text); } catch (e) { data = { error: text }; }
-    }
+    var opts = options || {}, method = (opts.method || 'GET').toUpperCase(), headers = {};
+    if (opts.body !== undefined || (method !== 'GET' && method !== 'HEAD')) headers['Content-Type'] = 'application/json';
+    var resp = await fetch(path, { method: method, headers: headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin', cache: 'no-store' });
+    var text = await resp.text(), data = null;
+    if (text) { try { data = JSON.parse(text); } catch (e) { data = { error: text }; } }
     if (!resp.ok) {
-      var err = new Error((data && (data.error || data.message)) || ('HTTP ' + resp.status));
-      err.status = resp.status;
-      err.data = data;
-      throw err;
+      var err = new Error((data && (data.error || data.message)) || ('HTTP ' + resp.status)); err.status = resp.status; err.data = data; throw err;
     }
     return data || {};
   }
-
   function showAlert(node, msg, kind) {
-    node.textContent = msg || '';
-    node.classList.remove('alert-error', 'alert-success');
-    node.classList.add(kind === 'ok' ? 'alert-success' : 'alert-error');
-    node.classList.add('visible');
-  }
-
-  function hideAlert(node) {
-    node.textContent = '';
-    node.classList.remove('visible');
-  }
-
+    node.textContent = msg || ''; node.classList.remove('alert-error', 'alert-success');
+    node.classList.add(kind === 'ok' ? 'alert-success' : 'alert-error', 'visible'); }
+  function hideAlert(node) { node.textContent = ''; node.classList.remove('visible'); }
+  function setBanner(id, show, textId, text) {
+    var box = $(id); if (show) box.classList.add('visible'); else box.classList.remove('visible');
+    if (textId) $(textId).textContent = text || ''; }
   function stopTimers() {
     if (logTimer) { clearInterval(logTimer); logTimer = null; }
     if (overviewTimer) { clearInterval(overviewTimer); overviewTimer = null; }
   }
-
   function setLoggedOut(message) {
-    authEpoch++;
-    stopTimers();
-    dashView.hidden = true;
-    sessionMeta.hidden = true;
-    refreshBtn.hidden = true;
-    logoutBtn.hidden = true;
-    loginView.hidden = false;
-    passwordInput.value = '';
-    document.getElementById('pathOnceBanner').classList.remove('visible');
-    document.getElementById('pathOnceValue').textContent = '';
-    document.getElementById('resetPassBox').classList.remove('visible');
-    document.getElementById('resetPassValue').textContent = '';
-    if (message) {
-      showAlert(loginError, message, 'error');
-    } else {
-      loginError.classList.remove('visible');
-      loginError.textContent = '';
-    }
+    authEpoch++; stopTimers(); dashView.hidden = true; sessionMeta.hidden = true; refreshBtn.hidden = true; logoutBtn.hidden = true;
+    loginView.hidden = false; passwordInput.value = ''; setBanner('pathOnceBanner', false, 'pathOnceValue', ''); setBanner('resetPassBox', false, 'resetPassValue', '');
+    if (message) showAlert(loginError, message, 'error'); else hideAlert(loginError);
     setTimeout(function () { passwordInput.focus(); }, 50);
   }
-
   function setLoggedIn(info) {
-    loginView.hidden = true;
-    dashView.hidden = false;
-    sessionMeta.hidden = false;
-    refreshBtn.hidden = false;
-    logoutBtn.hidden = false;
-    loginError.classList.remove('visible');
-    metaUser.textContent = (info && info.user) || usernameInput.value || 'admin';
-    metaExpires.textContent = (info && info.expires_at) ? fmtTime(info.expires_at) : '—';
-    applyTab(getInitialTab(), true);
-  }
-
+    loginView.hidden = true; dashView.hidden = false; sessionMeta.hidden = false; refreshBtn.hidden = false; logoutBtn.hidden = false;
+    hideAlert(loginError); metaUser.textContent = (info && info.user) || usernameInput.value || 'admin';
+    metaExpires.textContent = (info && info.expires_at) ? fmtTime(info.expires_at) : '—'; applyTab(getInitialTab(), true); }
   function getInitialTab() {
-    var h = (location.hash || '').replace('#', '');
-    return ['overview', 'config', 'logs'].indexOf(h) >= 0 ? h : 'overview';
-  }
-
+    var h = (location.hash || '').replace('#', ''); return tabKeys.indexOf(h) >= 0 ? h : 'overview'; }
   function applyTab(name, skipHash) {
     currentTab = name;
-    var tabs = document.querySelectorAll('.tab');
-    tabs.forEach(function (t) {
-      var active = t.getAttribute('data-tab') === name;
-      t.setAttribute('aria-selected', active ? 'true' : 'false');
-      t.tabIndex = active ? 0 : -1;
+    document.querySelectorAll('.tab').forEach(function (t) {
+      var active = t.getAttribute('data-tab') === name; t.setAttribute('aria-selected', active ? 'true' : 'false'); t.tabIndex = active ? 0 : -1;
     });
-    ['overview', 'config', 'logs'].forEach(function (key) {
-      document.getElementById('panel-' + key).hidden = key !== name;
-    });
-    if (!skipHash) {
-      try { history.replaceState(null, '', '#' + name); } catch (e) {}
-    }
+    tabKeys.forEach(function (key) { $('panel-' + key).hidden = key !== name; });
+    if (!skipHash) { try { history.replaceState(null, '', '#' + name); } catch (e) {} }
     stopTimers();
     if (name === 'overview') {
       loadOverview();
-      overviewTimer = setInterval(function () {
-        if (!dashView.hidden && currentTab === 'overview') loadOverview(true);
-      }, 15000);
+      overviewTimer = setInterval(function () { if (!dashView.hidden && currentTab === 'overview') loadOverview(true); }, 15000);
     } else if (name === 'config') {
       if (!currentConfig) loadOverview();
     } else if (name === 'logs') {
       loadLogs();
-      if (document.getElementById('logAuto').checked) startLogTimer();
-    }
+      if ($('logAuto').checked) startLogTimer(); }
   }
-
   function startLogTimer() {
     if (logTimer) clearInterval(logTimer);
-    logTimer = setInterval(function () {
-      if (!dashView.hidden && currentTab === 'logs') loadLogs(true);
-    }, 5000);
+    logTimer = setInterval(function () { if (!dashView.hidden && currentTab === 'logs') loadLogs(true); }, 5000);
   }
-
   async function checkSession() {
     try {
       var data = await api('/api/admin/session');
-      if (data && data.authenticated !== false) {
-        setLoggedIn(data);
-        return;
-      }
+      if (data && data.authenticated !== false) { setLoggedIn(data); return; }
     } catch (err) {
-      if (err.status && err.status !== 401) {
-        setLoggedOut('会话检查失败：' + err.message);
-        return;
-      }
+      if (err.status && err.status !== 401) { setLoggedOut('会话检查失败：' + err.message); return; }
     }
-    setLoggedOut('');
-  }
-
+    setLoggedOut(''); }
   loginForm.addEventListener('submit', async function (ev) {
-    ev.preventDefault();
-    loginError.classList.remove('visible');
-    var username = usernameInput.value.trim();
-    var password = passwordInput.value;
-    if (!username || !password) {
-      showAlert(loginError, '请输入用户名和密码。', 'error');
-      return;
-    }
-    loginBtn.disabled = true;
-    loginBtn.textContent = '正在验证…';
+    ev.preventDefault(); hideAlert(loginError); var username = usernameInput.value.trim(), password = passwordInput.value;
+    if (!username || !password) { showAlert(loginError, '请输入用户名和密码。', 'error'); return; }
+    loginBtn.disabled = true; loginBtn.textContent = '正在验证…';
     try {
-      var data = await api('/api/admin/login', {
-        method: 'POST',
-        body: { username: username, password: password }
-      });
+      var data = await api('/api/admin/login', { method: 'POST', body: { username: username, password: password } });
       var info = { user: data.user || username, expires_at: data.expires_at };
-      if (!info.expires_at) {
-        try {
-          var sess = await api('/api/admin/session');
-          if (sess && sess.expires_at) info.expires_at = sess.expires_at;
-        } catch (e) {}
-      }
-      passwordInput.value = '';
-      setLoggedIn(info);
-      if (data && data.admin_path_once) {
-        document.getElementById('pathOnceValue').textContent = data.admin_path_once;
-        document.getElementById('pathOnceBanner').classList.add('visible');
-      }
+      if (!info.expires_at) { try { var sess = await api('/api/admin/session'); if (sess && sess.expires_at) info.expires_at = sess.expires_at; } catch (e) {} }
+      passwordInput.value = ''; setLoggedIn(info); if (data && data.admin_path_once) setBanner('pathOnceBanner', true, 'pathOnceValue', data.admin_path_once);
     } catch (err) {
-      if (err.status === 401) {
-        showAlert(loginError, '用户名或密码错误', 'error');
-      } else if (err.status === 429) {
-        showAlert(loginError, '尝试过于频繁，请稍后再试', 'error');
-      } else {
-        showAlert(loginError, '登录失败：' + err.message, 'error');
-      }
+      if (err.status === 401) showAlert(loginError, '用户名或密码错误', 'error'); else if (err.status === 429) showAlert(loginError, '尝试过于频繁，请稍后再试', 'error');
+      else showAlert(loginError, '登录失败：' + err.message, 'error');
     } finally {
-      loginBtn.disabled = false;
-      loginBtn.textContent = '登录';
-    }
+      loginBtn.disabled = false; loginBtn.textContent = '登录'; }
   });
-
   logoutBtn.addEventListener('click', async function () {
     logoutBtn.disabled = true;
-    try {
-      await api('/api/admin/logout', { method: 'POST' });
-    } catch (e) {} finally {
-      logoutBtn.disabled = false;
-      currentConfig = null;
-      setLoggedOut('已退出登录。');
-    }
+    try { await api('/api/admin/logout', { method: 'POST' }); } catch (e) {} finally {
+      logoutBtn.disabled = false; currentConfig = null; setLoggedOut('已退出登录。'); }
   });
-
   refreshBtn.addEventListener('click', async function () {
-    refreshBtn.disabled = true;
-    refreshBtn.textContent = '刷新中…';
-    try {
-      if (currentTab === 'logs') await loadLogs();
-      else await loadOverview();
-    } finally {
-      refreshBtn.disabled = false;
-      refreshBtn.textContent = '手动刷新';
-    }
+    refreshBtn.disabled = true; refreshBtn.textContent = '刷新中…';
+    try { if (currentTab === 'logs') await loadLogs(); else await loadOverview(); } finally {
+      refreshBtn.disabled = false; refreshBtn.textContent = '手动刷新'; }
   });
-
   function handleApiError(err, alertNode, label) {
-    if (err && err.status === 401) {
-      setLoggedOut('登录会话已过期，请重新登录。');
-      return;
-    }
-    showAlert(alertNode, label + '失败（HTTP ' + ((err && err.status) || '网络错误') + '）：' + ((err && err.message) || String(err)), 'error');
-  }
-
+    if (err && err.status === 401) { setLoggedOut('登录会话已过期，请重新登录。'); return; }
+    showAlert(alertNode, label + '失败（HTTP ' + ((err && err.status) || '网络错误') + '）：' + ((err && err.message) || String(err)), 'error'); }
   function renderReasonTable(tbody, totalLabel, map) {
-    tbody.textContent = '';
-    var entries = [];
-    if (map && typeof map === 'object') {
-      Object.keys(map).forEach(function (k) {
-        var v = Number(map[k]) || 0;
-        entries.push({ key: k, val: v });
-      });
-    }
+    tbody.textContent = ''; var entries = [];
+    if (map && typeof map === 'object') Object.keys(map).forEach(function (k) { entries.push({ key: k, val: Number(map[k]) || 0 }); });
     entries.sort(function (a, b) { return b.val - a.val || (a.key < b.key ? -1 : 1); });
-    var total = entries.reduce(function (acc, item) { return acc + item.val; }, 0);
-    totalLabel.textContent = '共 ' + fmtNum(total) + ' 次';
-
+    var total = entries.reduce(function (acc, item) { return acc + item.val; }, 0); totalLabel.textContent = '共 ' + fmtNum(total) + ' 次';
     if (!entries.length) {
-      var tr = el('tr');
-      var td = el('td', 'empty-cell', '暂无数据');
-      td.colSpan = 3;
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-      return;
-    }
+      var td = el('td', 'empty-cell', '暂无数据'); td.colSpan = 3; var tr = el('tr'); tr.appendChild(td); tbody.appendChild(tr); return; }
     var frag = document.createDocumentFragment();
     entries.forEach(function (item) {
-      var row = el('tr');
-      row.appendChild(el('td', 'key-cell', item.key));
-      row.appendChild(el('td', 'num', fmtNum(item.val)));
-      var pct = total > 0 ? (item.val * 100 / total).toFixed(1) + '%' : '—';
-      row.appendChild(el('td', 'num', pct));
-      frag.appendChild(row);
-    });
-    tbody.appendChild(frag);
-  }
-
+      var row = el('tr'); row.appendChild(el('td', 'key-cell', item.key)); row.appendChild(el('td', 'num', fmtNum(item.val)));
+      row.appendChild(el('td', 'num', total > 0 ? (item.val * 100 / total).toFixed(1) + '%' : '—')); frag.appendChild(row); });
+    tbody.appendChild(frag); }
   function renderOverview(data) {
-    var m = (data && data.metrics) || {};
-    var total = Number(m.total_requests) || 0;
-    var ok = Number(m.status_2xx) || 0;
-    document.getElementById('kpiUptime').textContent = fmtDuration(m.uptime_seconds);
-    document.getElementById('kpiUptimeDetail').textContent =
-      '启动于 ' + fmtTime(m.started_at) + (m.go_version ? ' · ' + m.go_version : '');
-    document.getElementById('kpiTotalReq').textContent = fmtNum(total);
-    document.getElementById('kpiMethodDetail').textContent =
-      'POST ' + fmtNum(m.post_requests) + ' · GET ' + fmtNum(m.get_requests) + ' · HEAD ' + fmtNum(m.head_requests);
-    document.getElementById('kpi2xx').textContent = fmtNum(ok);
-    document.getElementById('kpi2xxRate').textContent = '占总请求 ' + (total ? (ok * 100 / total).toFixed(1) : '0.0') + '%';
-    document.getElementById('kpi4xx').textContent = fmtNum(m.status_4xx);
-    document.getElementById('kpi5xx').textContent = fmtNum(m.status_5xx);
-    document.getElementById('kpiExported').textContent = fmtNum(m.exported_nodes);
-    document.getElementById('kpiSkipped').textContent = fmtNum(m.skipped_nodes);
-    document.getElementById('kpiDegraded').textContent = fmtNum(m.degraded_params);
-
-    var tM = Number(m.target_mihomo) || 0;
-    var tS6 = Number(m.target_surge6) || 0;
-    var tS5 = Number(m.target_surge5) || 0;
-    var tX = Number(m.target_mixed) || 0;
-    var tSum = tM + tS6 + tS5 + tX;
-    document.getElementById('targetDistSub').textContent = '共 ' + fmtNum(tSum) + ' 次';
-    document.getElementById('tMihomoCount').textContent = fmtNum(tM) + (tSum ? ' (' + (tM * 100 / tSum).toFixed(1) + '%)' : '');
-    document.getElementById('tSurge6Count').textContent = fmtNum(tS6) + (tSum ? ' (' + (tS6 * 100 / tSum).toFixed(1) + '%)' : '');
-    document.getElementById('tSurge5Count').textContent = fmtNum(tS5) + (tSum ? ' (' + (tS5 * 100 / tSum).toFixed(1) + '%)' : '');
-    document.getElementById('tMixedCount').textContent = fmtNum(tX) + (tSum ? ' (' + (tX * 100 / tSum).toFixed(1) + '%)' : '');
-    document.getElementById('tMihomoBar').style.width = (tSum ? (tM * 100 / tSum) : 0) + '%';
-    document.getElementById('tSurge6Bar').style.width = (tSum ? (tS6 * 100 / tSum) : 0) + '%';
-    document.getElementById('tSurge5Bar').style.width = (tSum ? (tS5 * 100 / tSum) : 0) + '%';
-    document.getElementById('tMixedBar').style.width = (tSum ? (tX * 100 / tSum) : 0) + '%';
-
-    renderReasonTable(
-      document.getElementById('skippedReasonsBody'),
-      document.getElementById('skippedTotalLabel'),
-      m.skipped_reasons
-    );
-    renderReasonTable(
-      document.getElementById('degradedReasonsBody'),
-      document.getElementById('degradedTotalLabel'),
-      m.degraded_reasons
-    );
-
-    if (data && data.config) renderConfig(data.config);
-  }
-
+    var m = (data && data.metrics) || {}, total = Number(m.total_requests) || 0, ok = Number(m.status_2xx) || 0; $('kpiUptime').textContent = fmtDuration(m.uptime_seconds);
+    $('kpiUptimeDetail').textContent = '启动于 ' + fmtTime(m.started_at) + (m.go_version ? ' · ' + m.go_version : ''); $('kpiTotalReq').textContent = fmtNum(total);
+    $('kpiMethodDetail').textContent = 'POST ' + fmtNum(m.post_requests) + ' · GET ' + fmtNum(m.get_requests) + ' · HEAD ' + fmtNum(m.head_requests);
+    $('kpi2xx').textContent = fmtNum(ok); $('kpi2xxRate').textContent = '占总请求 ' + (total ? (ok * 100 / total).toFixed(1) : '0.0') + '%';
+    $('kpi4xx').textContent = fmtNum(m.status_4xx); $('kpi5xx').textContent = fmtNum(m.status_5xx);
+    $('kpiExported').textContent = fmtNum(m.exported_nodes); $('kpiSkipped').textContent = fmtNum(m.skipped_nodes); $('kpiDegraded').textContent = fmtNum(m.degraded_params);
+    var bars = [['tMihomo', Number(m.target_mihomo) || 0], ['tSurge6', Number(m.target_surge6) || 0], ['tSurge5', Number(m.target_surge5) || 0], ['tMixed', Number(m.target_mixed) || 0]];
+    var tSum = bars.reduce(function (a, b) { return a + b[1]; }, 0); $('targetDistSub').textContent = '共 ' + fmtNum(tSum) + ' 次';
+    bars.forEach(function (b) {
+      $(b[0] + 'Count').textContent = fmtNum(b[1]) + (tSum ? ' (' + (b[1] * 100 / tSum).toFixed(1) + '%)' : '');
+      $(b[0] + 'Bar').style.width = (tSum ? b[1] * 100 / tSum : 0) + '%'; }); renderReasonTable($('skippedReasonsBody'), $('skippedTotalLabel'), m.skipped_reasons);
+    renderReasonTable($('degradedReasonsBody'), $('degradedTotalLabel'), m.degraded_reasons);
+    if (data && data.config) renderConfig(data.config); }
   async function loadOverview(silent) {
-    var errBox = document.getElementById('overviewError');
-    try {
-      var data = await api('/api/admin/overview');
-      hideAlert(errBox);
-      renderOverview(data);
-    } catch (err) {
-      if (!silent || (err && err.status === 401)) {
-        handleApiError(err, errBox, '获取运行概览');
-      }
-    }
+    var errBox = $('overviewError');
+    try { var data = await api('/api/admin/overview'); hideAlert(errBox); renderOverview(data); }
+    catch (err) { if (!silent || (err && err.status === 401)) handleApiError(err, errBox, '获取运行概览'); }
   }
-
   function renderConfig(cfg) {
-    if (!cfg) return;
-    currentConfig = cfg;
-    document.getElementById('cfgLogLevel').value = String(cfg.log_level || 'info').toLowerCase();
-    document.getElementById('cfgAllowGet').checked = Boolean(cfg.allow_get_fetch);
-    document.getElementById('allowGetText').textContent = cfg.allow_get_fetch ? '开启' : '关闭';
-    document.getElementById('cfgMaxBody').value = cfg.max_body_mb != null ? cfg.max_body_mb : 20;
-    document.getElementById('cfgFetchTimeout').value = cfg.fetch_timeout_sec != null ? cfg.fetch_timeout_sec : 15;
-
-    var envBadge = document.getElementById('envBadge');
-    if (cfg.env_file_loaded) {
-      envBadge.textContent = '已加载 .env';
-      envBadge.className = 'badge badge-ok';
-    } else {
-      envBadge.textContent = '未加载 .env';
-      envBadge.className = 'badge badge-off';
-    }
-
-    document.getElementById('roEnvFile').textContent = cfg.env_file || '—';
-    document.getElementById('roLastReloaded').textContent = fmtTime(cfg.last_reloaded_at);
-    document.getElementById('roAddr').textContent = cfg.addr || '—';
-    document.getElementById('roLogDir').textContent = cfg.log_dir || '—';
-    document.getElementById('roAdminEnabled').textContent = cfg.admin_enabled ? 'true' : 'false';
-    document.getElementById('roAdminPath').textContent = cfg.admin_path || location.pathname;
-    var pathInput = document.getElementById('adminPathInput');
-    if (document.activeElement !== pathInput) pathInput.value = cfg.admin_path || location.pathname;
-    document.getElementById('roAdminUser').textContent = cfg.admin_user || '—';
-    document.getElementById('roSessionTtl').textContent = cfg.admin_session_ttl || '—';
-  }
-
-  document.getElementById('cfgAllowGet').addEventListener('change', function (ev) {
-    document.getElementById('allowGetText').textContent = ev.target.checked ? '开启' : '关闭';
-  });
-
-  document.getElementById('configForm').addEventListener('submit', async function (ev) {
-    ev.preventDefault();
-    var fb = document.getElementById('configFeedback');
-    var maxBody = Number(document.getElementById('cfgMaxBody').value);
-    var timeoutSec = Number(document.getElementById('cfgFetchTimeout').value);
-    if (!Number.isInteger(maxBody) || maxBody < 1 || maxBody > 100) {
-      showAlert(fb, '最大请求体积须为 1–100 整数。', 'error');
-      return;
-    }
-    if (!Number.isInteger(timeoutSec) || timeoutSec < 1 || timeoutSec > 120) {
-      showAlert(fb, '拉取超时须为 1–120 整数。', 'error');
-      return;
-    }
-    var saveBtn = document.getElementById('saveConfigBtn');
-    saveBtn.disabled = true;
-    saveBtn.textContent = '保存中…';
+    if (!cfg) return; currentConfig = cfg; $('cfgLogLevel').value = String(cfg.log_level || 'info').toLowerCase();
+    $('cfgAllowGet').checked = Boolean(cfg.allow_get_fetch); $('allowGetText').textContent = cfg.allow_get_fetch ? '开启' : '关闭';
+    $('cfgMaxBody').value = cfg.max_body_mb != null ? cfg.max_body_mb : 20;
+    $('cfgFetchTimeout').value = cfg.fetch_timeout_sec != null ? cfg.fetch_timeout_sec : 15; var envBadge = $('envBadge');
+    envBadge.textContent = cfg.env_file_loaded ? '已加载 .env' : '未加载 .env'; envBadge.className = cfg.env_file_loaded ? 'badge badge-ok' : 'badge badge-off';
+    $('roEnvFile').textContent = cfg.env_file || '—'; $('roLastReloaded').textContent = fmtTime(cfg.last_reloaded_at);
+    $('roAddr').textContent = cfg.addr || '—'; $('roLogDir').textContent = cfg.log_dir || '—';
+    $('roAdminEnabled').textContent = cfg.admin_enabled ? 'true' : 'false'; $('roAdminPath').textContent = cfg.admin_path || location.pathname;
+    var pathInput = $('adminPathInput'); if (document.activeElement !== pathInput) pathInput.value = cfg.admin_path || location.pathname;
+    $('roAdminUser').textContent = cfg.admin_user || '—'; $('roSessionTtl').textContent = cfg.admin_session_ttl || '—'; }
+  $('cfgAllowGet').addEventListener('change', function (ev) { $('allowGetText').textContent = ev.target.checked ? '开启' : '关闭'; });
+  $('configForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); var fb = $('configFeedback'), maxBody = Number($('cfgMaxBody').value), timeoutSec = Number($('cfgFetchTimeout').value);
+    if (!Number.isInteger(maxBody) || maxBody < 1 || maxBody > 100) { showAlert(fb, '最大请求体积须为 1–100 整数。', 'error'); return; }
+    if (!Number.isInteger(timeoutSec) || timeoutSec < 1 || timeoutSec > 120) { showAlert(fb, '拉取超时须为 1–120 整数。', 'error'); return; }
+    var saveBtn = $('saveConfigBtn'); saveBtn.disabled = true; saveBtn.textContent = '保存中…';
     try {
-      var data = await api('/api/admin/config', {
-        method: 'POST',
-        body: {
-          log_level: document.getElementById('cfgLogLevel').value,
-          allow_get_fetch: document.getElementById('cfgAllowGet').checked,
-          max_body_mb: maxBody,
-          fetch_timeout_sec: timeoutSec
-        }
-      });
-      if (data.config) renderConfig(data.config);
-      showAlert(fb, '已保存', 'ok');
-    } catch (err) {
-      handleApiError(err, fb, '保存策略');
-    } finally {
-      saveBtn.disabled = false;
-      saveBtn.textContent = '保存策略';
-    }
+      var data = await api('/api/admin/config', { method: 'POST', body: { log_level: $('cfgLogLevel').value, allow_get_fetch: $('cfgAllowGet').checked, max_body_mb: maxBody, fetch_timeout_sec: timeoutSec } });
+      if (data.config) renderConfig(data.config); showAlert(fb, '已保存', 'ok');
+    } catch (err) { handleApiError(err, fb, '保存策略'); }
+    finally { saveBtn.disabled = false; saveBtn.textContent = '保存策略'; }
   });
-
   async function copyToClipboard(text, btn, label) {
-    try {
-      await navigator.clipboard.writeText(text);
-      btn.textContent = '已复制';
-      setTimeout(function () { btn.textContent = label; }, 1500);
-    } catch (e) {}
+    try { await navigator.clipboard.writeText(text); btn.textContent = '已复制'; setTimeout(function () { btn.textContent = label; }, 1500); } catch (e) {}
   }
-
-  document.getElementById('copyPathOnceBtn').addEventListener('click', function () {
-    copyToClipboard(document.getElementById('pathOnceValue').textContent, this, '复制路径');
-  });
-  document.getElementById('dismissPathOnceBtn').addEventListener('click', function () {
-    document.getElementById('pathOnceBanner').classList.remove('visible');
-    document.getElementById('pathOnceValue').textContent = '';
-  });
-
-  document.getElementById('adminPathForm').addEventListener('submit', async function (ev) {
-    ev.preventDefault();
-    var fb = document.getElementById('configFeedback');
-    var btn = document.getElementById('saveAdminPathBtn');
-    var newPath = document.getElementById('adminPathInput').value.trim();
-    if (!newPath) {
-      showAlert(fb, '后台路径不能为空。', 'error');
-      return;
-    }
+  $('copyPathOnceBtn').addEventListener('click', function () { copyToClipboard($('pathOnceValue').textContent, this, '复制路径'); });
+  $('dismissPathOnceBtn').addEventListener('click', function () { setBanner('pathOnceBanner', false, 'pathOnceValue', ''); });
+  $('adminPathForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault(); var fb = $('configFeedback'), btn = $('saveAdminPathBtn'), newPath = $('adminPathInput').value.trim();
+    if (!newPath) { showAlert(fb, '后台路径不能为空。', 'error'); return; }
     btn.disabled = true;
     try {
       var data = await api('/api/admin/path', { method: 'POST', body: { path: newPath } });
-      if (data.config) renderConfig(data.config);
-      document.getElementById('adminPathInput').value = data.admin_path;
-      var msg = '后台路径已修改为 ' + data.admin_path + '（旧路径已失效，请手动输入新路径进入）。';
-      if (!data.persisted) msg += ' 注意：写入 .env 失败，本次仅内存生效，重启后会恢复。';
-      showAlert(fb, msg, 'ok');
-    } catch (err) {
-      handleApiError(err, fb, '修改后台路径');
-    } finally {
-      btn.disabled = false;
-    }
+      if (data.config) renderConfig(data.config); $('adminPathInput').value = data.admin_path; var msg = '后台路径已修改为 ' + data.admin_path + '（旧路径已失效，请手动输入新路径进入）。';
+      if (!data.persisted) msg += ' 注意：写入 .env 失败，本次仅内存生效，重启后会恢复。'; showAlert(fb, msg, 'ok');
+    } catch (err) { handleApiError(err, fb, '修改后台路径'); }
+    finally { btn.disabled = false; }
   });
-
-  document.getElementById('resetPasswordBtn').addEventListener('click', async function () {
-    if (!window.confirm('确定重置后台密码？重置后当前密码和所有登录会话立即失效。')) return;
-    var fb = document.getElementById('configFeedback');
-    var btn = document.getElementById('resetPasswordBtn');
-    btn.disabled = true;
-    var startEpoch = authEpoch;
+  $('resetPasswordBtn').addEventListener('click', async function () {
+    if (!window.confirm('确定重置后台密码？重置后当前密码和所有登录会话立即失效。')) return; var fb = $('configFeedback'), btn = $('resetPasswordBtn'), startEpoch = authEpoch; btn.disabled = true;
     try {
       var data = await api('/api/admin/password-reset', { method: 'POST' });
-      if (startEpoch !== authEpoch || dashView.hidden) return;
-      document.getElementById('resetPassValue').textContent = data.password || '';
-      document.getElementById('resetPassBox').classList.add('visible');
-      document.getElementById('resetPassBox').scrollIntoView({ block: 'nearest' });
-    } catch (err) {
-      handleApiError(err, fb, '重置密码');
-    } finally {
-      btn.disabled = false;
-    }
+      if (startEpoch !== authEpoch || dashView.hidden) return; setBanner('resetPassBox', true, 'resetPassValue', data.password || '');
+      $('resetPassBox').scrollIntoView({ block: 'nearest' });
+    } catch (err) { handleApiError(err, fb, '重置密码'); }
+    finally { btn.disabled = false; }
   });
-
-  document.getElementById('copyResetPassBtn').addEventListener('click', function () {
-    copyToClipboard(document.getElementById('resetPassValue').textContent, this, '复制密码');
-  });
-  document.getElementById('reloginAfterResetBtn').addEventListener('click', function () {
-    document.getElementById('resetPassValue').textContent = '';
-    document.getElementById('resetPassBox').classList.remove('visible');
-    setLoggedOut('密码已重置，请使用新密码登录。');
-  });
-
-  document.getElementById('reloadEnvBtn').addEventListener('click', async function () {
-    var fb = document.getElementById('configFeedback');
-    var btn = document.getElementById('reloadEnvBtn');
-    btn.disabled = true;
-    btn.textContent = '加载中…';
+  $('copyResetPassBtn').addEventListener('click', function () { copyToClipboard($('resetPassValue').textContent, this, '复制密码'); });
+  $('reloginAfterResetBtn').addEventListener('click', function () {
+    setBanner('resetPassBox', false, 'resetPassValue', ''); setLoggedOut('密码已重置，请使用新密码登录。'); });
+  $('reloadEnvBtn').addEventListener('click', async function () {
+    var fb = $('configFeedback'), btn = $('reloadEnvBtn'); btn.disabled = true; btn.textContent = '加载中…';
     try {
-      var data = await api('/api/admin/reload-env', { method: 'POST' });
-      if (data.config) renderConfig(data.config);
-      showAlert(fb, '已重新加载 .env', 'ok');
-    } catch (err) {
-      handleApiError(err, fb, '重新加载 .env');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '重新加载 .env';
-    }
+      var data = await api('/api/admin/reload-env', { method: 'POST' }); if (data.config) renderConfig(data.config); showAlert(fb, '已重新加载 .env', 'ok');
+    } catch (err) { handleApiError(err, fb, '重新加载 .env'); }
+    finally { btn.disabled = false; btn.textContent = '重新加载 .env'; }
   });
-
   function safeStringify(val) {
     if (val === null || val === undefined) return String(val);
-    if (typeof val === 'object') {
-      try { return JSON.stringify(val); } catch (e) { return String(val); }
-    }
-    return String(val);
-  }
-
+    if (typeof val === 'object') { try { return JSON.stringify(val); } catch (e) { return String(val); } }
+    return String(val); }
   function appendLogEntry(container, entry) {
-    var row = el('div', 'log-row');
-    var obj = null;
-    if (entry && typeof entry === 'object') {
-      obj = entry;
-    } else {
-      var raw = entry === null || entry === undefined ? '' : String(entry);
-      var trimmed = raw.trim();
-      if (trimmed.charAt(0) === '{') {
-        try {
-          var parsed = JSON.parse(trimmed);
-          if (parsed && typeof parsed === 'object') obj = parsed;
-        } catch (e) {}
-      }
-      if (!obj) {
-        row.appendChild(el('span', 'log-plain', raw));
-        container.appendChild(row);
-        return;
-      }
+    var row = el('div', 'log-row'), obj = null; if (entry && typeof entry === 'object') obj = entry;
+    else {
+      var raw = entry === null || entry === undefined ? '' : String(entry), trimmed = raw.trim();
+      if (trimmed.charAt(0) === '{') { try { var p = JSON.parse(trimmed); if (p && typeof p === 'object') obj = p; } catch (e) {} }
+      if (!obj) { row.appendChild(el('span', 'log-plain', raw)); container.appendChild(row); return; }
     }
-
-    var level = String(obj.level || obj.Level || '').toUpperCase() || 'LOG';
-    var timeVal = obj.time || obj.timestamp || obj.ts || '';
+    var level = String(obj.level || obj.Level || '').toUpperCase() || 'LOG'; var timeVal = obj.time || obj.timestamp || obj.ts || '';
     var msgVal = obj.msg !== undefined ? obj.msg : (obj.message !== undefined ? obj.message : '');
-
+    var lvlMap = { DEBUG: 'lvl-debug', INFO: 'lvl-info', WARN: 'lvl-warn', WARNING: 'lvl-warn', ERROR: 'lvl-error' };
     row.appendChild(el('span', 'log-time', timeVal ? fmtClock(timeVal) : '--:--:--.---'));
-
-    var lvlClass = 'log-level lvl-other';
-    if (level === 'DEBUG') lvlClass = 'log-level lvl-debug';
-    else if (level === 'INFO') lvlClass = 'log-level lvl-info';
-    else if (level === 'WARN' || level === 'WARNING') lvlClass = 'log-level lvl-warn';
-    else if (level === 'ERROR') lvlClass = 'log-level lvl-error';
-    row.appendChild(el('span', lvlClass, level === 'WARNING' ? 'WARN' : level));
-
+    row.appendChild(el('span', 'log-level ' + (lvlMap[level] || 'lvl-other'), level === 'WARNING' ? 'WARN' : level));
     row.appendChild(el('span', 'log-msg', msgVal === '' ? '(无消息)' : msgVal));
-
-    var fieldsWrap = null;
+    var skipKeys = ['time', 'timestamp', 'ts', 'level', 'Level', 'msg', 'message'], fieldsWrap = null;
     Object.keys(obj).forEach(function (k) {
-      if (k === 'time' || k === 'timestamp' || k === 'ts' || k === 'level' || k === 'Level' || k === 'msg' || k === 'message') return;
-      if (!fieldsWrap) {
-        fieldsWrap = el('div', 'log-fields');
-        row.appendChild(fieldsWrap);
-      }
-      var kv = el('span', 'log-kv');
-      kv.appendChild(el('span', 'log-k', k + '='));
-      kv.appendChild(document.createTextNode(safeStringify(obj[k])));
-      fieldsWrap.appendChild(kv);
-    });
-
-    container.appendChild(row);
-  }
-
+      if (skipKeys.indexOf(k) >= 0) return;
+      if (!fieldsWrap) { fieldsWrap = el('div', 'log-fields'); row.appendChild(fieldsWrap); }
+      var kv = el('span', 'log-kv'); kv.appendChild(el('span', 'log-k', k + '=')); kv.appendChild(document.createTextNode(safeStringify(obj[k])));
+      fieldsWrap.appendChild(kv); });
+    container.appendChild(row); }
   async function loadLogs(silent) {
-    var limit = document.getElementById('logLimit').value || '100';
-    var level = document.getElementById('logLevel').value || 'ALL';
-    var query = 'limit=' + encodeURIComponent(limit) + '&level=' + encodeURIComponent(level === 'ALL' ? '' : level);
-    var meta = document.getElementById('logMeta');
-    var list = document.getElementById('logList');
+    var limit = $('logLimit').value || '100', level = $('logLevel').value || 'ALL';
+    var query = 'limit=' + encodeURIComponent(limit) + '&level=' + encodeURIComponent(level === 'ALL' ? '' : level); var meta = $('logMeta'), list = $('logList');
     try {
-      var data = await api('/api/admin/logs?' + query);
-      var lines = [];
-      if (Array.isArray(data.lines)) lines = data.lines;
-      else if (Array.isArray(data.logs)) lines = data.logs;
+      var data = await api('/api/admin/logs?' + query), lines = Array.isArray(data.lines) ? data.lines : (Array.isArray(data.logs) ? data.logs : []);
       var frag = document.createDocumentFragment();
       lines.forEach(function (line) { appendLogEntry(frag, line); });
-      if (!lines.length) {
-        frag.appendChild(el('div', 'log-empty', '当前筛选条件下暂无日志。'));
-      }
-      list.textContent = '';
-      list.appendChild(frag);
-      var reported = data.count !== undefined ? data.count : lines.length;
+      if (!lines.length) frag.appendChild(el('div', 'log-empty', '当前筛选条件下暂无日志。')); list.textContent = ''; list.appendChild(frag);
       meta.textContent = '共 ' + lines.length + ' 条 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + (level !== 'ALL' ? ' · ' + level : '');
     } catch (err) {
-      if (err && err.status === 401) {
-        handleApiError(err, meta, '读取日志');
-      } else if (!silent) {
-        meta.textContent = '读取日志失败（HTTP ' + ((err && err.status) || '网络错误') + '）：' + ((err && err.message) || String(err));
-        list.textContent = '';
-        list.appendChild(el('div', 'log-empty', '日志加载失败，请点击「刷新日志」重试。'));
-      }
+      if (err && err.status === 401) handleApiError(err, meta, '读取日志');
+      else if (!silent) {
+        meta.textContent = '读取日志失败（HTTP ' + ((err && err.status) || '网络错误') + '）：' + ((err && err.message) || String(err)); list.textContent = '';
+        list.appendChild(el('div', 'log-empty', '日志加载失败，请点击「刷新日志」重试。')); }
     }
   }
-
-  document.getElementById('logLevel').addEventListener('change', function () { loadLogs(); });
-  document.getElementById('logLimit').addEventListener('change', function () { loadLogs(); });
-  document.getElementById('logRefreshBtn').addEventListener('click', function () { loadLogs(); });
-  document.getElementById('logAuto').addEventListener('change', function (ev) {
+  ['logLevel', 'logLimit'].forEach(function (id) { $(id).addEventListener('change', function () { loadLogs(); }); });
+  $('logRefreshBtn').addEventListener('click', function () { loadLogs(); });
+  $('logAuto').addEventListener('change', function (ev) {
     if (logTimer) { clearInterval(logTimer); logTimer = null; }
-    if (ev.target.checked && currentTab === 'logs' && !dashView.hidden) startLogTimer();
-  });
-
+    if (ev.target.checked && currentTab === 'logs' && !dashView.hidden) startLogTimer(); });
   document.querySelectorAll('.tab').forEach(function (tab, idx, all) {
     tab.addEventListener('click', function () { applyTab(tab.getAttribute('data-tab')); });
     tab.addEventListener('keydown', function (ev) {
-      var next = -1;
-      if (ev.key === 'ArrowRight') next = (idx + 1) % all.length;
-      else if (ev.key === 'ArrowLeft') next = (idx - 1 + all.length) % all.length;
-      else if (ev.key === 'Home') next = 0;
-      else if (ev.key === 'End') next = all.length - 1;
-      if (next >= 0) {
-        ev.preventDefault();
-        all[next].focus();
-        applyTab(all[next].getAttribute('data-tab'));
-      }
+      var next = -1; if (ev.key === 'ArrowRight') next = (idx + 1) % all.length; else if (ev.key === 'ArrowLeft') next = (idx - 1 + all.length) % all.length;
+      else if (ev.key === 'Home') next = 0; else if (ev.key === 'End') next = all.length - 1;
+      if (next >= 0) { ev.preventDefault(); all[next].focus(); applyTab(all[next].getAttribute('data-tab')); }
     });
   });
-
   window.addEventListener('hashchange', function () {
-    if (dashView.hidden) return;
-    var target = getInitialTab();
-    if (target !== currentTab) applyTab(target, true);
-  });
-
-  initTheme();
-  checkSession();
-})();
-</script>
+    if (dashView.hidden) return; var target = getInitialTab();
+    if (target !== currentTab) applyTab(target, true); });
+  checkSession(); })(); </script>
 </body>
 </html>

@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// Target represents the conversion output target.
 type Target string
 
 const (
@@ -15,7 +14,6 @@ const (
 	TargetMixed  Target = "mixed"
 )
 
-// SurgeVer represents the supported Surge configuration version tier.
 type SurgeVer int
 
 const (
@@ -23,7 +21,6 @@ const (
 	SurgeVer6 SurgeVer = 6
 )
 
-// ProxyType represents a normalized outbound proxy protocol.
 type ProxyType string
 
 const (
@@ -46,117 +43,109 @@ const (
 	ProxyTailscale   ProxyType = "tailscale"
 )
 
-// BoolPtr allocates a tri-state boolean pointer.
-func BoolPtr(v bool) *bool {
-	return &v
-}
+func BoolPtr(v bool) *bool { return &v }
 
-// NormalizeWireGuardKey converts 64-char hex WireGuard keys (including base64-encoded hex)
-// into standard 44-char base64 expected by WireGuard and mihomo.
-func NormalizeWireGuardKey(raw string) string {
+// NormalizeWireGuardKeyStrict decodes 32-byte keys from 64-char hex, standard/URL base64,
+// or base64-wrapped hex into canonical 44-char padded base64.
+func NormalizeWireGuardKeyStrict(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return ""
+		return "", false
 	}
 	if len(s) == 64 {
 		if b, err := hex.DecodeString(s); err == nil && len(b) == 32 {
-			return base64.StdEncoding.EncodeToString(b)
+			return base64.StdEncoding.EncodeToString(b), true
 		}
 	}
-	compact := strings.TrimRight(strings.Map(func(r rune) rune {
-		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
-			return -1
+	var compact strings.Builder
+	compact.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+			compact.WriteByte(c)
 		}
-		return r
-	}, s), "=")
-	for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
-		b, err := enc.DecodeString(compact)
+	}
+	cs := strings.TrimRight(compact.String(), "=")
+	for _, enc := range [2]*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+		b, err := enc.DecodeString(cs)
 		if err != nil {
 			continue
 		}
 		if len(b) == 32 {
-			return base64.StdEncoding.EncodeToString(b)
+			return base64.StdEncoding.EncodeToString(b), true
 		}
-		trimmed := strings.TrimSpace(string(b))
-		if len(trimmed) == 64 {
+		if trimmed := strings.TrimSpace(string(b)); len(trimmed) == 64 {
 			if hb, err := hex.DecodeString(trimmed); err == nil && len(hb) == 32 {
-				return base64.StdEncoding.EncodeToString(hb)
+				return base64.StdEncoding.EncodeToString(hb), true
 			}
 		}
 		break
 	}
-	return s
+	return "", false
 }
 
-// Proxy is the normalized 3-layer intermediate proxy model.
+func NormalizeWireGuardKey(raw string) string {
+	if norm, ok := NormalizeWireGuardKeyStrict(raw); ok {
+		return norm
+	}
+	return strings.TrimSpace(raw)
+}
+
 type Proxy struct {
-	Type            ProxyType
-	Name            string
-	Server          string
-	Port            int
-	UDP             *bool
-	TFO             *bool
-	UnderlyingProxy string
-	IPVersion       string // dual, ipv4, ipv6, ipv4-prefer, ipv6-prefer
-	InterfaceName   string
-	RoutingMark     int
-	SMux            bool
-	MPTCP           bool
-
-	TLS       TLSConfig
-	Transport TransportConfig
-
-	SS          *SSConfig
-	SSR         *SSRConfig
-	VMess       *VMessConfig
-	VLESS       *VLESSConfig
-	Trojan      *TrojanConfig
-	Snell       *SnellConfig
-	HTTP        *HTTPConfig
-	SOCKS5      *SOCKS5Config
-	Hysteria2   *Hysteria2Config
-	TUIC        *TUICConfig
-	AnyTLS      *AnyTLSConfig
-	WireGuard   *WireGuardConfig
-	SSH         *SSHConfig
-	TrustTunnel *TrustTunnelConfig
+	Type                ProxyType
+	Name, Server        string
+	Port                int
+	UDP, TFO            *bool
+	UnderlyingProxy     string
+	UnderlyingDropped   bool
+	UnderlyingAmbiguous bool
+	SourceID            int
+	IPVersion           string
+	InterfaceName       string
+	RoutingMark         int
+	SMux, MPTCP         bool
+	TLS                 TLSConfig
+	Transport           TransportConfig
+	SS                  *SSConfig
+	SSR                 *SSRConfig
+	VMess               *VMessConfig
+	VLESS               *VLESSConfig
+	Trojan              *TrojanConfig
+	Snell               *SnellConfig
+	HTTP                *HTTPConfig
+	SOCKS5              *SOCKS5Config
+	Hysteria2           *Hysteria2Config
+	TUIC                *TUICConfig
+	AnyTLS              *AnyTLSConfig
+	WireGuard           *WireGuardConfig
+	SSH                 *SSHConfig
+	TrustTunnel         *TrustTunnelConfig
 }
 
-// ValidPort checks if the proxy port is in the legal TCP/UDP port range.
-func (p Proxy) ValidPort() bool {
-	return p.Port >= 1 && p.Port <= 65535
-}
+func (p Proxy) ValidPort() bool { return p.Port >= 1 && p.Port <= 65535 }
 
-// TLSConfig holds unified TLS and outer obfuscation attributes.
 type TLSConfig struct {
-	Enabled              bool
+	Enabled, DisableSNI  bool
 	SNI                  string
-	DisableSNI           bool
 	SkipCertVerify       *bool
 	ALPN                 []string
 	ClientFingerprint    string
-	Fingerprint          string // SHA-256 certificate fingerprint
+	Fingerprint          string
 	ServerCertVerifyName string
 	ECH                  *ECHConfig
 	Reality              *RealityConfig
 	ShadowTLS            *ShadowTLSConfig
-	UnsupportedOuterObfs string // e.g. restls, jls, tlsmirror
+	UnsupportedOuterObfs string
 }
 
-// ECHConfig holds Encrypted Client Hello settings.
 type ECHConfig struct {
 	Enable bool
 	Config string
 }
 
-// RealityConfig holds REALITY handshake settings.
 type RealityConfig struct {
-	PublicKey     string
-	ShortID       string
-	MLDSA65Verify string
+	PublicKey, ShortID, MLDSA65Verify string
 }
 
-// ShadowTLSConfig holds Shadow TLS settings.
 type ShadowTLSConfig struct {
 	Version   int
 	Password  string
@@ -164,20 +153,14 @@ type ShadowTLSConfig struct {
 	ExtraOpts map[string]any
 }
 
-// TransportConfig holds transport-layer settings.
 type TransportConfig struct {
-	Network       string // "", "tcp", "ws", "httpupgrade", "grpc", "xhttp", "h2", "http", "mkcp", ...
-	Path          string
-	Host          string
-	Headers       map[string]string
-	ServiceName   string
-	GRPCMode      string // gun, multi
-	GRPCAuthority string
-	XHTTPMode     string // auto, packet-up, stream-up, stream-one
-	XHTTPHost     string
+	Network, Path, Host       string
+	Headers                   map[string]string
+	ServiceName               string
+	GRPCMode, GRPCAuthority   string
+	XHTTPMode, XHTTPHost      string
 }
 
-// NormalizedNetwork returns lowercase network name defaulting to "tcp".
 func (t TransportConfig) NormalizedNetwork() string {
 	n := strings.ToLower(strings.TrimSpace(t.Network))
 	if n == "" || n == "raw" {
@@ -186,149 +169,88 @@ func (t TransportConfig) NormalizedNetwork() string {
 	return n
 }
 
-// SSConfig holds Shadowsocks specific fields.
 type SSConfig struct {
-	Cipher     string
-	Password   string
-	Plugin     string
-	PluginOpts map[string]string
-	UDPOverTCP bool
-	UDPPort    int
+	Cipher, Password, Plugin string
+	PluginOpts               map[string]string
+	UDPOverTCP               bool
+	UDPPort                  int
 }
 
-// SSRConfig holds ShadowsocksR specific fields.
 type SSRConfig struct {
-	Cipher        string
-	Password      string
-	Protocol      string
-	ProtocolParam string
-	Obfs          string
-	ObfsParam     string
+	Cipher, Password, Protocol, ProtocolParam, Obfs, ObfsParam string
 }
 
-// VMessConfig holds VMess specific fields.
 type VMessConfig struct {
-	UUID    string
-	AlterID int
-	Cipher  string
+	UUID, Cipher string
+	AlterID      int
 }
 
-// VLESSConfig holds VLESS specific fields.
 type VLESSConfig struct {
-	UUID       string
-	Flow       string
-	Encryption string
+	UUID, Flow, Encryption string
 }
 
-// TrojanConfig holds Trojan specific fields.
 type TrojanConfig struct {
-	Password       string
-	SSOptsEnabled  bool
-	SSOptsMethod   string
-	SSOptsPassword string
+	Password, SSOptsMethod, SSOptsPassword string
+	SSOptsEnabled                          bool
 }
 
-// SnellConfig holds Snell specific fields.
 type SnellConfig struct {
-	PSK      string
-	Version  int
-	ObfsMode string // http, tls
-	ObfsHost string
-	Mode     string // v6: default, unshaped, unsafe-raw
-	UserKey  string // v6 mihomo ClientID
+	PSK, ObfsMode, ObfsHost, Mode, UserKey string
+	Version                                int
 }
 
-// HTTPConfig holds HTTP/HTTPS proxy fields.
 type HTTPConfig struct {
-	Username string
-	Password string
-	Headers  map[string]string
+	Username, Password string
+	Headers            map[string]string
 }
 
-// SOCKS5Config holds SOCKS5/SOCKS5-TLS proxy fields.
 type SOCKS5Config struct {
-	Username string
-	Password string
+	Username, Password string
 }
 
-// Hysteria2Config holds Hysteria2 specific fields.
 type Hysteria2Config struct {
-	Password     string
-	Ports        string // comma-separated in intermediate model (e.g. "443,5000-6000")
-	HopInterval  string // integer seconds or range like "15-30"
-	Up           string
-	Down         string
-	Obfs         string // salamander, gecko
-	ObfsPassword string
-	RealmOpts    bool
-	ECN          *bool
+	Password, Ports, HopInterval, Up, Down, Obfs, ObfsPassword string
+	RealmOpts                                                  bool
+	ECN                                                        *bool
 }
 
-// TUICConfig holds TUIC v4/v5 specific fields.
 type TUICConfig struct {
-	Version              int // 4 or 5
-	Token                string
-	UUID                 string
-	Password             string
-	Ports                string
-	HopInterval          string
-	CongestionController string
-	UDPRelayMode         string
-	ReduceRTT            *bool
-	HeartbeatInterval    int
-	RequestTimeout       int
-	ECN                  *bool
+	Version                                   int
+	Token, UUID, Password, Ports, HopInterval string
+	CongestionController, UDPRelayMode        string
+	ReduceRTT, ECN                            *bool
+	HeartbeatInterval, RequestTimeout         int
 }
 
-// AnyTLSConfig holds AnyTLS specific fields.
 type AnyTLSConfig struct {
-	Password                 string
-	Reuse                    *bool
-	IdleSessionCheckInterval int
-	IdleSessionTimeout       int
-	MinIdleSession           int
+	Password                                                          string
+	Reuse                                                             *bool
+	IdleSessionCheckInterval, IdleSessionTimeout, MinIdleSession      int
 }
 
-// WireGuardPeer represents a WireGuard peer entry.
 type WireGuardPeer struct {
-	Server       string
-	Port         int
-	PublicKey    string
-	PreSharedKey string
-	AllowedIPs   []string
-	Reserved     []int
-	KeepAlive    int
+	Server, PublicKey, PreSharedKey string
+	Port, KeepAlive                 int
+	AllowedIPs                      []string
+	Reserved                        []int
 }
 
-// WireGuardConfig holds WireGuard specific fields.
 type WireGuardConfig struct {
-	PrivateKey   string
-	SelfIP       string
-	SelfIPv6     string
-	PublicKey    string
-	PreSharedKey string
-	AllowedIPs   []string
-	Reserved     []int
-	MTU          int
-	KeepAlive    int
-	DNS           []string
-	AmneziaWG     bool
-	AmneziaWGOpts map[string]any
-	Peers         []WireGuardPeer
+	PrivateKey, SelfIP, SelfIPv6, PublicKey, PreSharedKey string
+	AllowedIPs, DNS                                       []string
+	Reserved                                              []int
+	MTU, KeepAlive                                        int
+	AmneziaWG                                             bool
+	AmneziaWGOpts                                         map[string]any
+	Peers                                                 []WireGuardPeer
 }
 
-// SSHConfig holds SSH proxy specific fields.
 type SSHConfig struct {
-	Username             string
-	Password             string
-	PrivateKey           string
-	PrivateKeyPassphrase string
-	HostKeys             []string
+	Username, Password, PrivateKey, PrivateKeyPassphrase string
+	HostKeys                                             []string
 }
 
-// TrustTunnelConfig holds Trust Tunnel specific fields.
 type TrustTunnelConfig struct {
-	Username string
-	Password string
-	QUIC     bool
+	Username, Password string
+	QUIC               bool
 }

@@ -1,8 +1,11 @@
 package admin
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -24,316 +27,230 @@ type Handler struct {
 }
 
 func NewHandler(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, adminHTML []byte) *Handler {
-	return &Handler{
-		cfgMgr:       cfgMgr,
-		logMgr:       logMgr,
-		metricsStore: metricsStore,
-		auth:         NewAuthenticator(cfgMgr),
-		adminHTML:    adminHTML,
-	}
+	return &Handler{cfgMgr: cfgMgr, logMgr: logMgr, metricsStore: metricsStore, auth: NewAuthenticator(cfgMgr), adminHTML: adminHTML}
 }
-
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
-
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Path
-
-	adminPagePath := h.cfgMgr.Snapshot().AdminPath
-	if path == adminPagePath || path == adminPagePath+"/" {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		if r.Method == http.MethodHead {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(h.adminHTML)
-		return
-	}
-
-	switch path {
-	case "/api/admin/session":
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", "GET")
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		user, expires, ok := h.auth.Validate(r)
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "not authenticated")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"authenticated": true,
-			"user":          user,
-			"expires_at":    expires.UTC().Format(time.RFC3339),
-		})
-
-	case "/api/admin/login":
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", "POST")
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, true) {
-			return
-		}
-		if h.auth.IsRateLimited(r) {
-			writeError(w, http.StatusTooManyRequests, "too many failed login attempts, please try again later")
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-		var creds struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil || json.Unmarshal(body, &creds) != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON body")
-			return
-		}
-		if h.auth.IsRateLimited(r) {
-			writeError(w, http.StatusTooManyRequests, "too many failed login attempts, please try again later")
-			return
-		}
-		expires, ok := h.auth.Login(w, r, creds.Username, creds.Password)
-		if !ok {
-			if h.logMgr != nil {
-				h.logMgr.Logger().Warn("admin login failed", "remote_ip", clientIP(r))
-			}
-			writeError(w, http.StatusUnauthorized, "invalid username or password")
-			return
-		}
-		user := cfgUser(h.cfgMgr)
-		if h.logMgr != nil {
-			h.logMgr.Logger().Info("admin login succeeded", "user", user)
-		}
-		resp := map[string]any{
-			"ok":         true,
-			"user":       user,
-			"expires_at": expires.UTC().Format(time.RFC3339),
-		}
-		if p, ok := h.cfgMgr.ClaimAdminPathNotice(); ok {
-			if _, err := h.cfgMgr.PersistAdminPath(); err != nil && h.logMgr != nil {
-				h.logMgr.Logger().Warn("persist admin path to env failed; keeping in-memory path for this process", "error", err.Error())
-			}
-			resp["admin_path_once"] = p
-		}
-		writeJSON(w, http.StatusOK, resp)
-
-	case "/api/admin/path":
-		if !h.requireAuth(w, r, http.MethodPost) {
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, true) {
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-		var req struct {
-			Path string `json:"path"`
-		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil || json.Unmarshal(body, &req) != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON body")
-			return
-		}
-		updated, persisted, err := h.cfgMgr.UpdateAdminPath(req.Path)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if h.logMgr != nil {
-			h.logMgr.Logger().Info("admin path updated", "env_persisted", persisted)
-			if !persisted {
-				h.logMgr.Logger().Warn("admin path applied in memory but writing .env failed", "env_file", updated.EnvFile)
-			}
-		}
-		out := map[string]any{
-			"ok":         true,
-			"admin_path": updated.AdminPath,
-			"persisted":  persisted,
-			"config":     updated,
-		}
-		if !persisted {
-			out["warning"] = "admin path applied in memory, but writing .env failed (read-only or unwritable); it will revert on restart"
-		}
-		writeJSON(w, http.StatusOK, out)
-
-	case "/api/admin/password-reset":
-		if !h.requireAuth(w, r, http.MethodPost) {
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, false) {
-			return
-		}
-		newPass, status := h.auth.ResetPassword(r)
-		if status != http.StatusOK {
-			writeError(w, status, "session expired or failed to reset password")
-			return
-		}
-		if h.logMgr != nil {
-			h.logMgr.Logger().Info("admin password reset via UI")
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "password": newPass})
-
-	case "/api/admin/logout":
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", "POST")
-			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, false) {
-			return
-		}
-		h.auth.Logout(w, r)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-
-	case "/api/admin/overview":
-		if !h.requireAuth(w, r, http.MethodGet) {
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"config":  h.cfgMgr.Snapshot(),
-			"metrics": h.metricsStore.Snapshot(),
-		})
-
-	case "/api/admin/config":
-		if !h.requireAuth(w, r, http.MethodPost) {
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, true) {
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 256*1024)
-		var patch config.RuntimePatch
-		body, err := io.ReadAll(r.Body)
-		if err != nil || json.Unmarshal(body, &patch) != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON body")
-			return
-		}
-		updated, err := h.cfgMgr.UpdateRuntime(patch)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if h.logMgr != nil {
-			h.logMgr.Logger().Info("admin runtime config updated",
-				"log_level", updated.LogLevel,
-				"allow_get_fetch", updated.AllowGetFetch,
-				"max_body_mb", updated.MaxBodyMB,
-				"fetch_timeout_sec", updated.FetchTimeoutSec,
-			)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": updated})
-
-	case "/api/admin/reload-env":
-		if !h.requireAuth(w, r, http.MethodPost) {
-			return
-		}
-		if !verifyAdminPostSecurity(w, r, false) {
-			return
-		}
-		updated, err := h.cfgMgr.ReloadEnv()
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if h.logMgr != nil {
-			h.logMgr.Logger().Info("admin env reloaded", "env_file_loaded", updated.EnvFileLoaded, "log_level", updated.LogLevel)
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": updated})
-
-	case "/api/admin/logs":
-		if !h.requireAuth(w, r, http.MethodGet) {
-			return
-		}
-		limit := 100
-		if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
-			n, err := strconv.Atoi(raw)
-			if err != nil || n <= 0 {
-				writeError(w, http.StatusBadRequest, "invalid limit parameter")
-				return
-			}
-			if n > 500 {
-				n = 500
-			}
-			limit = n
-		}
-		level := strings.TrimSpace(r.URL.Query().Get("level"))
-		if strings.EqualFold(level, "all") {
-			level = ""
-		}
-		if h.logMgr == nil {
-			writeJSON(w, http.StatusOK, map[string]any{"lines": []string{}, "count": 0})
-			return
-		}
-		lines, err := h.logMgr.ReadRecentLines(limit, level)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to read log lines")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "count": len(lines)})
-
-	default:
-		writeError(w, http.StatusNotFound, "not found")
+func (h *Handler) log(level slog.Level, msg string, attrs ...any) {
+	if h.logMgr != nil {
+		h.logMgr.Logger().Log(context.Background(), level, msg, attrs...)
 	}
 }
 
-func (h *Handler) requireAuth(w http.ResponseWriter, r *http.Request, method string) bool {
-	if r.Method != method {
-		w.Header().Set("Allow", method)
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return false
+type adminRoute struct {
+	method   string
+	needAuth bool
+	jsonBody bool
+	fn       func(h *Handler, w http.ResponseWriter, r *http.Request)
+}
+
+var adminRoutes = map[string]adminRoute{
+	"/api/admin/session":        {method: http.MethodGet, fn: routeSession},
+	"/api/admin/login":          {method: http.MethodPost, jsonBody: true, fn: routeLogin},
+	"/api/admin/path":           {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routePath},
+	"/api/admin/password-reset": {method: http.MethodPost, needAuth: true, fn: routePasswordReset},
+	"/api/admin/logout":         {method: http.MethodPost, fn: routeLogout},
+	"/api/admin/overview":       {method: http.MethodGet, needAuth: true, fn: routeOverview},
+	"/api/admin/config":         {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routeConfig},
+	"/api/admin/reload-env":     {method: http.MethodPost, needAuth: true, fn: routeReloadEnv},
+	"/api/admin/logs":           {method: http.MethodGet, needAuth: true, fn: routeLogs},
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if p := h.cfgMgr.Snapshot().AdminPath; r.URL.Path == p || r.URL.Path == p+"/" {
+		h.serveAdminPage(w, r)
+		return
 	}
-	if _, _, ok := h.auth.Validate(r); !ok {
-		writeError(w, http.StatusUnauthorized, "authentication required")
+	rt, ok := adminRoutes[r.URL.Path]
+	if !ok {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if r.Method != rt.method {
+		w.Header().Set("Allow", rt.method)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if rt.needAuth {
+		if _, _, ok := h.auth.Validate(r); !ok {
+			writeError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+	}
+	if rt.method == http.MethodPost && !verifyAdminPostSecurity(w, r, rt.jsonBody) {
+		return
+	}
+	rt.fn(h, w, r)
+}
+func (h *Handler) serveAdminPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(h.adminHTML)
+	}
+}
+func readJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64, dst any) bool {
+	if body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes)); err != nil || json.Unmarshal(body, dst) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
 		return false
 	}
 	return true
 }
-
-func cfgUser(m *config.Manager) string {
-	return m.Snapshot().AdminUser
+func routeSession(h *Handler, w http.ResponseWriter, r *http.Request) {
+	user, expires, ok := h.auth.Validate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "user": user, "expires_at": expires.UTC().Format(time.RFC3339)})
 }
-
-// verifyAdminPostSecurity enforces same-origin checks and JSON Content-Type to prevent
-// cross-port / cross-subdomain CSRF attacks (e.g. HTML form enctype="text/plain").
+func routeLogin(h *Handler, w http.ResponseWriter, r *http.Request) {
+	const rateLimitMessage = "too many failed login attempts, please try again later"
+	if h.auth.IsRateLimited(r) {
+		writeError(w, http.StatusTooManyRequests, rateLimitMessage)
+		return
+	}
+	var creds struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !readJSONBody(w, r, 64*1024, &creds) {
+		return
+	}
+	expires, err := h.auth.Login(w, r, creds.Username, creds.Password)
+	if err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			writeError(w, http.StatusTooManyRequests, rateLimitMessage)
+			return
+		}
+		h.log(slog.LevelWarn, "admin login failed", "remote_ip", clientIP(r))
+		writeError(w, http.StatusUnauthorized, "invalid username or password")
+		return
+	}
+	user := h.cfgMgr.Snapshot().AdminUser
+	h.log(slog.LevelInfo, "admin login succeeded", "user", user)
+	resp := map[string]any{"ok": true, "user": user, "expires_at": expires.UTC().Format(time.RFC3339)}
+	if p, ok := h.cfgMgr.ClaimAdminPathNotice(); ok {
+		if _, err := h.cfgMgr.PersistAdminPath(); err != nil {
+			h.log(slog.LevelWarn, "persist admin path to env failed; keeping in-memory path for this process", "error", err.Error())
+		}
+		resp["admin_path_once"] = p
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+func routePath(h *Handler, w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if !readJSONBody(w, r, 64*1024, &req) {
+		return
+	}
+	updated, persisted, err := h.cfgMgr.UpdateAdminPath(req.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	h.log(slog.LevelInfo, "admin path updated", "env_persisted", persisted)
+	out := map[string]any{"ok": true, "admin_path": updated.AdminPath, "persisted": persisted, "config": updated}
+	if !persisted {
+		h.log(slog.LevelWarn, "admin path applied in memory but writing .env failed", "env_file", updated.EnvFile)
+		out["warning"] = "admin path applied in memory, but writing .env failed (read-only or unwritable); it will revert on restart"
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+func routePasswordReset(h *Handler, w http.ResponseWriter, r *http.Request) {
+	newPass, status := h.auth.ResetPassword(r)
+	if status != http.StatusOK {
+		writeError(w, status, "session expired or failed to reset password")
+		return
+	}
+	h.log(slog.LevelInfo, "admin password reset via UI")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "password": newPass})
+}
+func routeLogout(h *Handler, w http.ResponseWriter, r *http.Request) {
+	h.auth.Logout(w, r)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+func routeOverview(h *Handler, w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"config": h.cfgMgr.Snapshot(), "metrics": h.metricsStore.Snapshot()})
+}
+func routeConfig(h *Handler, w http.ResponseWriter, r *http.Request) {
+	var patch config.RuntimePatch
+	if !readJSONBody(w, r, 256*1024, &patch) {
+		return
+	}
+	updated, err := h.cfgMgr.UpdateRuntime(patch)
+	h.writeConfigUpdate(w, updated, err, "admin runtime config updated", "log_level", updated.LogLevel,
+		"allow_get_fetch", updated.AllowGetFetch, "max_body_mb", updated.MaxBodyMB, "fetch_timeout_sec", updated.FetchTimeoutSec)
+}
+func routeReloadEnv(h *Handler, w http.ResponseWriter, r *http.Request) {
+	updated, err := h.cfgMgr.ReloadEnv()
+	h.writeConfigUpdate(w, updated, err, "admin env reloaded", "env_file_loaded", updated.EnvFileLoaded, "log_level", updated.LogLevel)
+}
+func (h *Handler) writeConfigUpdate(w http.ResponseWriter, updated config.Config, err error, event string, attrs ...any) {
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	h.log(slog.LevelInfo, event, attrs...)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": updated})
+}
+func routeLogs(h *Handler, w http.ResponseWriter, r *http.Request) {
+	limit := 100
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid limit parameter")
+			return
+		}
+		limit = min(n, 500)
+	}
+	lines := []string{}
+	if h.logMgr != nil {
+		level := strings.TrimSpace(r.URL.Query().Get("level"))
+		if strings.EqualFold(level, "all") {
+			level = ""
+		}
+		var err error
+		lines, err = h.logMgr.ReadRecentLines(limit, level)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to read log lines")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "count": len(lines)})
+}
 func verifyAdminPostSecurity(w http.ResponseWriter, r *http.Request, requireJSON bool) bool {
 	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
 		writeError(w, http.StatusForbidden, "cross-origin admin request blocked")
 		return false
 	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-		u, err := url.Parse(origin)
-		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
 			writeError(w, http.StatusForbidden, "cross-origin admin request blocked")
 			return false
 		}
 	}
 	ct := strings.TrimSpace(r.Header.Get("Content-Type"))
-	if ct != "" {
-		mediaType, _, err := mime.ParseMediaType(ct)
-		if err != nil || !strings.EqualFold(mediaType, "application/json") {
-			writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
-			return false
-		}
-	} else if requireJSON {
-		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
-		return false
+	if ct == "" && !requireJSON {
+		return true
 	}
-	return true
+	if mediaType, _, err := mime.ParseMediaType(ct); err == nil && strings.EqualFold(mediaType, "application/json") {
+		return true
+	}
+	writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+	return false
 }

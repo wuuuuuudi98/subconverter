@@ -1,730 +1,335 @@
 package parser
 
 import (
-	"encoding/base64"
 	"strconv"
 	"strings"
 
 	"subconverter/internal/model"
 )
 
-var surgeProxyKeywords = map[string]bool{
-	"ss":           true,
-	"custom":       true,
-	"vmess":        true,
-	"vless":        true,
-	"trojan":       true,
-	"snell":        true,
-	"http":         true,
-	"https":        true,
-	"socks5":       true,
-	"socks5-tls":   true,
-	"hysteria2":    true,
-	"tuic":         true,
-	"tuic-v5":      true,
-	"anytls":       true,
-	"wireguard":    true,
-	"ssh":          true,
-	"trust-tunnel": true,
-	"direct":       true,
-	"reject":       true,
-	"reject-tinygif": true,
-	"reject-drop":    true,
-	"reject-no-drop": true,
+type surgeKey struct{ typ, b64, decoded string }
+
+type surgeSections struct {
+	wireGuard map[string]kvs
+	keys      map[string]surgeKey
 }
 
-type surgeKeystoreEntry struct {
-	typ       string
-	base64Raw string
-	decoded   string
-}
-
-type surgeSectionLine struct {
-	key string
-	val string
-}
-
-// looksLikeSurge checks whether text is a Surge INI config or standalone Surge proxy-list.
-func looksLikeSurge(s string) bool {
-	if strings.Contains(s, "[Proxy]") {
-		return true
+func parseSurge(raw string) (ParseResult, bool) {
+	if !looksLikeSurge(raw) {
+		return ParseResult{}, false
 	}
-	for _, line := range strings.Split(s, "\n") {
+	var proxyLines []string
+	sections := surgeSections{wireGuard: map[string]kvs{}, keys: map[string]surgeKey{}}
+	section, wgName := "[Proxy]", ""
+	explicit, hasProxy := false, false
+	for rest := raw; rest != ""; {
+		var line string
+		line, rest = nextLine(rest)
 		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "//") {
+		if surgeCommentLine(line) {
 			continue
 		}
-		if strings.HasPrefix(line, "[") {
+		if line[0] == '[' && strings.HasSuffix(line, "]") {
+			section = ""
+			switch {
+			case line == "[Proxy]" || line == "[General]":
+				if !explicit {
+					proxyLines = proxyLines[:0]
+				}
+				section = line
+				explicit, hasProxy = true, hasProxy || line == "[Proxy]"
+			case line == "[Keystore]":
+				section = line
+			case strings.HasPrefix(line, "[WireGuard "):
+				section = "[WireGuard]"
+				wgName = strings.TrimSpace(line[len("[WireGuard ") : len(line)-1])
+			}
 			continue
 		}
-		if isKnownLink(line) {
+		switch section {
+		case "[Proxy]":
+			proxyLines = append(proxyLines, line)
+		case "[WireGuard]":
+			if k, v, ok := cutQuoted(line, '=', surgeAssignment); ok {
+				sections.wireGuard[wgName] = append(sections.wireGuard[wgName], kv{k: lowerTrim(k), v: strings.TrimSpace(v)})
+			}
+		case "[Keystore]":
+			sections.addKey(line)
+		}
+	}
+	if len(proxyLines) == 0 {
+		return ParseResult{}, hasProxy
+	}
+	var res ParseResult
+	for _, line := range proxyLines {
+		p, ok := sections.parseProxy(line)
+		if ok && p.Type != "" && res.Nodes == nil {
+			res.Nodes = make([]model.Proxy, 0, min(len(proxyLines), 256))
+		}
+		res.add(p, ok)
+	}
+	return res, true
+}
+
+func surgeCommentLine(t string) bool {
+	return t == "" || t[0] == '#' || t[0] == ';' || strings.HasPrefix(t, "//")
+}
+
+func looksLikeSurge(rest string) bool {
+	for rest != "" {
+		var line string
+		line, rest = nextLine(rest)
+		line = strings.TrimSpace(line)
+		switch {
+		case surgeCommentLine(line):
+			continue
+		case line == "[Proxy]", line == "[Keystore]", strings.HasPrefix(line, "[WireGuard ") && strings.HasSuffix(line, "]"):
+			return true
+		case line[0] == '[':
+			continue
+		case isKnownLink(line):
 			return false
 		}
-		_, rhs, ok := splitSurgeAssignment(line)
-		if !ok {
-			continue
-		}
-		parts, ok := splitSurgeArgsStrict(rhs)
-		if !ok || len(parts) < 2 {
-			continue
-		}
-		kw := strings.ToLower(strings.TrimSpace(parts[0]))
-		if surgeProxyKeywords[kw] && kw != "direct" && kw != "reject" {
+		_, rhs, _ := cutQuoted(line, '=', surgeAssignment)
+		first, _, _ := strings.Cut(rhs, ",")
+		switch lowerTrim(first) {
+		case "ss", "custom", "vmess", "vless", "trojan", "snell", "http", "https", "socks5", "socks5-tls",
+			"hysteria2", "tuic", "tuic-v5", "anytls", "wireguard", "ssh", "trust-tunnel", "reject-tinygif", "reject-drop", "reject-no-drop":
 			return true
 		}
 	}
 	return false
 }
 
-// parseSurge parses both full Surge .conf documents (with [Proxy], [WireGuard ...], [Keystore])
-// and standalone Surge proxy-list files (plain "Name = type, server, port, ..." lines).
-func parseSurge(raw string) (ParseResult, bool) {
-	if !looksLikeSurge(raw) {
-		return ParseResult{}, false
+func (s surgeSections) addKey(line string) {
+	lhs, rhs, ok := cutQuoted(line, '=', surgeAssignment)
+	name := unquote(lhs, surgeList)
+	if !ok || name == "" {
+		return
 	}
-
-	hasExplicitConfig := strings.Contains(raw, "[Proxy]") || strings.Contains(raw, "[General]")
-	var proxyLines []string
-	wgSections := map[string][]surgeSectionLine{}
-	keystore := map[string]surgeKeystoreEntry{}
-
-	currentSection := ""
-	if !hasExplicitConfig {
-		currentSection = "proxy"
+	var parts [16]string
+	n, _ := splitDelim(rhs, ',', surgeList, parts[:])
+	m := surgeOptions(parts[:n], nil).strMap()
+	e := surgeKey{typ: strings.ToLower(m["type"]), b64: strings.TrimSpace(m["base64"])}
+	if e.b64 != "" {
+		dec, _ := decodeBase64Bytes(e.b64)
+		e.decoded = string(dec)
+	} else {
+		e.b64 = firstStr(m["key"], m["hex"], m["value"])
+		e.decoded = e.b64
 	}
-
-	for _, rawLine := range strings.Split(raw, "\n") {
-		line := strings.TrimSpace(rawLine)
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "//") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			sec := strings.TrimSpace(line[1 : len(line)-1])
-			currentSection = sec
-			continue
-		}
-
-		lowerSec := strings.ToLower(currentSection)
-		switch {
-		case lowerSec == "proxy":
-			proxyLines = append(proxyLines, line)
-		case strings.HasPrefix(lowerSec, "wireguard "):
-			secName := strings.TrimSpace(currentSection[len("WireGuard "):])
-			if k, v, ok := splitSurgeAssignment(line); ok {
-				wgSections[secName] = append(wgSections[secName], surgeSectionLine{
-					key: strings.ToLower(strings.TrimSpace(k)),
-					val: strings.TrimSpace(v),
-				})
-			}
-		case lowerSec == "keystore":
-			if name, rhs, ok := splitSurgeAssignment(line); ok {
-				name = unquoteSurge(strings.TrimSpace(name))
-				if args, ok := splitSurgeArgsStrict(rhs); ok {
-					params := parseSurgeKV(args)
-					entry := surgeKeystoreEntry{
-						typ:       strings.ToLower(strings.TrimSpace(params["type"])),
-						base64Raw: strings.TrimSpace(params["base64"]),
-					}
-					if entry.base64Raw != "" {
-						if decoded, err := base64.StdEncoding.DecodeString(entry.base64Raw); err == nil {
-							entry.decoded = string(decoded)
-						} else if decoded, ok := decodeBase64Bytes(entry.base64Raw); ok {
-							entry.decoded = string(decoded)
-						}
-					} else if v := strings.TrimSpace(firstNonEmptyString(params["key"], params["hex"], params["value"])); v != "" {
-						entry.base64Raw = v
-						entry.decoded = v
-					}
-					if name != "" && (entry.base64Raw != "" || entry.decoded != "") {
-						keystore[name] = entry
-					}
-				}
-			}
-		}
+	if e.b64 != "" {
+		s.keys[name] = e
 	}
-
-	if len(proxyLines) == 0 {
-		if strings.Contains(raw, "[Proxy]") {
-			return ParseResult{}, true
-		}
-		return ParseResult{}, false
-	}
-
-	var res ParseResult
-	for _, line := range proxyLines {
-		p, state := parseSurgeProxyLine(line, wgSections, keystore)
-		switch state {
-		case surgeLineParsed:
-			res.Nodes = append(res.Nodes, p)
-		case surgeLineIgnored:
-			// Built-in policies like direct / reject are ignored silently.
-		case surgeLineInvalid:
-			res.BadLines++
-		}
-	}
-	return res, true
 }
 
-type surgeLineState int
-
-const (
-	surgeLineParsed surgeLineState = iota
-	surgeLineIgnored
-	surgeLineInvalid
-)
-
-func parseSurgeProxyLine(line string, wgSections map[string][]surgeSectionLine, keystore map[string]surgeKeystoreEntry) (model.Proxy, surgeLineState) {
-	lhs, rhs, ok := splitSurgeAssignment(line)
+func (s surgeSections) parseProxy(line string) (model.Proxy, bool) {
+	lhs, rhs, ok := cutQuoted(line, '=', surgeAssignment)
 	if !ok {
-		return model.Proxy{}, surgeLineInvalid
+		return model.Proxy{}, false
 	}
-	name := unquoteSurge(strings.TrimSpace(lhs))
-	args, ok := splitSurgeArgsStrict(rhs)
-	if !ok || len(args) == 0 {
-		return model.Proxy{}, surgeLineInvalid
+	var parts [40]string
+	n, ok := splitDelim(rhs, ',', surgeList, parts[:])
+	if !ok || n == 0 {
+		return model.Proxy{}, false
 	}
-	proto := strings.ToLower(strings.TrimSpace(args[0]))
-	switch proto {
+	p := model.Proxy{Name: unquote(lhs, surgeList)}
+	typ := strings.ToLower(parts[0])
+	switch typ {
 	case "direct", "reject", "reject-tinygif", "reject-drop", "reject-no-drop", "reject-no-drop-tinygif":
-		return model.Proxy{}, surgeLineIgnored
+		return model.Proxy{}, true
+	case "wireguard":
+		return s.parseWireGuard(p, parts[1:n])
 	}
-
-	if proto == "wireguard" {
-		return parseSurgeWireGuard(name, args[1:], wgSections, keystore)
+	if n < 3 {
+		return model.Proxy{}, false
 	}
-
-	if len(args) < 3 {
-		return model.Proxy{}, surgeLineInvalid
+	p.Server = unquote(parts[1], surgeList)
+	p.Port, ok = parsePort(unquote(parts[2], surgeList))
+	if !ok || p.Server == "" {
+		return model.Proxy{}, false
 	}
-	server := unquoteSurge(strings.TrimSpace(args[1]))
-	port, ok := parsePort(unquoteSurge(strings.TrimSpace(args[2])))
-	if !ok || server == "" {
-		return model.Proxy{}, surgeLineInvalid
+	args := parts[3:n]
+	if typ == "custom" {
+		if len(args) < 2 {
+			return model.Proxy{}, false
+		}
+		p.SS = &model.SSConfig{Cipher: unquote(args[0], surgeList), Password: unquote(args[1], surgeList)}
+		args = args[2:]
+		if len(args) > 0 && !strings.Contains(args[0], "=") {
+			args = args[1:]
+		}
 	}
-
-	rest := args[3:]
-	p := model.Proxy{
-		Name:   name,
-		Server: server,
-		Port:   port,
+	var storage [40]kv
+	m := surgeOptions(args, storage[:0])
+	if !configureProxy(&p, typ, m, true) {
+		return model.Proxy{}, false
 	}
-
-	switch proto {
-	case "custom":
-		// Surge 2 legacy SS: custom, server, port, method, password, module_url, [k=v...]
-		if len(rest) < 2 {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		cipher := unquoteSurge(rest[0])
-		password := unquoteSurge(rest[1])
-		kvStart := 2
-		if len(rest) > 2 && !strings.Contains(rest[2], "=") {
-			kvStart = 3 // skip SSEncrypt module URL
-		}
-		kv := parseSurgeKV(rest[kvStart:])
-		p.Type = model.ProxySS
-		p.SS = &model.SSConfig{Cipher: cipher, Password: password}
-		applySurgeSSParams(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "ss":
-		kv := parseSurgeKV(rest)
-		cipher := kv["encrypt-method"]
-		if cipher == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		p.Type = model.ProxySS
-		p.SS = &model.SSConfig{
-			Cipher:   cipher,
-			Password: kv["password"],
-		}
-		applySurgeSSParams(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "vmess":
-		kv := parseSurgeKV(rest)
-		uuid := kv["username"]
-		if uuid == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		cipher := kv["encrypt-method"]
-		if cipher == "" {
-			cipher = "auto"
-		}
-		p.Type = model.ProxyVMess
-		p.VMess = &model.VMessConfig{
-			UUID:    uuid,
-			AlterID: 0,
-			Cipher:  cipher,
-		}
-		if b, ok := parseBool(kv["tls"]); ok {
-			p.TLS.Enabled = b
-		}
-		applySurgeWSTransport(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "vless":
-		kv := parseSurgeKV(rest)
-		uuid := kv["username"]
-		if uuid == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		p.Type = model.ProxyVLESS
-		p.VLESS = &model.VLESSConfig{
-			UUID:       uuid,
-			Flow:       kv["flow"],
-			Encryption: kv["encryption"],
-		}
-		if b, ok := parseBool(kv["tls"]); ok && b {
-			p.TLS.Enabled = true
-		}
-		if pub := kv["reality-public-key"]; pub != "" {
-			p.TLS.Enabled = true
-			p.TLS.Reality = &model.RealityConfig{
-				PublicKey:     pub,
-				ShortID:       kv["reality-short-id"],
-				MLDSA65Verify: kv["reality-mldsa65-verify"],
+	switch typ {
+	case "http", "https", "socks5", "socks5-tls":
+		var user, password string
+		if len(args) != 0 && !strings.Contains(args[0], "=") {
+			user = unquote(args[0], surgeList)
+			if len(args) > 1 && !strings.Contains(args[1], "=") {
+				password = unquote(args[1], surgeList)
 			}
 		}
-		if b, ok := parseBool(kv["grpc"]); ok && b {
-			p.Transport.Network = "grpc"
-			p.Transport.ServiceName = kv["grpc-service-name"]
-			p.Transport.GRPCMode = kv["grpc-mode"]
-			p.Transport.GRPCAuthority = kv["grpc-authority"]
-		} else if b, ok := parseBool(kv["xhttp"]); ok && b {
-			p.Transport.Network = "xhttp"
-			p.Transport.Path = kv["xhttp-path"]
-			p.Transport.XHTTPHost = kv["xhttp-host"]
-			p.Transport.Host = kv["xhttp-host"]
-			p.Transport.XHTTPMode = kv["xhttp-mode"]
+		user, password = firstStr(m.str("username"), user), firstStr(m.str("password"), password)
+		if p.HTTP != nil {
+			p.HTTP.Username, p.HTTP.Password, p.HTTP.Headers = user, password, parseSurgeHeaders(m.str("headers"))
 		} else {
-			applySurgeWSTransport(&p, kv)
+			p.SOCKS5.Username, p.SOCKS5.Password = user, password
 		}
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "trojan":
-		kv := parseSurgeKV(rest)
-		password := kv["password"]
-		if password == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		p.Type = model.ProxyTrojan
-		p.TLS.Enabled = true
-		p.Trojan = &model.TrojanConfig{Password: password}
-		applySurgeWSTransport(&p, kv)
-		applySurgeShadowTLS(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "snell":
-		kv := parseSurgeKV(rest)
-		psk := kv["psk"]
-		if psk == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		ver := 1
-		if v, err := strconv.Atoi(kv["version"]); err == nil && v > 0 {
-			ver = v
-		}
-		p.Type = model.ProxySnell
-		p.Snell = &model.SnellConfig{
-			PSK:      psk,
-			Version:  ver,
-			ObfsMode: kv["obfs"],
-			ObfsHost: kv["obfs-host"],
-			Mode:     kv["mode"],
-		}
-		applySurgeShadowTLS(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "http", "https":
-		p.Type = model.ProxyHTTP
-		p.TLS.Enabled = proto == "https"
-		user, pass, kvRest := extractPositionalCreds(rest)
-		kv := parseSurgeKV(kvRest)
-		if kv["username"] != "" {
-			user = kv["username"]
-		}
-		if kv["password"] != "" {
-			pass = kv["password"]
-		}
-		p.HTTP = &model.HTTPConfig{
-			Username: user,
-			Password: pass,
-			Headers:  parseSurgeHeaders(kv["headers"]),
-		}
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "socks5", "socks5-tls":
-		p.Type = model.ProxySOCKS5
-		p.TLS.Enabled = proto == "socks5-tls"
-		user, pass, kvRest := extractPositionalCreds(rest)
-		kv := parseSurgeKV(kvRest)
-		if kv["username"] != "" {
-			user = kv["username"]
-		}
-		if kv["password"] != "" {
-			pass = kv["password"]
-		}
-		p.SOCKS5 = &model.SOCKS5Config{
-			Username: user,
-			Password: pass,
-		}
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "hysteria2":
-		kv := parseSurgeKV(rest)
-		password := kv["password"]
-		if password == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		p.Type = model.ProxyHysteria2
-		p.TLS.Enabled = true
-		cfg := &model.Hysteria2Config{
-			Password:    password,
-			Ports:       strings.ReplaceAll(kv["port-hopping"], ";", ","),
-			HopInterval: kv["port-hopping-interval"],
-			Down:        kv["download-bandwidth"],
-		}
-		if sp := kv["salamander-password"]; sp != "" {
-			cfg.Obfs = "salamander"
-			cfg.ObfsPassword = sp
-		} else if gp := kv["gecko-password"]; gp != "" {
-			cfg.Obfs = "gecko"
-			cfg.ObfsPassword = gp
-		}
-		if b, ok := parseBool(kv["ecn"]); ok {
-			cfg.ECN = model.BoolPtr(b)
-		}
-		p.Hysteria2 = cfg
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "tuic", "tuic-v5":
-		kv := parseSurgeKV(rest)
-		p.Type = model.ProxyTUIC
-		p.TLS.Enabled = true
-		cfg := &model.TUICConfig{
-			Ports:       strings.ReplaceAll(kv["port-hopping"], ";", ","),
-			HopInterval: kv["port-hopping-interval"],
-		}
-		if proto == "tuic" && kv["token"] != "" {
-			cfg.Version = 4
-			cfg.Token = kv["token"]
-		} else if kv["uuid"] != "" && kv["password"] != "" {
-			cfg.Version = 5
-			cfg.UUID = kv["uuid"]
-			cfg.Password = kv["password"]
-		} else {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		if b, ok := parseBool(kv["ecn"]); ok {
-			cfg.ECN = model.BoolPtr(b)
-		}
-		p.TUIC = cfg
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "anytls":
-		kv := parseSurgeKV(rest)
-		password := kv["password"]
-		if password == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		p.Type = model.ProxyAnyTLS
-		p.TLS.Enabled = true
-		cfg := &model.AnyTLSConfig{Password: password}
-		if b, ok := parseBool(kv["reuse"]); ok {
-			cfg.Reuse = model.BoolPtr(b)
-		}
-		p.AnyTLS = cfg
-		applySurgeShadowTLS(&p, kv)
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
 	case "ssh":
-		kv := parseSurgeKV(rest)
-		user := kv["username"]
-		if user == "" {
-			return model.Proxy{}, surgeLineInvalid
-		}
-		priv := kv["private-key"]
-		if entry, ok := keystore[priv]; ok {
-			if entry.typ != "" && entry.typ != "openssh-private-key" {
-				return model.Proxy{}, surgeLineInvalid
+		if e, ok := s.keys[p.SSH.PrivateKey]; ok {
+			if e.typ != "" && e.typ != "openssh-private-key" {
+				return model.Proxy{}, false
 			}
-			priv = entry.decoded
+			p.SSH.PrivateKey = e.decoded
 		}
-		var hostKeys []string
-		if fp := kv["server-fingerprint"]; fp != "" {
-			hostKeys = append(hostKeys, fp)
+		if fp := m.str("server-fingerprint"); fp != "" {
+			p.SSH.HostKeys = []string{fp}
 		}
-		p.Type = model.ProxySSH
-		p.SSH = &model.SSHConfig{
-			Username:   user,
-			Password:   kv["password"],
-			PrivateKey: priv,
-			HostKeys:   hostKeys,
-		}
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
-
-	case "trust-tunnel":
-		kv := parseSurgeKV(rest)
-		p.Type = model.ProxyTrustTunnel
-		p.TLS.Enabled = true
-		quic, _ := parseBool(kv["h3"])
-		p.TrustTunnel = &model.TrustTunnelConfig{
-			Username: kv["username"],
-			Password: kv["password"],
-			QUIC:     quic,
-		}
-		applySurgeCommonParams(&p, kv)
-		return p, surgeLineParsed
 	}
-
-	return model.Proxy{}, surgeLineInvalid
+	if p.SS != nil {
+		setOBFS(p.SS, strings.ToLower(m.str("obfs")), m.str("obfs-host"), m.str("obfs-uri"))
+		if port := m.intVal("udp-port"); port > 0 {
+			p.SS.UDPPort = port
+		}
+	}
+	switch typ {
+	case "vless", "vmess", "trojan":
+		applySurgeTransport(&p, typ, m)
+	}
+	switch typ {
+	case "ss", "custom", "trojan", "snell", "anytls", "hysteria2", "tuic", "tuic-v5":
+		password, sni, version := m.str("shadow-tls-password"), m.str("shadow-tls-sni"), m.str("shadow-tls-version")
+		if password != "" || sni != "" || version != "" {
+			setShadowTLS(&p.TLS, atoiDef(version, 2), password, sni)
+		}
+	}
+	applyKVCommon(&p, m, true)
+	return p, true
 }
 
-func parseSurgeWireGuard(name string, rest []string, wgSections map[string][]surgeSectionLine, keystore map[string]surgeKeystoreEntry) (model.Proxy, surgeLineState) {
-	kv := parseSurgeKV(rest)
-	secName := kv["section-name"]
-	if secName == "" {
-		return model.Proxy{}, surgeLineInvalid
+func surgeOptions(args []string, out kvs) kvs {
+	for _, arg := range args {
+		if k, v, ok := strings.Cut(arg, "="); ok && strings.TrimSpace(k) != "" {
+			out = append(out, kv{k: lowerTrim(k), v: unquote(v, surgeList)})
+		}
 	}
-	lines, ok := wgSections[secName]
-	if !ok || len(lines) == 0 {
-		return model.Proxy{}, surgeLineInvalid
-	}
+	return out
+}
 
+func (s surgeSections) parseWireGuard(p model.Proxy, args []string) (model.Proxy, bool) {
+	var karr [16]kv
+	m := surgeOptions(args, karr[:0])
+	section := m.str("section-name")
+	lines := s.wireGuard[section]
+	if section == "" || len(lines) == 0 {
+		return model.Proxy{}, false
+	}
 	cfg := &model.WireGuardConfig{}
 	for _, sl := range lines {
-		switch sl.key {
+		switch sl.k {
 		case "private-key":
-			cfg.PrivateKey = model.NormalizeWireGuardKey(unquoteSurge(sl.val))
+			cfg.PrivateKey = model.NormalizeWireGuardKey(unquote(sl.v, surgeList))
 		case "private-key-keystore-name":
-			ksName := unquoteSurge(sl.val)
-			entry, exists := keystore[ksName]
-			if !exists {
-				return model.Proxy{}, surgeLineInvalid
+			e, exists := s.keys[unquote(sl.v, surgeList)]
+			if !exists || (e.typ != "" && e.typ != "wireguard-private-key" && e.typ != "generic") {
+				return model.Proxy{}, false
 			}
-			if entry.typ != "" && entry.typ != "wireguard-private-key" && entry.typ != "generic" {
-				return model.Proxy{}, surgeLineInvalid
-			}
-			rawKey := entry.base64Raw
-			if rawKey == "" {
-				rawKey = strings.TrimSpace(entry.decoded)
-			}
-			cfg.PrivateKey = model.NormalizeWireGuardKey(rawKey)
+			cfg.PrivateKey = model.NormalizeWireGuardKey(firstStr(e.b64, strings.TrimSpace(e.decoded)))
 		case "self-ip":
-			cfg.SelfIP = unquoteSurge(sl.val)
+			cfg.SelfIP = unquote(sl.v, surgeList)
 		case "self-ip-v6":
-			cfg.SelfIPv6 = unquoteSurge(sl.val)
+			cfg.SelfIPv6 = unquote(sl.v, surgeList)
 		case "mtu":
-			if n, err := strconv.Atoi(sl.val); err == nil {
+			if n, err := strconv.Atoi(sl.v); err == nil {
 				cfg.MTU = n
 			}
 		case "dns-server":
-			for _, d := range strings.Split(sl.val, ",") {
-				if t := strings.TrimSpace(d); t != "" {
-					cfg.DNS = append(cfg.DNS, t)
-				}
-			}
+			cfg.DNS = append(cfg.DNS, splitCSV(sl.v)...)
 		case "peer":
-			groups, ok := splitSurgePeerGroups(sl.val)
+			var groups [8]string
+			ng, ok := splitDelim(sl.v, ',', surgeList, groups[:])
 			if !ok {
-				return model.Proxy{}, surgeLineInvalid
+				return model.Proxy{}, false
 			}
-			for _, inner := range groups {
-				peerArgs, ok := splitSurgeArgsStrict(inner)
-				if !ok {
-					return model.Proxy{}, surgeLineInvalid
+			for _, grp := range groups[:ng] {
+				if strings.HasPrefix(grp, "(") && strings.HasSuffix(grp, ")") {
+					grp = strings.TrimSpace(grp[1 : len(grp)-1])
 				}
-				pkv := parseSurgeKV(peerArgs)
+				var pb [16]string
+				np, ok := splitDelim(grp, ',', surgeList, pb[:])
+				if !ok {
+					return model.Proxy{}, false
+				}
+				pkv := surgeOptions(pb[:np], nil).strMap()
 				host, port, ok := parseHostPort(pkv["endpoint"])
 				if !ok || pkv["public-key"] == "" {
-					return model.Proxy{}, surgeLineInvalid
+					return model.Proxy{}, false
 				}
-				peer := model.WireGuardPeer{
-					Server:       host,
-					Port:         port,
-					PublicKey:    model.NormalizeWireGuardKey(pkv["public-key"]),
-					PreSharedKey: model.NormalizeWireGuardKey(pkv["preshared-key"]),
-				}
-				if aips := pkv["allowed-ips"]; aips != "" {
-					for _, a := range strings.Split(aips, ",") {
-						if t := strings.TrimSpace(a); t != "" {
-							peer.AllowedIPs = append(peer.AllowedIPs, t)
-						}
-					}
-				}
-				if cid := pkv["client-id"]; cid != "" {
-					for _, part := range strings.Split(cid, "/") {
-						if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
-							peer.Reserved = append(peer.Reserved, n)
-						}
-					}
-				}
-				if ka, err := strconv.Atoi(pkv["keepalive"]); err == nil && ka > 0 {
-					peer.KeepAlive = ka
-				}
+				peer := model.WireGuardPeer{Server: host, Port: port, PublicKey: model.NormalizeWireGuardKey(pkv["public-key"]),
+					PreSharedKey: model.NormalizeWireGuardKey(pkv["preshared-key"]), AllowedIPs: splitCSV(pkv["allowed-ips"])}
+				peer.Reserved = parseIntList(pkv["client-id"], "/")
+				peer.KeepAlive = atoiDef(pkv["keepalive"], 0)
 				cfg.Peers = append(cfg.Peers, peer)
 			}
 		}
 	}
-
 	if cfg.PrivateKey == "" || len(cfg.Peers) == 0 {
-		return model.Proxy{}, surgeLineInvalid
+		return model.Proxy{}, false
 	}
-
-	p := model.Proxy{
-		Type:      model.ProxyWireGuard,
-		Name:      name,
-		Server:    cfg.Peers[0].Server,
-		Port:      cfg.Peers[0].Port,
-		WireGuard: cfg,
-	}
+	p.Type, p.WireGuard = model.ProxyWireGuard, cfg
+	p.Server, p.Port = cfg.Peers[0].Server, cfg.Peers[0].Port
 	if len(cfg.Peers) == 1 {
 		p0 := cfg.Peers[0]
-		cfg.PublicKey = p0.PublicKey
-		cfg.PreSharedKey = p0.PreSharedKey
-		cfg.AllowedIPs = p0.AllowedIPs
-		cfg.Reserved = p0.Reserved
-		cfg.KeepAlive = p0.KeepAlive
-		cfg.Peers = nil
+		cfg.PublicKey, cfg.PreSharedKey, cfg.AllowedIPs, cfg.Reserved, cfg.KeepAlive, cfg.Peers = p0.PublicKey, p0.PreSharedKey, p0.AllowedIPs, p0.Reserved, p0.KeepAlive, nil
 	}
-	applySurgeCommonParams(&p, kv)
-	return p, surgeLineParsed
+	applyKVCommon(&p, m, true)
+	return p, true
 }
 
-func applySurgeSSParams(p *model.Proxy, kv map[string]string) {
-	if obfs := strings.ToLower(kv["obfs"]); obfs != "" {
-		p.SS.Plugin = "obfs"
-		opts := map[string]string{"mode": obfs}
-		if h := kv["obfs-host"]; h != "" {
-			opts["host"] = h
+func applySurgeTransport(p *model.Proxy, typ string, m kvs) {
+	t := &p.Transport
+	if typ == "vless" {
+		setReality(&p.TLS, m.str("reality-public-key"), m.str("reality-short-id"), m.str("reality-mldsa65-verify"))
+		switch {
+		case m.boolean("grpc"):
+			t.Network, t.ServiceName = "grpc", m.str("grpc-service-name")
+			t.GRPCMode, t.GRPCAuthority = m.str("grpc-mode"), m.str("grpc-authority")
+		case m.boolean("xhttp"):
+			t.Network, t.Path, t.XHTTPMode = "xhttp", m.str("xhttp-path"), m.str("xhttp-mode")
+			t.Host, t.XHTTPHost = m.str("xhttp-host"), m.str("xhttp-host")
 		}
-		if u := kv["obfs-uri"]; u != "" {
-			opts["uri"] = u
-		}
-		p.SS.PluginOpts = opts
 	}
-	if up, err := strconv.Atoi(kv["udp-port"]); err == nil && up > 0 {
-		p.SS.UDPPort = up
-	}
-	applySurgeShadowTLS(p, kv)
-}
-
-func applySurgeShadowTLS(p *model.Proxy, kv map[string]string) {
-	pw := kv["shadow-tls-password"]
-	sni := kv["shadow-tls-sni"]
-	verStr := kv["shadow-tls-version"]
-	if pw == "" && sni == "" && verStr == "" {
+	switch {
+	case m.boolean("ws-http-upgrade"):
+		t.Network = "httpupgrade"
+	case m.boolean("ws"):
+		t.Network = "ws"
+	default:
 		return
 	}
-	ver := 2
-	if v, err := strconv.Atoi(verStr); err == nil && v > 0 {
-		ver = v
+	setStr(&t.Path, m.str("ws-path"))
+	if headers := parseSurgeHeaders(m.str("ws-headers")); headers != nil {
+		t.Headers, t.Host = headers, headerHost(headers)
 	}
-	p.TLS.Enabled = true
-	p.TLS.ShadowTLS = &model.ShadowTLSConfig{
-		Version:  ver,
-		Password: pw,
-		SNI:      sni,
-	}
-}
-
-func applySurgeWSTransport(p *model.Proxy, kv map[string]string) {
-	wsOn, _ := parseBool(kv["ws"])
-	httpUpgrade, _ := parseBool(kv["ws-http-upgrade"])
-	if !wsOn && !httpUpgrade {
-		return
-	}
-	if httpUpgrade {
-		p.Transport.Network = "httpupgrade"
-	} else {
-		p.Transport.Network = "ws"
-	}
-	if path := kv["ws-path"]; path != "" {
-		p.Transport.Path = path
-	}
-	if hdrs := parseSurgeHeaders(kv["ws-headers"]); len(hdrs) > 0 {
-		p.Transport.Headers = hdrs
-		if h := hdrs["Host"]; h != "" {
-			p.Transport.Host = h
-		} else if h := hdrs["host"]; h != "" {
-			p.Transport.Host = h
-		}
-	}
-}
-
-func applySurgeCommonParams(p *model.Proxy, kv map[string]string) {
-	if sni := kv["sni"]; sni != "" {
-		p.TLS.SNI = sni
-	}
-	if b, ok := parseBool(kv["skip-cert-verify"]); ok {
-		p.TLS.SkipCertVerify = model.BoolPtr(b)
-	}
-	if alpn := kv["alpn"]; alpn != "" {
-		p.TLS.ALPN = splitCSV(alpn)
-	}
-	if fp := kv["client-fingerprint"]; fp != "" {
-		p.TLS.ClientFingerprint = fp
-	}
-	if sha := kv["server-cert-fingerprint-sha256"]; sha != "" {
-		p.TLS.Fingerprint = sha
-	}
-	if cvn := kv["server-cert-verify-name"]; cvn != "" {
-		p.TLS.ServerCertVerifyName = cvn
-	}
-	if ech := kv["ech-config"]; ech != "" {
-		p.TLS.ECH = &model.ECHConfig{Enable: true, Config: ech}
-	}
-	if b, ok := parseBool(kv["udp-relay"]); ok {
-		p.UDP = model.BoolPtr(b)
-	}
-	if b, ok := parseBool(kv["tfo"]); ok {
-		p.TFO = model.BoolPtr(b)
-	}
-	if up := kv["underlying-proxy"]; up != "" {
-		p.UnderlyingProxy = up
-	}
-	if iface := kv["interface"]; iface != "" {
-		p.InterfaceName = iface
-	}
-	if ipv := kv["ip-version"]; ipv != "" {
-		p.IPVersion = ipv
-	}
-}
-
-func extractPositionalCreds(rest []string) (user, pass string, kvRest []string) {
-	if len(rest) >= 2 && !strings.Contains(rest[0], "=") && !strings.Contains(rest[1], "=") {
-		return unquoteSurge(rest[0]), unquoteSurge(rest[1]), rest[2:]
-	}
-	if len(rest) >= 1 && !strings.Contains(rest[0], "=") {
-		return unquoteSurge(rest[0]), "", rest[1:]
-	}
-	return "", "", rest
 }
 
 func parseSurgeHeaders(raw string) map[string]string {
-	if strings.TrimSpace(raw) == "" {
-		return nil
+	sep := "|"
+	if !strings.Contains(raw, "|") && strings.Contains(raw, ";") {
+		sep = ";"
 	}
 	out := map[string]string{}
-	for _, part := range strings.Split(raw, "|") {
+	for rest := strings.TrimSpace(raw); rest != ""; {
+		var part string
+		part, rest = nextSep(rest, sep[0])
 		if k, v, ok := strings.Cut(part, ":"); ok {
-			k = strings.TrimSpace(k)
-			v = strings.TrimSpace(v)
-			if k != "" {
-				out[k] = v
+			if k = strings.TrimSpace(k); k != "" {
+				out[k] = strings.TrimSpace(v)
 			}
 		}
 	}
@@ -732,142 +337,4 @@ func parseSurgeHeaders(raw string) map[string]string {
 		return nil
 	}
 	return out
-}
-
-func parseSurgeKV(items []string) map[string]string {
-	out := make(map[string]string, len(items))
-	for _, item := range items {
-		k, v, ok := strings.Cut(item, "=")
-		if !ok {
-			continue
-		}
-		key := strings.ToLower(strings.TrimSpace(k))
-		val := unquoteSurge(strings.TrimSpace(v))
-		if key != "" {
-			out[key] = val
-		}
-	}
-	return out
-}
-
-// splitSurgeAssignment splits "key = value" at the first '=' outside double quotes.
-func splitSurgeAssignment(line string) (string, string, bool) {
-	inQuote := false
-	escaped := false
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if c == '\\' && inQuote {
-			escaped = true
-			continue
-		}
-		if c == '"' {
-			inQuote = !inQuote
-			continue
-		}
-		if c == '=' && !inQuote {
-			return line[:i], line[i+1:], true
-		}
-	}
-	return "", "", false
-}
-
-// splitSurgePeerGroups extracts one or more top-level "(...)" peer blocks from a Surge peer line.
-func splitSurgePeerGroups(val string) ([]string, bool) {
-	items, ok := splitSurgeArgsStrict(val)
-	if !ok || len(items) == 0 {
-		return nil, false
-	}
-	var groups []string
-	for _, it := range items {
-		it = strings.TrimSpace(it)
-		if it == "" {
-			continue
-		}
-		if strings.HasPrefix(it, "(") && strings.HasSuffix(it, ")") {
-			groups = append(groups, strings.TrimSpace(it[1:len(it)-1]))
-		} else if len(items) == 1 {
-			groups = append(groups, it)
-		} else {
-			return nil, false
-		}
-	}
-	if len(groups) == 0 {
-		return nil, false
-	}
-	return groups, true
-}
-
-// splitSurgeArgsStrict splits comma-separated Surge arguments while honoring double quotes and parentheses.
-// Returns false on unclosed quotes or unbalanced parentheses.
-func splitSurgeArgsStrict(s string) ([]string, bool) {
-	var parts []string
-	var cur strings.Builder
-	inQuote := false
-	escaped := false
-	parenDepth := 0
-
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if escaped {
-			cur.WriteByte(c)
-			escaped = false
-			continue
-		}
-		if c == '\\' && inQuote {
-			cur.WriteByte(c)
-			escaped = true
-			continue
-		}
-		if c == '"' {
-			inQuote = !inQuote
-			cur.WriteByte(c)
-			continue
-		}
-		if !inQuote {
-			if c == '(' {
-				parenDepth++
-			} else if c == ')' {
-				if parenDepth == 0 {
-					return nil, false
-				}
-				parenDepth--
-			} else if c == ',' && parenDepth == 0 {
-				parts = append(parts, strings.TrimSpace(cur.String()))
-				cur.Reset()
-				continue
-			}
-		}
-		cur.WriteByte(c)
-	}
-	if inQuote || escaped || parenDepth != 0 {
-		return nil, false
-	}
-	if tail := strings.TrimSpace(cur.String()); tail != "" {
-		parts = append(parts, tail)
-	}
-	return parts, true
-}
-
-func firstNonEmptyString(vals ...string) string {
-	for _, v := range vals {
-		if strings.TrimSpace(v) != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func unquoteSurge(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
-		inner := s[1 : len(s)-1]
-		inner = strings.ReplaceAll(inner, `\"`, `"`)
-		inner = strings.ReplaceAll(inner, `\\`, `\`)
-		return inner
-	}
-	return s
 }

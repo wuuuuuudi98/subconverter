@@ -2,14 +2,10 @@ package server
 
 import _ "embed"
 
-var (
-	//go:embed web/index.html
-	indexHTML []byte
+//go:embed web/index.html
+var indexHTML []byte
 
-	//go:embed web/admin.html
-	adminHTML []byte
-)
+//go:embed web/admin.html
+var adminHTML []byte
 
-func embeddedAdminHTML() []byte {
-	return adminHTML
-}
+func embeddedAdminHTML() []byte { return adminHTML }

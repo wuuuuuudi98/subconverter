@@ -2,7 +2,6 @@ package report
 
 import "maps"
 
-// Report summarizes conversion statistics without exposing sensitive credentials.
 type Report struct {
 	ExportedNodes    int            `json:"exported_nodes"`
 	SkippedNodes     int            `json:"skipped_nodes"`
@@ -11,72 +10,52 @@ type Report struct {
 	DegradedByReason map[string]int `json:"degraded_by_reason,omitempty"`
 }
 
-// New creates an initialized Report.
-func New() Report {
-	return Report{
-		SkippedByReason:  make(map[string]int),
-		DegradedByReason: make(map[string]int),
-	}
-}
+func New() Report { return Report{} }
 
-// AddExported increments exported node count.
-func (r *Report) AddExported() {
-	r.ExportedNodes++
-}
+func (r *Report) AddExported() { r.ExportedNodes++ }
 
-// AddSkip records a skipped node under a deterministic reason code.
 func (r *Report) AddSkip(reason string) {
 	if r.SkippedByReason == nil {
-		r.SkippedByReason = make(map[string]int)
+		r.SkippedByReason = make(map[string]int, 4)
 	}
 	r.SkippedNodes++
 	r.SkippedByReason[reason]++
 }
 
-// AddDegrade records a degraded or omitted non-critical parameter.
 func (r *Report) AddDegrade(reason string) {
 	if r.DegradedByReason == nil {
-		r.DegradedByReason = make(map[string]int)
+		r.DegradedByReason = make(map[string]int, 4)
 	}
 	r.DegradedParams++
 	r.DegradedByReason[reason]++
 }
 
-// Merge merges another Report into r.
 func (r *Report) Merge(other Report) {
 	r.ExportedNodes += other.ExportedNodes
 	r.SkippedNodes += other.SkippedNodes
 	r.DegradedParams += other.DegradedParams
-	if len(other.SkippedByReason) > 0 {
-		if r.SkippedByReason == nil {
-			r.SkippedByReason = make(map[string]int)
-		}
-		for k, v := range other.SkippedByReason {
-			r.SkippedByReason[k] += v
-		}
+	mergeCounts(&r.SkippedByReason, other.SkippedByReason)
+	mergeCounts(&r.DegradedByReason, other.DegradedByReason)
+}
+
+func mergeCounts(dst *map[string]int, src map[string]int) {
+	if len(src) == 0 {
+		return
 	}
-	if len(other.DegradedByReason) > 0 {
-		if r.DegradedByReason == nil {
-			r.DegradedByReason = make(map[string]int)
-		}
-		for k, v := range other.DegradedByReason {
-			r.DegradedByReason[k] += v
-		}
+	if *dst == nil {
+		*dst = make(map[string]int, len(src))
+	}
+	for k, v := range src {
+		(*dst)[k] += v
 	}
 }
 
-// Clone returns a deep copy of the report maps.
 func (r Report) Clone() Report {
-	out := Report{
-		ExportedNodes:  r.ExportedNodes,
-		SkippedNodes:   r.SkippedNodes,
-		DegradedParams: r.DegradedParams,
+	return Report{
+		ExportedNodes:    r.ExportedNodes,
+		SkippedNodes:     r.SkippedNodes,
+		DegradedParams:   r.DegradedParams,
+		SkippedByReason:  maps.Clone(r.SkippedByReason),
+		DegradedByReason: maps.Clone(r.DegradedByReason),
 	}
-	if len(r.SkippedByReason) > 0 {
-		out.SkippedByReason = maps.Clone(r.SkippedByReason)
-	}
-	if len(r.DegradedByReason) > 0 {
-		out.DegradedByReason = maps.Clone(r.DegradedByReason)
-	}
-	return out
 }

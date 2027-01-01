@@ -19,36 +19,26 @@ func RequestIDFromContext(ctx context.Context) string {
 	v, _ := ctx.Value(requestIDKey).(string)
 	return v
 }
-
 func withMiddleware(next http.Handler, logMgr *logging.Manager) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reqID := newRequestID()
-		w.Header().Set("X-Request-Id", reqID)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Referrer-Policy", "no-referrer")
-
-		ctx := context.WithValue(r.Context(), requestIDKey, reqID)
+		b := make([]byte, 16)
+		reqID := "req-fallback"
+		if _, err := rand.Read(b); err == nil {
+			reqID = hex.EncodeToString(b)
+		}
+		setHeaderMap(w.Header(), map[string]string{"X-Request-Id": reqID, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
 		rw := &statusWriter{ResponseWriter: w}
-
 		defer func() {
 			if rec := recover(); rec != nil {
 				if logMgr != nil {
-					logMgr.Logger().Error("panic recovered",
-						"request_id", reqID,
-						"method", r.Method,
-						"path", logging.SanitizeLogValue(r.URL.Path, 128),
-						"panic", logging.SanitizeLogValue(fmt.Sprint(rec), 256),
-						"stack", string(debug.Stack()),
-					)
+					logMgr.Logger().Error("panic recovered", "request_id", reqID, "method", r.Method, "path", logging.SanitizeLogValue(r.URL.Path, 128), "panic", logging.SanitizeLogValue(fmt.Sprint(rec), 256), "stack", string(debug.Stack()))
 				}
 				if !rw.wrote {
 					writeConvertError(rw, r, http.StatusInternalServerError, "internal server error")
 				}
 			}
 		}()
-
-		next.ServeHTTP(rw, r.WithContext(ctx))
+		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), requestIDKey, reqID)))
 	})
 }
 
@@ -57,24 +47,12 @@ type statusWriter struct {
 	wrote bool
 }
 
-func (s *statusWriter) WriteHeader(code int) {
-	s.wrote = true
-	s.ResponseWriter.WriteHeader(code)
-}
+func (s *statusWriter) WriteHeader(code int)        { s.wrote = true; s.ResponseWriter.WriteHeader(code) }
+func (s *statusWriter) Write(p []byte) (int, error) { s.wrote = true; return s.ResponseWriter.Write(p) }
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-func (s *statusWriter) Write(p []byte) (int, error) {
-	s.wrote = true
-	return s.ResponseWriter.Write(p)
-}
-
-func (s *statusWriter) Unwrap() http.ResponseWriter {
-	return s.ResponseWriter
-}
-
-func newRequestID() string {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "req-fallback"
+func setHeaderMap(h http.Header, kv map[string]string) {
+	for k, v := range kv {
+		h.Set(k, v)
 	}
-	return hex.EncodeToString(b)
 }

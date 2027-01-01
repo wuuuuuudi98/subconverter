@@ -1,111 +1,71 @@
 package emit
 
 import (
-	"fmt"
+	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"subconverter/internal/model"
 	"subconverter/internal/report"
 )
 
-type yamlMap struct {
-	keys []string
-	vals []any
-}
-
-func (m *yamlMap) put(key string, val any) {
-	for i, k := range m.keys {
-		if k == key {
-			m.vals[i] = val
-			return
-		}
-	}
-	m.keys = append(m.keys, key)
-	m.vals = append(m.vals, val)
-}
-
-func (m *yamlMap) putIf(key string, cond bool, val any) {
-	if cond {
-		m.put(key, val)
-	}
-}
-
-func (m *yamlMap) MarshalYAML() (any, error) {
-	node := &yaml.Node{Kind: yaml.MappingNode}
-	for i, k := range m.keys {
-		keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k}
-		valNode := &yaml.Node{}
-		if err := valNode.Encode(m.vals[i]); err != nil {
-			return nil, err
-		}
-		node.Content = append(node.Content, keyNode, valNode)
-	}
-	return node, nil
-}
-
-func buildMihomoNodes(nodes []model.Proxy) ([]*yamlMap, []string, report.Report, error) {
+func buildMihomoNodes(nodes []model.Proxy) ([]model.Proxy, []string, report.Report) {
 	rep := report.New()
-	inputNames := make(map[string]int, len(nodes))
-	for i, n := range nodes {
-		inputNames[defaultNodeName(n, i)]++
+	type cand struct {
+		orig, name string
+		idx        int
 	}
-
-	type candidate struct {
-		origName string
-		name     string
-		node     model.Proxy
-	}
-	usedNames := make(map[string]bool)
-	cands := make([]candidate, 0, len(nodes))
-
+	dedup := newNameDeduper(len(nodes))
+	cands := make([]cand, 0, len(nodes))
+	needChain := false
 	for i, n := range nodes {
 		if reason := mihomoNodeInvalid(n); reason != "" {
 			rep.AddSkip(reason)
 			continue
 		}
 		orig := defaultNodeName(n, i)
-		name := dedupName(orig, usedNames)
-		cands = append(cands, candidate{origName: orig, name: name, node: n})
+		cands = append(cands, cand{orig, dedup.dedup(orig), i})
+		if hasChainFlag(n) {
+			needChain = true
+		}
 	}
 
-	cands = resolveProxyChains(
-		cands,
-		inputNames,
-		func(c candidate) string { return c.origName },
-		func(c candidate) string { return c.name },
-		func(c candidate) string { return c.node.UnderlyingProxy },
-		func(c *candidate, target string) { c.node.UnderlyingProxy = target },
-		&rep,
-	)
-
-	exported := make([]*yamlMap, 0, len(cands))
+	out := make([]model.Proxy, 0, len(cands))
 	names := make([]string, 0, len(cands))
-	for _, c := range cands {
-		m, err := buildMihomoProxy(c.node, c.name)
-		if err != nil {
-			return nil, nil, rep, err
+	if needChain {
+		entries := make([]chainEntry, len(cands))
+		flagReasons := make([]string, len(cands))
+		for i, c := range cands {
+			entries[i] = chainEntry{i, nodes[c.idx].SourceID, c.orig, c.name, nodes[c.idx].UnderlyingProxy}
+			flagReasons[i] = chainFlagReason(nodes[c.idx])
 		}
-		exported = append(exported, m)
-		names = append(names, c.name)
+		for _, e := range resolveChains(entries, buildInputKeys(nodes), flagReasons, &rep) {
+			c := cands[e.idx]
+			p := nodes[c.idx]
+			p.Name, p.UnderlyingProxy = c.name, e.up
+			out, names = append(out, p), append(names, c.name)
+			rep.AddExported()
+		}
+		return out, names, rep
+	}
+
+	for _, c := range cands {
+		p := nodes[c.idx]
+		p.Name = c.name
+		out, names = append(out, p), append(names, c.name)
 		rep.AddExported()
 	}
-	return exported, names, rep, nil
+	return out, names, rep
 }
 
 func ExportMihomoList(nodes []model.Proxy) (string, report.Report, error) {
-	exported, _, rep, err := buildMihomoNodes(nodes)
-	if err != nil {
-		return "", rep, err
+	cands, _, rep := buildMihomoNodes(nodes)
+	var b strings.Builder
+	b.Grow(16 + len(cands)*240)
+	b.WriteString("proxies:\n")
+	for _, n := range cands {
+		writeMihomoProxy(&b, n)
 	}
-	out, err := yaml.Marshal(struct {
-		Proxies []*yamlMap `yaml:"proxies"`
-	}{Proxies: exported})
-	if err != nil {
-		return "", rep, err
-	}
-	return string(out), rep, nil
+	return b.String(), rep, nil
 }
 
 func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
@@ -113,32 +73,22 @@ func ExportMihomo(nodes []model.Proxy) (string, report.Report, error) {
 }
 
 func ExportMihomoWithTemplate(nodes []model.Proxy, templateName string) (string, report.Report, error) {
-	exported, names, rep, err := buildMihomoNodes(nodes)
-	if err != nil {
-		return "", rep, err
-	}
-	out, err := renderMihomoTemplate(templateName, exported, names)
-	if err != nil {
-		return "", rep, err
-	}
-	return out, rep, nil
+	cands, names, rep := buildMihomoNodes(nodes)
+	out, err := renderMihomoTemplate(templateName, cands, names)
+	return out, rep, err
 }
 
 func mihomoNodeInvalid(n model.Proxy) string {
-	hasMultiPeerWG := n.Type == model.ProxyWireGuard && n.WireGuard != nil && len(n.WireGuard.Peers) > 0
-	if hasMultiPeerWG {
+	if n.Type == model.ProxyWireGuard && n.WireGuard != nil && len(n.WireGuard.Peers) > 0 {
 		for _, p := range n.WireGuard.Peers {
 			if strings.TrimSpace(p.Server) == "" || p.Port < 1 || p.Port > 65535 {
 				return "invalid_port"
 			}
 		}
-	} else {
-		if strings.TrimSpace(n.Server) == "" {
-			return "missing_server"
-		}
-		if !n.ValidPort() {
-			return "invalid_port"
-		}
+	} else if strings.TrimSpace(n.Server) == "" {
+		return "missing_server"
+	} else if !n.ValidPort() {
+		return "invalid_port"
 	}
 	switch n.Type {
 	case model.ProxySS:
@@ -176,499 +126,339 @@ func mihomoNodeInvalid(n model.Proxy) string {
 		if n.WireGuard.AmneziaWG && len(n.WireGuard.AmneziaWGOpts) == 0 {
 			return "amneziawg_missing_options"
 		}
+		if !validAWGValue(n.WireGuard.AmneziaWGOpts) {
+			return "invalid_amneziawg_options"
+		}
 	case model.ProxySSH:
 		if n.SSH == nil || n.SSH.Username == "" {
 			return "missing_username"
 		}
+	case model.ProxySSR, model.ProxyHTTP, model.ProxySOCKS5, model.ProxyHysteria,
+		model.ProxyTUIC, model.ProxyTrustTunnel, model.ProxyMASQUE, model.ProxyTailscale:
+	default:
+		return "unsupported_protocol"
 	}
 	return ""
 }
 
-func buildMihomoProxy(n model.Proxy, name string) (*yamlMap, error) {
-	m := &yamlMap{}
-	m.put("name", name)
-	typeStr := string(n.Type)
-	if n.Type == model.ProxyHTTP && n.TLS.Enabled {
-		typeStr = "http"
-	}
-	m.put("type", typeStr)
-	m.put("server", n.Server)
-	m.put("port", n.Port)
-
-	if n.UDP != nil {
-		m.put("udp", *n.UDP)
-	}
-	if n.TFO != nil {
-		m.put("tfo", *n.TFO)
-	}
-	if n.UnderlyingProxy != "" {
-		m.put("dialer-proxy", n.UnderlyingProxy)
-	}
-	if n.IPVersion != "" {
-		m.put("ip-version", n.IPVersion)
-	}
-	if n.InterfaceName != "" {
-		m.put("interface-name", n.InterfaceName)
-	}
-	if n.RoutingMark != 0 {
-		m.put("routing-mark", n.RoutingMark)
-	}
+func writeMihomoProxy(b *strings.Builder, n model.Proxy) {
+	w := yW{b, 4}
+	b.WriteString("  - name: ")
+	writeYAMLScalar(b, n.Name)
+	b.WriteByte('\n')
+	w.s("type", string(n.Type)).s("server", n.Server).i("port", n.Port)
+	w.bp("udp", n.UDP).bp("tfo", n.TFO)
+	w.opt("dialer-proxy", n.UnderlyingProxy, "ip-version", n.IPVersion, "interface-name", n.InterfaceName)
+	w.iOpt("routing-mark", n.RoutingMark)
 	if n.SMux {
-		m.put("smux", map[string]any{"enabled": true})
+		b.WriteString("    smux: {enabled: true}\n")
 	}
 	if n.MPTCP {
-		m.put("mptcp", true)
+		w.b("mptcp", true)
 	}
-
-	putCommonTLSMihomo(m, n)
+	writeMihomoCommonTLS(w, n)
 
 	switch n.Type {
 	case model.ProxySS:
-		cfg := n.SS
-		if cfg == nil {
-			cfg = &model.SSConfig{}
-		}
-		m.put("cipher", cfg.Cipher)
-		if cfg.Password != "" || cipherAllowsEmptyMihomo(cfg.Cipher) {
-			m.put("password", cfg.Password)
+		cfg := orDefault(n.SS)
+		w.s("cipher", cfg.Cipher)
+		if cfg.Password != "" || strings.EqualFold(strings.TrimSpace(cfg.Cipher), "none") {
+			w.s("password", cfg.Password)
 		}
 		if cfg.Plugin != "" {
-			pluginName := strings.ToLower(strings.TrimSpace(cfg.Plugin))
-			opts := map[string]string{}
-			if isSSOBFSPlugin(pluginName) {
-				pluginName = "obfs"
+			plugin := strings.ToLower(strings.TrimSpace(cfg.Plugin))
+			if isSSOBFSPlugin(plugin) {
 				mode, host, uri := extractSSOBFS(cfg.PluginOpts)
-				if mode != "" {
-					opts["mode"] = mode
-				}
-				if host != "" {
-					opts["host"] = host
-				}
-				if uri != "" {
-					opts["uri"] = uri
+				w.s("plugin", "obfs")
+				if mode != "" || host != "" || uri != "" {
+					w.key("plugin-opts")
+					b.WriteByte('\n')
+					cw := yW{b, 6}
+					cw.opt("mode", mode, "host", host, "uri", uri)
 				}
 			} else {
-				for k, v := range cfg.PluginOpts {
-					opts[k] = v
-				}
-			}
-			m.put("plugin", pluginName)
-			if len(opts) > 0 {
-				m.put("plugin-opts", opts)
+				w.s("plugin", plugin).smap("plugin-opts", cfg.PluginOpts)
 			}
 		} else if st := n.TLS.ShadowTLS; st != nil {
-			ver := st.Version
+			ver := max(st.Version, 0)
 			if ver == 0 {
 				ver = 2
 			}
-			opts := map[string]any{"version": ver}
-			if st.Password != "" {
-				opts["password"] = st.Password
-			}
-			host := st.SNI
-			if host == "" {
-				host = n.TLS.SNI
-			}
-			if host != "" {
-				opts["host"] = host
-			}
-			if n.TLS.ClientFingerprint != "" {
-				opts["client-fingerprint"] = n.TLS.ClientFingerprint
-			}
-			if n.TLS.Fingerprint != "" {
-				opts["fingerprint"] = n.TLS.Fingerprint
-			}
-			if n.TLS.ServerCertVerifyName != "" {
-				opts["name-cert-verify"] = n.TLS.ServerCertVerifyName
-			}
-			if len(n.TLS.ALPN) > 0 {
-				opts["alpn"] = n.TLS.ALPN
-			}
-			if n.TLS.SkipCertVerify != nil {
-				opts["skip-cert-verify"] = *n.TLS.SkipCertVerify
-			}
-			for k, v := range st.ExtraOpts {
-				if _, exists := opts[k]; !exists {
-					opts[k] = v
+			m := map[string]any{"version": ver}
+			for _, kv := range [5][2]string{
+				{"password", st.Password}, {"host", firstNonEmpty(st.SNI, n.TLS.SNI)},
+				{"client-fingerprint", n.TLS.ClientFingerprint}, {"fingerprint", n.TLS.Fingerprint},
+				{"name-cert-verify", n.TLS.ServerCertVerifyName},
+			} {
+				if kv[1] != "" {
+					m[kv[0]] = kv[1]
 				}
 			}
-			m.put("plugin", "shadow-tls")
-			m.put("plugin-opts", opts)
+			if len(n.TLS.ALPN) > 0 {
+				m["alpn"] = n.TLS.ALPN
+			}
+			if n.TLS.SkipCertVerify != nil {
+				m["skip-cert-verify"] = *n.TLS.SkipCertVerify
+			}
+			for k, v := range st.ExtraOpts {
+				if _, ok := m[k]; !ok {
+					m[k] = v
+				}
+			}
+			w.s("plugin", "shadow-tls").amap("plugin-opts", m)
 		}
 		if cfg.UDPOverTCP {
-			m.put("udp-over-tcp", true)
+			w.b("udp-over-tcp", true)
 		}
-		if cfg.UDPPort != 0 {
-			m.put("udp-port", cfg.UDPPort)
-		}
+		w.iOpt("udp-port", cfg.UDPPort)
 	case model.ProxySSR:
-		cfg := n.SSR
-		if cfg == nil {
-			cfg = &model.SSRConfig{}
-		}
-		m.put("cipher", cfg.Cipher)
-		m.put("password", cfg.Password)
-		m.put("protocol", cfg.Protocol)
-		m.put("obfs", cfg.Obfs)
-		m.putIf("protocol-param", cfg.ProtocolParam != "", cfg.ProtocolParam)
-		m.putIf("obfs-param", cfg.ObfsParam != "", cfg.ObfsParam)
+		cfg := orDefault(n.SSR)
+		w.kv("cipher", cfg.Cipher, "password", cfg.Password, "protocol", cfg.Protocol, "obfs", cfg.Obfs)
+		w.opt("protocol-param", cfg.ProtocolParam, "obfs-param", cfg.ObfsParam)
 	case model.ProxyVMess:
-		cfg := n.VMess
-		if cfg == nil {
-			cfg = &model.VMessConfig{}
-		}
-		m.put("uuid", cfg.UUID)
-		m.put("alterId", cfg.AlterID)
-		m.put("cipher", cfg.Cipher)
-		putMihomoTransport(m, n)
+		cfg := orDefault(n.VMess)
+		w.s("uuid", cfg.UUID).i("alterId", cfg.AlterID).s("cipher", cfg.Cipher)
+		writeMihomoTransport(w, n)
 	case model.ProxyVLESS:
-		cfg := n.VLESS
-		if cfg == nil {
-			cfg = &model.VLESSConfig{}
-		}
-		m.put("uuid", cfg.UUID)
-		m.putIf("flow", cfg.Flow != "", cfg.Flow)
-		m.putIf("encryption", cfg.Encryption != "", cfg.Encryption)
-		putMihomoTransport(m, n)
+		cfg := orDefault(n.VLESS)
+		w.s("uuid", cfg.UUID).opt("flow", cfg.Flow, "encryption", cfg.Encryption)
+		writeMihomoTransport(w, n)
 	case model.ProxyTrojan:
-		cfg := n.Trojan
-		if cfg == nil {
-			cfg = &model.TrojanConfig{}
-		}
-		m.put("password", cfg.Password)
-		putMihomoTransport(m, n)
+		cfg := orDefault(n.Trojan)
+		w.s("password", cfg.Password)
+		writeMihomoTransport(w, n)
 		if cfg.SSOptsEnabled {
-			sso := map[string]any{"enabled": true, "method": cfg.SSOptsMethod, "password": cfg.SSOptsPassword}
-			m.put("ss-opts", sso)
+			b.WriteString("    ss-opts: {enabled: true, method: ")
+			writeYAMLScalar(b, cfg.SSOptsMethod)
+			b.WriteString(", password: ")
+			writeYAMLScalar(b, cfg.SSOptsPassword)
+			b.WriteString("}\n")
 		}
 	case model.ProxySnell:
-		cfg := n.Snell
-		if cfg == nil {
-			cfg = &model.SnellConfig{}
-		}
-		m.put("psk", cfg.PSK)
-		ver := cfg.Version
-		if ver == 0 {
-			ver = 1
-		}
-		m.put("version", ver)
+		cfg := orDefault(n.Snell)
+		w.s("psk", cfg.PSK).i("version", max(cfg.Version, 1))
 		if cfg.ObfsMode != "" {
-			obfs := map[string]any{"mode": cfg.ObfsMode}
-			if cfg.ObfsHost != "" {
-				obfs["host"] = cfg.ObfsHost
-			}
-			m.put("obfs-opts", obfs)
+			b.WriteString("    obfs-opts:\n")
+			yW{b, 6}.s("mode", cfg.ObfsMode).opt("host", cfg.ObfsHost)
 		}
-		m.putIf("mode", cfg.Mode != "", cfg.Mode)
-		m.putIf("userkey", cfg.UserKey != "", cfg.UserKey)
-	case model.ProxyHTTP:
-		m.put("tls", n.TLS.Enabled)
-		if n.HTTP != nil {
-			m.putIf("username", n.HTTP.Username != "", n.HTTP.Username)
-			m.putIf("password", n.HTTP.Password != "", n.HTTP.Password)
-			if len(n.HTTP.Headers) > 0 {
-				m.put("headers", n.HTTP.Headers)
-			}
+		w.opt("mode", cfg.Mode, "userkey", cfg.UserKey)
+	case model.ProxyHTTP, model.ProxySOCKS5:
+		if !n.TLS.Enabled && n.TLS.ShadowTLS == nil {
+			w.b("tls", false)
 		}
-	case model.ProxySOCKS5:
-		m.put("tls", n.TLS.Enabled)
-		if n.SOCKS5 != nil {
-			m.putIf("username", n.SOCKS5.Username != "", n.SOCKS5.Username)
-			m.putIf("password", n.SOCKS5.Password != "", n.SOCKS5.Password)
+		if n.Type == model.ProxyHTTP && n.HTTP != nil {
+			w.opt("username", n.HTTP.Username, "password", n.HTTP.Password).smap("headers", n.HTTP.Headers)
+		} else if n.Type == model.ProxySOCKS5 && n.SOCKS5 != nil {
+			w.opt("username", n.SOCKS5.Username, "password", n.SOCKS5.Password)
 		}
-	case model.ProxyHysteria:
 	case model.ProxyHysteria2:
-		cfg := n.Hysteria2
-		if cfg == nil {
-			cfg = &model.Hysteria2Config{}
-		}
-		m.put("password", cfg.Password)
-		m.putIf("ports", cfg.Ports != "", cfg.Ports)
-		m.putIf("hop-interval", cfg.HopInterval != "", cfg.HopInterval)
-		m.putIf("up", cfg.Up != "", cfg.Up)
-		m.putIf("down", cfg.Down != "", cfg.Down)
+		cfg := orDefault(n.Hysteria2)
+		w.s("password", cfg.Password).opt("ports", cfg.Ports, "hop-interval", cfg.HopInterval, "up", cfg.Up, "down", cfg.Down)
 		if cfg.Obfs != "" {
-			m.put("obfs", cfg.Obfs)
-			m.put("obfs-password", cfg.ObfsPassword)
+			w.kv("obfs", cfg.Obfs, "obfs-password", cfg.ObfsPassword)
 		}
 		if cfg.RealmOpts {
-			m.put("realm-opts", map[string]any{"enable": true})
+			b.WriteString("    realm-opts: {enable: true}\n")
 		}
-		if cfg.ECN != nil {
-			m.put("ecn", *cfg.ECN)
-		}
+		w.bp("ecn", cfg.ECN)
 	case model.ProxyTUIC:
-		cfg := n.TUIC
-		if cfg == nil {
-			cfg = &model.TUICConfig{}
-		}
+		cfg := orDefault(n.TUIC)
 		if cfg.Version == 4 || (cfg.Version == 0 && cfg.Token != "" && cfg.UUID == "") {
-			m.put("token", cfg.Token)
+			w.s("token", cfg.Token)
 		} else {
-			m.put("uuid", cfg.UUID)
-			m.put("password", cfg.Password)
+			w.kv("uuid", cfg.UUID, "password", cfg.Password)
 		}
-		m.putIf("ports", cfg.Ports != "", cfg.Ports)
-		m.putIf("hop-interval", cfg.HopInterval != "", cfg.HopInterval)
-		m.putIf("congestion-controller", cfg.CongestionController != "", cfg.CongestionController)
-		m.putIf("udp-relay-mode", cfg.UDPRelayMode != "", cfg.UDPRelayMode)
-		if cfg.ReduceRTT != nil {
-			m.put("reduce-rtt", *cfg.ReduceRTT)
-		}
-		if cfg.HeartbeatInterval != 0 {
-			m.put("heartbeat-interval", cfg.HeartbeatInterval)
-		}
-		if cfg.RequestTimeout != 0 {
-			m.put("request-timeout", cfg.RequestTimeout)
-		}
-		if cfg.ECN != nil {
-			m.put("ecn", *cfg.ECN)
-		}
+		w.opt("ports", cfg.Ports, "hop-interval", cfg.HopInterval, "congestion-controller", cfg.CongestionController, "udp-relay-mode", cfg.UDPRelayMode)
+		w.bp("reduce-rtt", cfg.ReduceRTT).iOpt("heartbeat-interval", cfg.HeartbeatInterval).iOpt("request-timeout", cfg.RequestTimeout).bp("ecn", cfg.ECN)
 	case model.ProxyAnyTLS:
-		cfg := n.AnyTLS
-		if cfg == nil {
-			cfg = &model.AnyTLSConfig{}
-		}
-		m.put("password", cfg.Password)
-		if cfg.Reuse != nil {
-			m.put("reuse", *cfg.Reuse)
-		}
-		if cfg.IdleSessionCheckInterval != 0 {
-			m.put("idle-session-check-interval", cfg.IdleSessionCheckInterval)
-		}
-		if cfg.IdleSessionTimeout != 0 {
-			m.put("idle-session-timeout", cfg.IdleSessionTimeout)
-		}
-		if cfg.MinIdleSession != 0 {
-			m.put("min-idle-session", cfg.MinIdleSession)
-		}
+		cfg := orDefault(n.AnyTLS)
+		w.s("password", cfg.Password).bp("reuse", cfg.Reuse)
+		w.iOpt("idle-session-check-interval", cfg.IdleSessionCheckInterval).iOpt("idle-session-timeout", cfg.IdleSessionTimeout).iOpt("min-idle-session", cfg.MinIdleSession)
 	case model.ProxyWireGuard:
-		putMihomoWireGuard(m, n.WireGuard)
+		writeMihomoWireGuard(w, n.WireGuard)
 	case model.ProxySSH:
-		cfg := n.SSH
-		if cfg == nil {
-			cfg = &model.SSHConfig{}
-		}
-		m.put("username", cfg.Username)
-		m.putIf("password", cfg.Password != "", cfg.Password)
-		m.putIf("private-key", cfg.PrivateKey != "", cfg.PrivateKey)
-		m.putIf("private-key-passphrase", cfg.PrivateKeyPassphrase != "", cfg.PrivateKeyPassphrase)
-		if len(cfg.HostKeys) > 0 {
-			m.put("host-key", cfg.HostKeys)
-		}
+		cfg := orDefault(n.SSH)
+		w.s("username", cfg.Username).opt("password", cfg.Password, "private-key", cfg.PrivateKey, "private-key-passphrase", cfg.PrivateKeyPassphrase).list("host-key", cfg.HostKeys)
 	case model.ProxyTrustTunnel:
-		cfg := n.TrustTunnel
-		if cfg == nil {
-			cfg = &model.TrustTunnelConfig{}
-		}
-		m.put("username", cfg.Username)
-		m.put("password", cfg.Password)
-		m.put("quic", cfg.QUIC)
-	case model.ProxyMASQUE, model.ProxyTailscale:
-	default:
-		return nil, fmt.Errorf("unsupported mihomo proxy type %q", n.Type)
+		cfg := orDefault(n.TrustTunnel)
+		w.kv("username", cfg.Username, "password", cfg.Password).b("quic", cfg.QUIC)
 	}
-
-	return m, nil
 }
 
-func putCommonTLSMihomo(m *yamlMap, n model.Proxy) {
+func writeMihomoCommonTLS(w yW, n model.Proxy) {
+	t := n.TLS
 	switch n.Type {
 	case model.ProxyTrojan, model.ProxyHysteria2, model.ProxyTUIC, model.ProxyAnyTLS, model.ProxyHysteria:
-		m.putIf("sni", n.TLS.SNI != "", n.TLS.SNI)
-		m.putIf("disable-sni", n.TLS.DisableSNI, true)
-	case model.ProxyVMess, model.ProxyVLESS, model.ProxyHTTP, model.ProxySOCKS5, model.ProxySSH, model.ProxyTrustTunnel:
-		m.putIf("servername", n.TLS.SNI != "", n.TLS.SNI)
-	case model.ProxySS:
-		if n.TLS.SNI != "" {
-			m.put("servername", n.TLS.SNI)
+		w.opt("sni", t.SNI)
+		if t.DisableSNI {
+			w.b("disable-sni", true)
+		}
+	default:
+		w.opt("servername", t.SNI)
+	}
+	if t.Enabled {
+		w.b("tls", true)
+	}
+	w.bp("skip-cert-verify", t.SkipCertVerify).opt("client-fingerprint", t.ClientFingerprint, "fingerprint", t.Fingerprint, "name-cert-verify", t.ServerCertVerifyName)
+	w.list("alpn", t.ALPN)
+	if ech := t.ECH; ech != nil && ech.Enable {
+		w.out.WriteString("    ech-opts: {enable: true, config: ")
+		writeYAMLScalar(w.out, ech.Config)
+		w.out.WriteString("}\n")
+	}
+	if r := t.Reality; r != nil {
+		w.out.WriteString("    reality-opts:\n")
+		yW{w.out, 6}.s("public-key", r.PublicKey).opt("short-id", r.ShortID, "mldsa65-verify", r.MLDSA65Verify)
+		if !t.Enabled && (n.Type == model.ProxyVLESS || n.Type == model.ProxyVMess || n.Type == model.ProxyTrojan) {
+			w.b("tls", true)
 		}
 	}
-
-	if n.TLS.Enabled {
-		m.put("tls", true)
-	}
-	if n.TLS.SkipCertVerify != nil {
-		m.put("skip-cert-verify", *n.TLS.SkipCertVerify)
-	}
-	if len(n.TLS.ALPN) > 0 {
-		m.put("alpn", n.TLS.ALPN)
-	}
-	if n.TLS.ClientFingerprint != "" {
-		m.put("client-fingerprint", n.TLS.ClientFingerprint)
-	}
-	if n.TLS.Fingerprint != "" {
-		m.put("fingerprint", n.TLS.Fingerprint)
-	}
-	if n.TLS.ServerCertVerifyName != "" {
-		m.put("name-cert-verify", n.TLS.ServerCertVerifyName)
-	}
-	if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-		m.put("ech-opts", map[string]any{"enable": true, "config": n.TLS.ECH.Config})
-	}
-	if n.TLS.Reality != nil {
-		r := map[string]any{"public-key": n.TLS.Reality.PublicKey}
-		if n.TLS.Reality.ShortID != "" {
-			r["short-id"] = n.TLS.Reality.ShortID
-		}
-		if n.TLS.Reality.MLDSA65Verify != "" {
-			r["mldsa65-verify"] = n.TLS.Reality.MLDSA65Verify
-		}
-		m.put("reality-opts", r)
-		if !n.TLS.Enabled && (n.Type == model.ProxyVLESS || n.Type == model.ProxyVMess || n.Type == model.ProxyTrojan) {
-			m.put("tls", true)
-		}
-	}
-	if st := n.TLS.ShadowTLS; st != nil && n.Type != model.ProxySS {
+	if st := t.ShadowTLS; st != nil && n.Type != model.ProxySS {
 		ver := st.Version
 		if ver == 0 {
 			ver = 2
 		}
-		opts := map[string]any{"enabled": true, "version": ver}
+		m := map[string]any{"enabled": true, "version": ver}
 		if st.Password != "" {
-			opts["password"] = st.Password
+			m["password"] = st.Password
 		}
 		if st.SNI != "" {
-			opts["host"] = st.SNI
-			if n.TLS.SNI == "" {
-				if n.Type == model.ProxyTrojan || n.Type == model.ProxyHysteria2 || n.Type == model.ProxyTUIC || n.Type == model.ProxyAnyTLS {
-					m.put("sni", st.SNI)
-				} else {
-					m.put("servername", st.SNI)
+			m["host"] = st.SNI
+		}
+		for k, v := range st.ExtraOpts {
+			if _, ok := m[k]; !ok {
+				m[k] = v
+			}
+		}
+		w.amap("shadow-tls-opts", m)
+		if st.SNI != "" && t.SNI == "" {
+			key := "servername"
+			if n.Type == model.ProxyTrojan || n.Type == model.ProxyHysteria2 || n.Type == model.ProxyTUIC || n.Type == model.ProxyAnyTLS {
+				key = "sni"
+			}
+			w.s(key, st.SNI)
+		}
+	}
+	if t.UnsupportedOuterObfs != "" {
+		w.b(t.UnsupportedOuterObfs, true)
+	}
+}
+
+func writeMihomoTransport(w yW, n model.Proxy) {
+	t := n.Transport
+	origNet := t.NormalizedNetwork()
+	if origNet == "httpupgrade" {
+		w.s("network", "ws")
+	} else if origNet != "tcp" {
+		w.s("network", origNet)
+	}
+	cw := yW{w.out, 6}
+	switch origNet {
+	case "ws", "httpupgrade":
+		hasHeaders := len(t.Headers) > 0 || t.Host != ""
+		if t.Path == "" && !hasHeaders && origNet != "httpupgrade" {
+			w.out.WriteString("    ws-opts: {}\n")
+			return
+		}
+		w.out.WriteString("    ws-opts:\n")
+		cw.opt("path", t.Path)
+		if origNet == "httpupgrade" {
+			cw.b("v2ray-http-upgrade", true)
+		}
+		if hasHeaders {
+			w.out.WriteString("      headers:\n")
+			hw := yW{w.out, 8}
+			if len(t.Headers) == 0 {
+				hw.s("Host", t.Host)
+			} else {
+				keys := make([]string, 0, len(t.Headers)+1)
+				hasHostKey := false
+				for k := range t.Headers {
+					if k == "Host" {
+						hasHostKey = true
+					}
+					keys = append(keys, k)
+				}
+				if t.Host != "" && !hasHostKey {
+					keys = append(keys, "Host")
+				}
+				sort.Strings(keys)
+				for _, k := range keys {
+					if k == "Host" && t.Host != "" {
+						hw.s(k, t.Host)
+					} else {
+						hw.s(k, t.Headers[k])
+					}
 				}
 			}
 		}
-		for k, v := range st.ExtraOpts {
-			if _, exists := opts[k]; !exists {
-				opts[k] = v
+	case "grpc":
+		svc := firstNonEmpty(t.ServiceName, t.Path)
+		if svc == "" {
+			w.out.WriteString("    grpc-opts: {}\n")
+		} else {
+			w.out.WriteString("    grpc-opts:\n")
+			cw.s("grpc-service-name", svc)
+		}
+	case "h2", "http":
+		if t.Path == "" && t.Host == "" {
+			w.out.WriteString("    h2-opts: {}\n")
+		} else {
+			w.out.WriteString("    h2-opts:\n")
+			cw.opt("path", t.Path)
+			if t.Host != "" {
+				cw.list("host", []string{t.Host})
 			}
 		}
-		m.put("shadow-tls-opts", opts)
-	}
-	if n.TLS.UnsupportedOuterObfs != "" {
-		m.put(n.TLS.UnsupportedOuterObfs, true)
-	}
-}
-
-func cipherAllowsEmptyMihomo(c string) bool {
-	return strings.EqualFold(strings.TrimSpace(c), "none")
-}
-
-func putMihomoTransport(m *yamlMap, n model.Proxy) {
-	net := n.Transport.NormalizedNetwork()
-	if net == "httpupgrade" {
-		net = "ws"
-	}
-	if net != "tcp" {
-		m.put("network", net)
-	}
-	switch n.Transport.NormalizedNetwork() {
-	case "ws", "httpupgrade":
-		ws := map[string]any{}
-		if n.Transport.Path != "" {
-			ws["path"] = n.Transport.Path
-		}
-		headers := map[string]string{}
-		for k, v := range n.Transport.Headers {
-			headers[k] = v
-		}
-		if n.Transport.Host != "" {
-			headers["Host"] = n.Transport.Host
-		}
-		if len(headers) > 0 {
-			ws["headers"] = headers
-		}
-		if n.Transport.NormalizedNetwork() == "httpupgrade" {
-			ws["v2ray-http-upgrade"] = true
-		}
-		m.put("ws-opts", ws)
-	case "grpc":
-		g := map[string]any{}
-		if n.Transport.ServiceName != "" {
-			g["grpc-service-name"] = n.Transport.ServiceName
-		} else if n.Transport.Path != "" {
-			g["grpc-service-name"] = n.Transport.Path
-		}
-		m.put("grpc-opts", g)
-	case "h2", "http":
-		h2 := map[string]any{}
-		if n.Transport.Path != "" {
-			h2["path"] = n.Transport.Path
-		}
-		if n.Transport.Host != "" {
-			h2["host"] = []string{n.Transport.Host}
-		}
-		m.put("h2-opts", h2)
 	case "xhttp":
-		x := map[string]any{}
-		if n.Transport.Path != "" {
-			x["path"] = n.Transport.Path
+		host := firstNonEmpty(t.XHTTPHost, t.Host)
+		if t.Path == "" && host == "" && t.XHTTPMode == "" {
+			w.out.WriteString("    xhttp-opts: {}\n")
+		} else {
+			w.out.WriteString("    xhttp-opts:\n")
+			cw.opt("path", t.Path, "host", host, "mode", t.XHTTPMode)
 		}
-		xHost := n.Transport.XHTTPHost
-		if xHost == "" {
-			xHost = n.Transport.Host
-		}
-		if xHost != "" {
-			x["host"] = xHost
-		}
-		if n.Transport.XHTTPMode != "" {
-			x["mode"] = n.Transport.XHTTPMode
-		}
-		m.put("xhttp-opts", x)
 	}
 }
 
-func putMihomoWireGuard(m *yamlMap, cfg *model.WireGuardConfig) {
-	if cfg == nil {
-		cfg = &model.WireGuardConfig{}
+func writeMihomoWireGuard(w yW, cfg *model.WireGuardConfig) {
+	cfg = orDefault(cfg)
+	norm := model.NormalizeWireGuardKey
+	w.s("private-key", norm(cfg.PrivateKey)).opt("ip", cfg.SelfIP, "ipv6", cfg.SelfIPv6)
+	if cfg.PublicKey != "" {
+		w.s("public-key", norm(cfg.PublicKey))
 	}
-	m.put("private-key", model.NormalizeWireGuardKey(cfg.PrivateKey))
-	m.putIf("ip", cfg.SelfIP != "", cfg.SelfIP)
-	m.putIf("ipv6", cfg.SelfIPv6 != "", cfg.SelfIPv6)
-	m.putIf("public-key", cfg.PublicKey != "", model.NormalizeWireGuardKey(cfg.PublicKey))
-	m.putIf("pre-shared-key", cfg.PreSharedKey != "", model.NormalizeWireGuardKey(cfg.PreSharedKey))
+	if cfg.PreSharedKey != "" {
+		w.s("pre-shared-key", norm(cfg.PreSharedKey))
+	}
 	allowed := cfg.AllowedIPs
 	if len(allowed) == 0 {
 		allowed = []string{"0.0.0.0/0", "::/0"}
-	}
-	m.put("allowed-ips", allowed)
-	if len(cfg.Reserved) > 0 {
-		m.put("reserved", cfg.Reserved)
 	}
 	mtu := cfg.MTU
 	if mtu == 0 {
 		mtu = 1280
 	}
-	m.put("mtu", mtu)
-	if cfg.KeepAlive != 0 {
-		m.put("persistent-keepalive", cfg.KeepAlive)
-	}
-	if len(cfg.DNS) > 0 {
-		m.put("dns", cfg.DNS)
-	}
+	w.list("allowed-ips", allowed).intList("reserved", cfg.Reserved).i("mtu", mtu).iOpt("persistent-keepalive", cfg.KeepAlive).list("dns", cfg.DNS)
 	if len(cfg.AmneziaWGOpts) > 0 {
-		m.put("amnezia-wg-option", cfg.AmneziaWGOpts)
+		w.amap("amnezia-wg-option", cfg.AmneziaWGOpts)
 	}
 	if len(cfg.Peers) > 0 {
-		peers := make([]map[string]any, 0, len(cfg.Peers))
+		w.out.WriteString("    peers:\n")
 		for _, p := range cfg.Peers {
-			item := map[string]any{
-				"server":      p.Server,
-				"port":        p.Port,
-				"public-key":  model.NormalizeWireGuardKey(p.PublicKey),
-				"allowed-ips": p.AllowedIPs,
+			w.out.WriteString("      - server: ")
+			writeYAMLScalar(w.out, p.Server)
+			w.out.WriteByte('\n')
+			pw := yW{w.out, 8}
+			pw.i("port", p.Port).s("public-key", norm(p.PublicKey))
+			pAllowed := p.AllowedIPs
+			if len(pAllowed) == 0 {
+				pAllowed = allowed
 			}
+			pw.list("allowed-ips", pAllowed).intList("reserved", p.Reserved).iOpt("persistent-keepalive", p.KeepAlive)
 			if p.PreSharedKey != "" {
-				item["pre-shared-key"] = model.NormalizeWireGuardKey(p.PreSharedKey)
+				pw.s("pre-shared-key", norm(p.PreSharedKey))
 			}
-			if len(p.Reserved) > 0 {
-				item["reserved"] = p.Reserved
-			}
-			if p.KeepAlive != 0 {
-				item["persistent-keepalive"] = p.KeepAlive
-			}
-			peers = append(peers, item)
 		}
-		m.put("peers", peers)
 	}
 }

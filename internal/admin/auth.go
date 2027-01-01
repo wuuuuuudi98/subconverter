@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,124 +23,83 @@ const (
 	maxRateIPs        = 4096
 )
 
+var (
+	ErrRateLimited       = errors.New("too many failed login attempts")
+	ErrInvalidCredential = errors.New("invalid username or password")
+)
+
 type sessionEntry struct {
 	ExpiresAt time.Time
 	Username  string
 }
-
-type rateWindow struct {
-	Failures []time.Time
-}
-
 type Authenticator struct {
-	cfgMgr *config.Manager
-
+	cfgMgr   *config.Manager
 	mu       sync.Mutex
 	sessions map[string]sessionEntry
-	rates    map[string]*rateWindow
+	rates    map[string][]time.Time
 }
 
 func NewAuthenticator(cfgMgr *config.Manager) *Authenticator {
-	return &Authenticator{
-		cfgMgr:   cfgMgr,
-		sessions: make(map[string]sessionEntry),
-		rates:    make(map[string]*rateWindow),
-	}
+	return &Authenticator{cfgMgr: cfgMgr, sessions: make(map[string]sessionEntry), rates: make(map[string][]time.Time)}
 }
-
 func isRequestHTTPS(r *http.Request) bool {
-	if r == nil {
-		return false
-	}
-	if r.TLS != nil {
-		return true
-	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+	return r != nil && (r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https"))
 }
-
 func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
 		return host
 	}
-	if r.RemoteAddr != "" {
-		return r.RemoteAddr
+	if r.RemoteAddr == "" {
+		return "unknown"
 	}
-	return "unknown"
+	return r.RemoteAddr
 }
-
 func (a *Authenticator) cleanupLocked(now time.Time) {
-	for tok, entry := range a.sessions {
-		if !now.Before(entry.ExpiresAt) {
+	for tok, e := range a.sessions {
+		if !now.Before(e.ExpiresAt) {
 			delete(a.sessions, tok)
 		}
 	}
 	cutoff := now.Add(-loginWindow)
-	for ip, rw := range a.rates {
-		kept := rw.Failures[:0]
-		for _, t := range rw.Failures {
-			if t.After(cutoff) {
-				kept = append(kept, t)
-			}
-		}
-		if len(kept) == 0 {
+	for ip, failures := range a.rates {
+		failures = slices.DeleteFunc(failures, func(t time.Time) bool { return !t.After(cutoff) })
+		if len(failures) == 0 {
 			delete(a.rates, ip)
 		} else {
-			rw.Failures = kept
+			a.rates[ip] = failures
 		}
 	}
 }
-
 func (a *Authenticator) IsRateLimited(r *http.Request) bool {
-	ip := clientIP(r)
-	now := time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.cleanupLocked(now)
-	rw, ok := a.rates[ip]
-	return ok && len(rw.Failures) >= maxLoginFailures
+	a.cleanupLocked(time.Now())
+	return len(a.rates[clientIP(r)]) >= maxLoginFailures
 }
-
-func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, password string) (time.Time, bool) {
-	ip := clientIP(r)
-	now := time.Now()
-
+func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, password string) (time.Time, error) {
+	ip, now := clientIP(r), time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
-	cfg := a.cfgMgr.Snapshot()
-	expectedUser := cfg.AdminUser
-	expectedPass := a.cfgMgr.AdminPassword()
-	userOK := subtle.ConstantTimeCompare([]byte(username), []byte(expectedUser)) == 1
-	passOK := subtle.ConstantTimeCompare([]byte(password), []byte(expectedPass)) == 1
-
 	a.cleanupLocked(now)
-
-	if rw, ok := a.rates[ip]; ok && len(rw.Failures) >= maxLoginFailures {
-		return time.Time{}, false
+	failures := a.rates[ip]
+	if len(failures) >= maxLoginFailures {
+		return time.Time{}, ErrRateLimited
 	}
-
-	if !userOK || !passOK || expectedPass == "" {
-		rw, ok := a.rates[ip]
-		if !ok {
-			if len(a.rates) >= maxRateIPs {
-				evictOldestRate(a.rates)
-			}
-			rw = &rateWindow{}
-			a.rates[ip] = rw
+	cfg, expectedPass := a.cfgMgr.Snapshot(), a.cfgMgr.AdminPassword()
+	if subtle.ConstantTimeCompare([]byte(username), []byte(cfg.AdminUser)) != 1 || subtle.ConstantTimeCompare([]byte(password), []byte(expectedPass)) != 1 || expectedPass == "" {
+		if len(failures) == 0 && len(a.rates) >= maxRateIPs {
+			evictOldest(a.rates, func(times []time.Time) time.Time { return times[len(times)-1] })
 		}
-		rw.Failures = append(rw.Failures, now)
-		return time.Time{}, false
+		a.rates[ip] = append(failures, now)
+		return time.Time{}, ErrInvalidCredential
 	}
 	delete(a.rates, ip)
-
 	if len(a.sessions) >= maxSessions {
-		evictOldestSession(a.sessions)
+		evictOldest(a.sessions, func(e sessionEntry) time.Time { return e.ExpiresAt })
 	}
-
 	rawToken := make([]byte, 32)
 	if _, err := rand.Read(rawToken); err != nil {
-		return time.Time{}, false
+		return time.Time{}, errors.New("failed to generate session token")
 	}
 	token := hex.EncodeToString(rawToken)
 	ttl := cfg.AdminSessionTTL
@@ -146,57 +107,48 @@ func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, 
 		ttl = config.DefaultAdminSessionTTL
 	}
 	expires := now.Add(ttl)
-	a.sessions[token] = sessionEntry{ExpiresAt: expires, Username: expectedUser}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     SessionCookieName,
-		Value:    token,
-		Path:     "/",
-		Expires:  expires.UTC(),
-		MaxAge:   int(ttl.Seconds()),
-		HttpOnly: true,
-		Secure:   isRequestHTTPS(r),
-		SameSite: http.SameSiteStrictMode,
-	})
-	return expires, true
+	a.sessions[token] = sessionEntry{ExpiresAt: expires, Username: cfg.AdminUser}
+	setSessionCookie(w, r, token, expires, int(ttl.Seconds()))
+	return expires, nil
 }
-
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: SessionCookieName, Value: token, Path: "/", Expires: expires.UTC(), MaxAge: maxAge,
+		HttpOnly: true, Secure: isRequestHTTPS(r), SameSite: http.SameSiteStrictMode,
+	})
+}
 func (a *Authenticator) Validate(r *http.Request) (string, time.Time, bool) {
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil || cookie.Value == "" {
+	token := sessionToken(r)
+	if token == "" {
 		return "", time.Time{}, false
 	}
 	now := time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	entry, ok := a.sessions[cookie.Value]
-	if !ok || !now.Before(entry.ExpiresAt) {
-		if ok {
-			delete(a.sessions, cookie.Value)
-		}
-		return "", time.Time{}, false
-	}
-	return entry.Username, entry.ExpiresAt, true
+	entry, ok := a.sessionLocked(token, now)
+	return entry.Username, entry.ExpiresAt, ok
 }
-
-// ResetPassword atomically re-validates the caller's session under a.mu, replaces the
-// admin password, and invalidates all sessions. Returns new password or HTTP error status.
+func sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(SessionCookieName)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+func (a *Authenticator) sessionLocked(token string, now time.Time) (sessionEntry, bool) {
+	entry, ok := a.sessions[token]
+	if !ok || !now.Before(entry.ExpiresAt) {
+		delete(a.sessions, token)
+		return sessionEntry{}, false
+	}
+	return entry, true
+}
 func (a *Authenticator) ResetPassword(r *http.Request) (string, int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil || cookie.Value == "" {
+	if _, ok := a.sessionLocked(sessionToken(r), time.Now()); !ok {
 		return "", http.StatusUnauthorized
 	}
-	now := time.Now()
-	if entry, ok := a.sessions[cookie.Value]; !ok || !now.Before(entry.ExpiresAt) {
-		if ok {
-			delete(a.sessions, cookie.Value)
-		}
-		return "", http.StatusUnauthorized
-	}
-
 	newPass, err := a.cfgMgr.ResetAdminPassword()
 	if err != nil {
 		return "", http.StatusInternalServerError
@@ -204,54 +156,23 @@ func (a *Authenticator) ResetPassword(r *http.Request) (string, int) {
 	a.sessions = make(map[string]sessionEntry)
 	return newPass, http.StatusOK
 }
-
 func (a *Authenticator) Logout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(SessionCookieName); err == nil && cookie.Value != "" {
+	if token := sessionToken(r); token != "" {
 		a.mu.Lock()
-		delete(a.sessions, cookie.Value)
+		delete(a.sessions, token)
 		a.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     SessionCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		Expires:  time.Unix(0, 0).UTC(),
-		HttpOnly: true,
-		Secure:   isRequestHTTPS(r),
-		SameSite: http.SameSiteStrictMode,
-	})
+	setSessionCookie(w, r, "", time.Unix(0, 0), -1)
 }
-
-func evictOldestSession(sessions map[string]sessionEntry) {
+func evictOldest[V any](m map[string]V, ts func(V) time.Time) {
 	var oldestKey string
-	var oldestExp time.Time
-	for k, v := range sessions {
-		if oldestKey == "" || v.ExpiresAt.Before(oldestExp) {
-			oldestKey = k
-			oldestExp = v.ExpiresAt
+	var oldestTime time.Time
+	for k, v := range m {
+		if t := ts(v); oldestKey == "" || t.Before(oldestTime) {
+			oldestKey, oldestTime = k, t
 		}
 	}
 	if oldestKey != "" {
-		delete(sessions, oldestKey)
-	}
-}
-
-func evictOldestRate(rates map[string]*rateWindow) {
-	var oldestIP string
-	var oldestTime time.Time
-	for ip, rw := range rates {
-		if len(rw.Failures) == 0 {
-			delete(rates, ip)
-			return
-		}
-		last := rw.Failures[len(rw.Failures)-1]
-		if oldestIP == "" || last.Before(oldestTime) {
-			oldestIP = ip
-			oldestTime = last
-		}
-	}
-	if oldestIP != "" {
-		delete(rates, oldestIP)
+		delete(m, oldestKey)
 	}
 }

@@ -3,10 +3,9 @@ package emit
 import (
 	"embed"
 	"fmt"
-	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"subconverter/internal/model"
 )
 
 //go:embed templates/mihomo/*.yaml templates/surge/*.conf
@@ -20,320 +19,420 @@ const (
 	DefaultTemplate   = TemplateBalanced
 )
 
-type regionRule struct {
+const (
+	phNone = iota
+	phProxies
+	phAllNodes
+	phAutoNodes
+	phAINodes
+	phRegionGroupNames
+	phAIRegionGroupNames
+	phRegionGroups
+	phManagedConfig
+	phAuxSections
+)
+
+var placeholderIDs = map[string]int{
+	"{{PROXIES}}": phProxies, "{{ALL_NODES}}": phAllNodes, "{{AUTO_NODES}}": phAutoNodes, "{{AI_NODES}}": phAINodes,
+	"{{REGION_GROUP_NAMES}}": phRegionGroupNames, "{{AI_REGION_GROUP_NAMES}}": phAIRegionGroupNames,
+	"{{REGION_GROUPS}}": phRegionGroups, "{{MANAGED_CONFIG}}": phManagedConfig, "{{AUX_SECTIONS}}": phAuxSections,
+}
+
+type tmplPart struct {
+	text string
+	ph   int
+}
+
+type tmplSeg struct {
+	indent, prefix string
+	parts          []tmplPart
+	ph             int
+	proxiesHeader  bool
+}
+
+type compiledTmpl struct {
+	segs   []tmplSeg
+	usedPH uint16
+}
+
+type regionSpec struct {
 	name  string
 	forAI bool
-	re    *regexp.Regexp
+	ascii []string
+	utf8  []string
 }
 
 var (
-	regionRules = []regionRule{
-		{name: "HK", forAI: false, re: regexp.MustCompile(`(?i)(港|HK|Hong\s?Kong|🇭🇰)`)},
-		{name: "TW", forAI: true, re: regexp.MustCompile(`(?i)(台|TW|Taiwan|新北|彰化|🇹🇼)`)},
-		{name: "JP", forAI: true, re: regexp.MustCompile(`(?i)(日|JP|Japan|东京|大阪|🇯🇵)`)},
-		{name: "SG", forAI: true, re: regexp.MustCompile(`(?i)(新|坡|SG|Singapore|狮城|🇸🇬)`)},
-		{name: "US", forAI: true, re: regexp.MustCompile(`(?i)(美|US|United\s?States|America|洛杉矶|硅谷|圣何塞|🇺🇸)`)},
+	regionSpecs = []regionSpec{
+		{name: "HK", ascii: []string{"hk", "hongkong", "hong kong"}, utf8: []string{"港", "🇭🇰"}},
+		{name: "TW", forAI: true, ascii: []string{"tw", "taiwan"}, utf8: []string{"台", "新北", "彰化", "🇹🇼"}},
+		{name: "JP", forAI: true, ascii: []string{"jp", "japan"}, utf8: []string{"日", "东京", "大阪", "🇯🇵"}},
+		{name: "SG", forAI: true, ascii: []string{"sg", "singapore"}, utf8: []string{"新", "坡", "狮城", "🇸🇬"}},
+		{name: "US", forAI: true, ascii: []string{"us", "united states", "unitedstates", "america"}, utf8: []string{"美", "洛杉矶", "硅谷", "圣何塞", "🇺🇸"}},
 	}
-	aiExcludeRe = regexp.MustCompile(`(?i)(港|HK|Hong\s?Kong|🇭🇰|澳|MO|Macau)`)
+	aiExcludeASCII = []string{"hk", "hongkong", "hong kong", "mo", "macau"}
+	aiExcludeUTF8  = []string{"港", "🇭🇰", "澳"}
+	precompiled    = map[string]compiledTmpl{}
 )
 
-// NormalizeTemplate validates and normalizes a template name.
-// Empty string or "default" resolves to DefaultTemplate.
+func init() {
+	for _, name := range []string{TemplateBalanced, TemplateRegion, TemplateWhitelist, TemplateMinimal} {
+		precompiled["mihomo/"+name] = compileTemplate(mustReadTemplate("mihomo", name), true)
+		precompiled["surge/"+name] = compileTemplate(mustReadTemplate("surge", name), false)
+	}
+}
+
+func mustReadTemplate(kind, name string) string {
+	ext := ".yaml"
+	if kind == "surge" {
+		ext = ".conf"
+	}
+	raw, err := templateFS.ReadFile("templates/" + kind + "/" + name + ext)
+	if err != nil {
+		panic(err)
+	}
+	return strings.ReplaceAll(string(raw), "\r\n", "\n")
+}
+
+func compileTemplate(raw string, isMihomo bool) compiledTmpl {
+	lines := strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+	ct := compiledTmpl{segs: make([]tmplSeg, 0, len(lines))}
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if id, ok := placeholderIDs[trimmed]; ok {
+			ct.usedPH |= 1 << uint(id)
+			seg := tmplSeg{indent: line[:len(line)-len(strings.TrimLeft(line, " \t"))], ph: id}
+			if id == phProxies && isMihomo && len(ct.segs) > 0 {
+				if prev := &ct.segs[len(ct.segs)-1]; prev.ph == 0 && len(prev.parts) == 1 && strings.TrimSpace(prev.parts[0].text) == "proxies:" {
+					seg.proxiesHeader, seg.prefix = true, strings.TrimSuffix(prev.parts[0].text, "proxies:")
+					ct.segs = ct.segs[:len(ct.segs)-1]
+				}
+			}
+			ct.segs = append(ct.segs, seg)
+			continue
+		}
+		parts := splitInlineParts(line)
+		for _, p := range parts {
+			if p.ph != phNone {
+				ct.usedPH |= 1 << uint(p.ph)
+			}
+		}
+		ct.segs = append(ct.segs, tmplSeg{parts: parts})
+	}
+	return ct
+}
+
+func splitInlineParts(line string) []tmplPart {
+	var parts []tmplPart
+	for len(line) > 0 {
+		nextIdx, nextLen, nextID := -1, 0, phNone
+		for phStr, id := range placeholderIDs {
+			if idx := strings.Index(line, phStr); idx >= 0 && (nextIdx < 0 || idx < nextIdx) {
+				nextIdx, nextLen, nextID = idx, len(phStr), id
+			}
+		}
+		if nextIdx < 0 {
+			return append(parts, tmplPart{text: line})
+		}
+		if nextIdx > 0 {
+			parts = append(parts, tmplPart{text: line[:nextIdx]})
+		}
+		parts, line = append(parts, tmplPart{ph: nextID}), line[nextIdx+nextLen:]
+	}
+	return parts
+}
+
+func writeInlineParts(b *strings.Builder, parts []tmplPart, vals *[10]string) {
+	if len(parts) == 1 && parts[0].ph == phNone {
+		b.WriteString(parts[0].text)
+		b.WriteByte('\n')
+		return
+	}
+	var stack [8]string
+	strs := stack[:0]
+	for _, p := range parts {
+		if p.ph == phNone {
+			strs = append(strs, p.text)
+		} else {
+			strs = append(strs, vals[p.ph])
+		}
+	}
+	for i, p := range parts {
+		if p.ph == phNone || strs[i] != "" {
+			continue
+		}
+		if i > 0 && strings.HasSuffix(strs[i-1], ", ") {
+			strs[i-1] = strs[i-1][:len(strs[i-1])-2]
+		} else if i+1 < len(parts) && strings.HasPrefix(strs[i+1], ", ") {
+			strs[i+1] = strs[i+1][2:]
+		}
+	}
+	for _, s := range strs {
+		b.WriteString(s)
+	}
+	b.WriteByte('\n')
+}
+
 func NormalizeTemplate(raw string) (string, bool) {
-	key := strings.ToLower(strings.TrimSpace(raw))
-	switch key {
+	switch k := strings.ToLower(strings.TrimSpace(raw)); k {
 	case "", "default", TemplateBalanced:
 		return TemplateBalanced, true
-	case TemplateRegion:
-		return TemplateRegion, true
-	case TemplateWhitelist:
-		return TemplateWhitelist, true
-	case TemplateMinimal:
-		return TemplateMinimal, true
+	case TemplateRegion, TemplateWhitelist, TemplateMinimal:
+		return k, true
 	default:
 		return "", false
 	}
 }
 
-func loadTemplate(kind, name string) (string, error) {
-	norm, ok := NormalizeTemplate(name)
-	if !ok {
-		return "", fmt.Errorf("unknown template %q", name)
+func containsASCIIFold(s, sub string) bool {
+	n := len(sub)
+	if n > len(s) {
+		return false
 	}
-	ext := ".yaml"
-	if kind == "surge" {
-		ext = ".conf"
+	first := sub[0]
+	firstUp := first
+	if first >= 'a' && first <= 'z' {
+		firstUp = first - 32
 	}
-	raw, err := templateFS.ReadFile("templates/" + kind + "/" + norm + ext)
-	if err != nil {
-		return "", err
-	}
-	return strings.ReplaceAll(string(raw), "\r\n", "\n"), nil
-}
-
-type matchedRegion struct {
-	name  string
-	forAI bool
-	nodes []string
-}
-
-func matchRegions(names []string) []matchedRegion {
-	var out []matchedRegion
-	for _, r := range regionRules {
-		var matched []string
-		for _, n := range names {
-			if r.re.MatchString(n) {
-				matched = append(matched, n)
+	for i := 0; i <= len(s)-n; i++ {
+		if c := s[i]; c != first && c != firstUp {
+			continue
+		}
+		ok := true
+		for j := 1; j < n; j++ {
+			a, b := s[i+j], sub[j]
+			if a != b && (a < 'A' || a > 'Z' || a+32 != b) {
+				ok = false
+				break
 			}
 		}
-		if len(matched) > 0 {
-			out = append(out, matchedRegion{name: r.name, forAI: r.forAI, nodes: matched})
+		if ok {
+			return true
 		}
 	}
-	return out
+	return false
+}
+
+func matchSpec(s string, ascii, utf8 []string) bool {
+	for _, k := range ascii {
+		if containsASCIIFold(s, k) {
+			return true
+		}
+	}
+	for _, k := range utf8 {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
 }
 
 func filterAINodes(names []string) []string {
-	var out []string
+	out := make([]string, 0, len(names))
 	for _, n := range names {
-		if !aiExcludeRe.MatchString(n) {
+		if !matchSpec(n, aiExcludeASCII, aiExcludeUTF8) {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
-func yamlQuoteScalar(s string) string {
-	b, err := yaml.Marshal(s)
-	if err != nil {
-		return fmt.Sprintf("%q", s)
+func matchRegions(names []string) (regionNames, aiRegionNames []string, grouped [][]string) {
+	for _, r := range regionSpecs {
+		var matched []string
+		for _, n := range names {
+			if matchSpec(n, r.ascii, r.utf8) {
+				matched = append(matched, n)
+			}
+		}
+		if len(matched) == 0 {
+			continue
+		}
+		regionNames = append(regionNames, r.name)
+		if r.forAI {
+			aiRegionNames = append(aiRegionNames, r.name)
+		}
+		grouped = append(grouped, matched)
 	}
-	return strings.TrimRight(string(b), "\r\n")
+	return
 }
 
-func yamlStringList(items []string, indent string) string {
+func writeYAMLStringList(b *strings.Builder, indent string, items []string) {
+	for _, item := range items {
+		b.WriteString(indent)
+		b.WriteString("- ")
+		writeYAMLScalar(b, item)
+		b.WriteByte('\n')
+	}
+}
+
+func writeYAMLCSV(items []string) string {
 	if len(items) == 0 {
 		return ""
 	}
 	var b strings.Builder
+	b.Grow(len(items) * 20)
 	for i, item := range items {
 		if i > 0 {
-			b.WriteByte('\n')
+			b.WriteString(", ")
 		}
-		b.WriteString(indent)
-		b.WriteString("- ")
-		b.WriteString(yamlQuoteScalar(item))
+		writeYAMLScalar(&b, item)
 	}
 	return b.String()
 }
 
-func indentLines(block, indent string) string {
-	trimmed := strings.TrimRight(block, "\r\n")
-	if trimmed == "" {
-		return ""
+func renderMihomoTemplate(tmplName string, cands []model.Proxy, names []string) (string, error) {
+	norm, ok := NormalizeTemplate(tmplName)
+	if !ok {
+		return "", fmt.Errorf("unknown template %q", tmplName)
 	}
-	lines := strings.Split(trimmed, "\n")
-	for i, l := range lines {
-		if l != "" {
-			lines[i] = indent + l
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-func renderMihomoTemplate(tmplName string, exported []*yamlMap, names []string) (string, error) {
-	tmpl, err := loadTemplate("mihomo", tmplName)
-	if err != nil {
-		return "", err
-	}
-
-	var proxiesYAML string
-	if len(exported) > 0 {
-		raw, err := yaml.Marshal(exported)
-		if err != nil {
-			return "", err
-		}
-		proxiesYAML = strings.TrimRight(string(raw), "\r\n")
-	}
-
+	ct := precompiled["mihomo/"+norm]
 	autoNodes := names
 	if len(autoNodes) == 0 {
 		autoNodes = []string{"DIRECT"}
 	}
-	aiNodes := filterAINodes(names)
-
-	regions := matchRegions(names)
-	var regionNames, aiRegionNames []string
-	var regionGroupsYAML string
-	if len(regions) > 0 {
-		var groups []*yamlMap
-		for _, rg := range regions {
-			regionNames = append(regionNames, rg.name)
-			if rg.forAI {
-				aiRegionNames = append(aiRegionNames, rg.name)
-			}
-			g := &yamlMap{}
-			g.put("name", rg.name)
-			g.put("type", "url-test")
-			g.put("url", "http://www.gstatic.com/generate_204")
-			g.put("interval", 300)
-			g.put("tolerance", 50)
-			g.put("proxies", rg.nodes)
-			groups = append(groups, g)
+	var aiNodes, regionNames, aiRegionNames []string
+	var grouped [][]string
+	if ct.usedPH&(1<<phAINodes) != 0 {
+		aiNodes = filterAINodes(names)
+	}
+	if ct.usedPH&((1<<phRegionGroups)|(1<<phRegionGroupNames)|(1<<phAIRegionGroupNames)) != 0 {
+		regionNames, aiRegionNames, grouped = matchRegions(names)
+	}
+	var inlineVals [10]string
+	if ct.usedPH&(1<<phAllNodes) != 0 {
+		inlineVals[phAllNodes] = writeYAMLCSV(names)
+	}
+	if ct.usedPH&(1<<phAutoNodes) != 0 {
+		if len(names) > 0 && inlineVals[phAllNodes] != "" {
+			inlineVals[phAutoNodes] = inlineVals[phAllNodes]
+		} else {
+			inlineVals[phAutoNodes] = writeYAMLCSV(autoNodes)
 		}
-		raw, err := yaml.Marshal(groups)
-		if err != nil {
-			return "", err
-		}
-		regionGroupsYAML = strings.TrimRight(string(raw), "\r\n")
+	}
+	if ct.usedPH&(1<<phAINodes) != 0 {
+		inlineVals[phAINodes] = writeYAMLCSV(aiNodes)
+	}
+	if ct.usedPH&(1<<phRegionGroupNames) != 0 {
+		inlineVals[phRegionGroupNames] = writeYAMLCSV(regionNames)
+	}
+	if ct.usedPH&(1<<phAIRegionGroupNames) != 0 {
+		inlineVals[phAIRegionGroupNames] = writeYAMLCSV(aiRegionNames)
 	}
 
-	lines := strings.Split(tmpl, "\n")
-	out := make([]string, 0, len(lines))
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		trimmed := strings.TrimSpace(line)
-		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-
-		switch trimmed {
-		case "{{PROXIES}}":
-			if proxiesYAML == "" {
-				if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "proxies:" {
-					out[len(out)-1] = "proxies: []"
+	var b strings.Builder
+	b.Grow(len(cands)*260 + len(inlineVals[phAllNodes])*3 + 4096)
+	for _, seg := range ct.segs {
+		if seg.ph == phNone {
+			writeInlineParts(&b, seg.parts, &inlineVals)
+			continue
+		}
+		switch seg.ph {
+		case phProxies:
+			if seg.proxiesHeader {
+				b.WriteString(seg.prefix)
+				if len(cands) == 0 {
+					b.WriteString("proxies: []\n")
+					continue
 				}
-				continue
+				b.WriteString("proxies:\n")
 			}
-			out = append(out, indentLines(proxiesYAML, indent))
-		case "{{ALL_NODES}}":
-			if s := yamlStringList(names, indent); s != "" {
-				out = append(out, s)
+			for _, n := range cands {
+				writeMihomoProxy(&b, n)
 			}
-		case "{{AUTO_NODES}}":
-			if s := yamlStringList(autoNodes, indent); s != "" {
-				out = append(out, s)
+		case phAllNodes:
+			writeYAMLStringList(&b, seg.indent, names)
+		case phAutoNodes:
+			writeYAMLStringList(&b, seg.indent, autoNodes)
+		case phAINodes:
+			writeYAMLStringList(&b, seg.indent, aiNodes)
+		case phRegionGroupNames:
+			writeYAMLStringList(&b, seg.indent, regionNames)
+		case phAIRegionGroupNames:
+			writeYAMLStringList(&b, seg.indent, aiRegionNames)
+		case phRegionGroups:
+			for i, rname := range regionNames {
+				b.WriteString(seg.indent)
+				b.WriteString("- name: ")
+				writeYAMLScalar(&b, rname)
+				b.WriteByte('\n')
+				rw := yW{&b, len(seg.indent) + 2}
+				rw.s("type", "url-test").s("url", "http://www.gstatic.com/generate_204").i("interval", 300).i("tolerance", 50).list("proxies", grouped[i])
 			}
-		case "{{AI_NODES}}":
-			if s := yamlStringList(aiNodes, indent); s != "" {
-				out = append(out, s)
-			}
-		case "{{REGION_GROUP_NAMES}}":
-			if s := yamlStringList(regionNames, indent); s != "" {
-				out = append(out, s)
-			}
-		case "{{AI_REGION_GROUP_NAMES}}":
-			if s := yamlStringList(aiRegionNames, indent); s != "" {
-				out = append(out, s)
-			}
-		case "{{REGION_GROUPS}}":
-			if regionGroupsYAML != "" {
-				out = append(out, indentLines(regionGroupsYAML, indent))
-			}
-		default:
-			out = append(out, line)
 		}
 	}
-	res := strings.Join(out, "\n")
-	if !strings.HasSuffix(res, "\n") {
-		res += "\n"
-	}
-	return res, nil
+	return b.String(), nil
 }
 
-func surgeCSV(items []string) string {
+func writeSurgeCSV(items []string) string {
 	if len(items) == 0 {
 		return ""
 	}
-	quoted := make([]string, len(items))
+	var b strings.Builder
+	b.Grow(len(items) * 20)
 	for i, item := range items {
-		quoted[i] = surgeValue(item)
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(surgeValue(item))
 	}
-	return strings.Join(quoted, ", ")
-}
-
-func replaceSurgeInlinePlaceholder(line, placeholder, value string) string {
-	if !strings.Contains(line, placeholder) {
-		return line
-	}
-	if value != "" {
-		return strings.ReplaceAll(line, placeholder, value)
-	}
-	line = strings.ReplaceAll(line, ", "+placeholder, "")
-	line = strings.ReplaceAll(line, placeholder+", ", "")
-	return strings.ReplaceAll(line, placeholder, "")
+	return b.String()
 }
 
 func renderSurgeTemplate(tmplName string, nb surgeNodesBuild, managedLine string) string {
-	tmpl, err := loadTemplate("surge", tmplName)
-	if err != nil {
-		tmpl, _ = loadTemplate("surge", DefaultTemplate)
+	norm, ok := NormalizeTemplate(tmplName)
+	if !ok {
+		norm = DefaultTemplate
 	}
-
+	ct := precompiled["surge/"+norm]
 	autoNodes := nb.exportedNames
 	if len(autoNodes) == 0 {
 		autoNodes = []string{"DIRECT"}
 	}
-	aiNodes := filterAINodes(nb.exportedNames)
-
-	regions := matchRegions(nb.exportedNames)
-	var regionNames, aiRegionNames []string
-	var regionLines []string
-	for _, rg := range regions {
-		regionNames = append(regionNames, rg.name)
-		if rg.forAI {
-			aiRegionNames = append(aiRegionNames, rg.name)
-		}
-		regionLines = append(regionLines, fmt.Sprintf("%s = url-test, %s, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50", rg.name, surgeCSV(rg.nodes)))
+	var vals [10]string
+	vals[phAllNodes] = writeSurgeCSV(nb.exportedNames)
+	vals[phAutoNodes] = writeSurgeCSV(autoNodes)
+	if ct.usedPH&(1<<phAINodes) != 0 {
+		vals[phAINodes] = writeSurgeCSV(filterAINodes(nb.exportedNames))
+	}
+	var regionNames []string
+	var grouped [][]string
+	if ct.usedPH&((1<<phRegionGroups)|(1<<phRegionGroupNames)|(1<<phAIRegionGroupNames)) != 0 {
+		var aiRegionNames []string
+		regionNames, aiRegionNames, grouped = matchRegions(nb.exportedNames)
+		vals[phRegionGroupNames] = strings.Join(regionNames, ", ")
+		vals[phAIRegionGroupNames] = strings.Join(aiRegionNames, ", ")
 	}
 
-	var auxBuf strings.Builder
-	writeSurgeAuxSections(&auxBuf, nb)
-	auxStr := strings.TrimRight(auxBuf.String(), "\r\n")
-
-	allCSV := surgeCSV(nb.exportedNames)
-	autoCSV := surgeCSV(autoNodes)
-	aiCSV := surgeCSV(aiNodes)
-	regionNamesCSV := strings.Join(regionNames, ", ")
-	aiRegionNamesCSV := strings.Join(aiRegionNames, ", ")
 	managed := strings.TrimSpace(managedLine)
-
-	lines := strings.Split(tmpl, "\n")
-	out := make([]string, 0, len(lines))
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		trimmed := strings.TrimSpace(line)
-
-		switch trimmed {
-		case "{{MANAGED_CONFIG}}":
-			if managed != "" {
-				out = append(out, managed, "")
-			}
-			continue
-		case "{{PROXIES}}":
-			if len(nb.proxyLines) > 0 {
-				out = append(out, nb.proxyLines...)
-			}
-			continue
-		case "{{REGION_GROUPS}}":
-			if len(regionLines) > 0 {
-				out = append(out, regionLines...)
-			}
-			continue
-		case "{{AUX_SECTIONS}}":
-			if auxStr != "" {
-				out = append(out, auxStr)
-			}
+	var b strings.Builder
+	b.Grow(len(nb.proxyLines)*160 + len(vals[phAllNodes])*3 + 2048)
+	for _, seg := range ct.segs {
+		if seg.ph == phNone {
+			writeInlineParts(&b, seg.parts, &vals)
 			continue
 		}
-
-		line = replaceSurgeInlinePlaceholder(line, "{{ALL_NODES}}", allCSV)
-		line = replaceSurgeInlinePlaceholder(line, "{{AUTO_NODES}}", autoCSV)
-		line = replaceSurgeInlinePlaceholder(line, "{{AI_NODES}}", aiCSV)
-		line = replaceSurgeInlinePlaceholder(line, "{{REGION_GROUP_NAMES}}", regionNamesCSV)
-		line = replaceSurgeInlinePlaceholder(line, "{{AI_REGION_GROUP_NAMES}}", aiRegionNamesCSV)
-		out = append(out, line)
+		switch seg.ph {
+		case phManagedConfig:
+			if managed != "" {
+				b.WriteString(managed)
+				b.WriteString("\n\n")
+			}
+		case phProxies:
+			for _, l := range nb.proxyLines {
+				b.WriteString(l)
+				b.WriteByte('\n')
+			}
+		case phRegionGroups:
+			for i, rname := range regionNames {
+				b.WriteString(rname)
+				b.WriteString(" = url-test, ")
+				b.WriteString(writeSurgeCSV(grouped[i]))
+				b.WriteString(", url=http://www.gstatic.com/generate_204, interval=300, tolerance=50\n")
+			}
+		case phAuxSections:
+			writeSurgeAuxSections(&b, nb)
+		}
 	}
-
-	res := strings.TrimLeft(strings.Join(out, "\n"), "\n")
-	res = strings.TrimRight(res, "\n") + "\n"
-	return res
+	return strings.TrimRight(b.String(), "\n") + "\n"
 }

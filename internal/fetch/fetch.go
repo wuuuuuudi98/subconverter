@@ -13,75 +13,59 @@ import (
 	"time"
 )
 
-const (
-	DefaultUserAgent = "subconverter/1.0"
-	maxRedirects     = 5
-)
+const DefaultUserAgent = "subconverter/1.0"
+const maxRedirects = 5
 
-var (
-	ErrTooLarge         = errors.New("upstream response exceeds size limit")
-	ErrInvalidScheme    = errors.New("only http and https URLs are allowed")
-	ErrUpstreamStatus   = errors.New("upstream returned non-success status")
-	ErrTooManyRedirects = errors.New("too many redirects")
-	ErrPrivateIP        = errors.New("upstream resolved to a blocked private or local IP")
-)
+var ErrTooLarge = errors.New("upstream response exceeds size limit")
+var ErrInvalidScheme = errors.New("only http and https URLs are allowed")
+var ErrUpstreamStatus = errors.New("upstream returned non-success status")
+var ErrTooManyRedirects = errors.New("too many redirects")
+var ErrPrivateIP = errors.New("upstream resolved to a blocked private or local IP")
 
-var (
-	cgnatPrefix      = netip.MustParsePrefix("100.64.0.0/10")
-	publicTransport  = newPooledTransport(false)
-	privateTransport = newPooledTransport(true)
-)
+var blockedNets = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
+}
+var publicTransport = newPooledTransport(false)
+var privateTransport = newPooledTransport(true)
 
 func newPooledTransport(allowPrivate bool) *http.Transport {
-	dialer := &net.Dialer{
-		Timeout:   15 * time.Second,
-		KeepAlive: 30 * time.Second,
+	d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+	dial := d.DialContext
+	if !allowPrivate {
+		dial = secureDial(d)
 	}
-	return &http.Transport{
-		Proxy:                 nil, // Never silently route through proxy when enforcing SSRF IP checks
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          32,
-		MaxIdleConnsPerHost:   8,
-		IdleConnTimeout:       60 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		DialContext: func(dialCtx context.Context, network, address string) (net.Conn, error) {
-			if allowPrivate {
-				return dialer.DialContext(dialCtx, network, address)
-			}
-			host, port, splitErr := net.SplitHostPort(address)
-			if splitErr != nil {
-				return nil, ErrInvalidScheme
-			}
-			ips, lookupErr := net.DefaultResolver.LookupIPAddr(dialCtx, host)
-			if lookupErr != nil || len(ips) == 0 {
-				return nil, errors.New("upstream DNS lookup failed")
-			}
-			var allowed []netip.Addr
-			for _, ipAddr := range ips {
-				addr, ok := netip.AddrFromSlice(ipAddr.IP)
-				if !ok {
-					continue
-				}
-				addr = addr.Unmap()
-				if isBlockedIP(addr) {
+	return &http.Transport{Proxy: nil, ForceAttemptHTTP2: true, MaxIdleConns: 32, MaxIdleConnsPerHost: 8, IdleConnTimeout: 60 * time.Second, TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second, DialContext: dial}
+}
+func secureDial(d *net.Dialer) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, ErrInvalidScheme
+		}
+		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil || len(ips) == 0 {
+			return nil, errors.New("upstream DNS lookup failed")
+		}
+		var addrs []netip.Addr
+		for _, ip := range ips {
+			if a, ok := netip.AddrFromSlice(ip.IP); ok {
+				if a = a.Unmap(); isBlockedIP(a) {
 					return nil, ErrPrivateIP
 				}
-				allowed = append(allowed, addr)
+				addrs = append(addrs, a)
 			}
-			if len(allowed) == 0 {
-				return nil, ErrPrivateIP
+		}
+		lastErr := ErrPrivateIP
+		for _, a := range addrs {
+			c, err := d.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
+			if err == nil {
+				return c, nil
 			}
-			var lastErr error
-			for _, addr := range allowed {
-				conn, dialErr := dialer.DialContext(dialCtx, network, net.JoinHostPort(addr.String(), port))
-				if dialErr == nil {
-					return conn, nil
-				}
-				lastErr = dialErr
-			}
-			return nil, lastErr
-		},
+			lastErr = err
+		}
+		return nil, lastErr
 	}
 }
 
@@ -89,133 +73,123 @@ type Result struct {
 	Body       []byte
 	UserInfo   string
 	StatusCode int
+	BytesRead  int64
 	Elapsed    time.Duration
 }
-
-// Options configures optional behavior for FetchWithOptions.
 type Options struct {
 	AllowPrivate bool
+	Reserve      func(n int64) bool
 }
 
-// Fetch retrieves a remote subscription strictly in memory with private/local IP blocking enabled.
 func Fetch(ctx context.Context, rawURL, userAgent string, timeout time.Duration, maxBytes int64) (Result, error) {
 	return FetchWithOptions(ctx, rawURL, userAgent, timeout, maxBytes, Options{})
 }
-
-// FetchWithOptions retrieves a remote subscription strictly in memory.
-func FetchWithOptions(ctx context.Context, rawURL, userAgent string, timeout time.Duration, maxBytes int64, opts Options) (Result, error) {
+func okURL(u *url.URL) bool {
+	return u != nil && u.Host != "" && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https"))
+}
+func redirCheck(ua string) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) > maxRedirects {
+			return ErrTooManyRedirects
+		}
+		if !okURL(req.URL) {
+			return ErrInvalidScheme
+		}
+		req.URL.User = nil
+		for _, h := range []string{"Cookie", "Authorization", "Referer"} {
+			req.Header.Del(h)
+		}
+		req.Header.Set("User-Agent", ua)
+		return nil
+	}
+}
+func FetchWithOptions(ctx context.Context, rawURL, ua string, timeout time.Duration, maxBytes int64, opts Options) (Result, error) {
 	start := time.Now()
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || u.Host == "" {
-		return Result{Elapsed: time.Since(start)}, fmt.Errorf("%w", ErrInvalidScheme)
+	done := func(res Result, err error) (Result, error) {
+		res.Elapsed = time.Since(start)
+		return res, err
 	}
-	if scheme := strings.ToLower(u.Scheme); scheme != "http" && scheme != "https" {
-		return Result{Elapsed: time.Since(start)}, fmt.Errorf("%w", ErrInvalidScheme)
+	u, uerr := url.Parse(strings.TrimSpace(rawURL))
+	if uerr != nil || !okURL(u) {
+		return done(Result{}, ErrInvalidScheme)
 	}
-
 	if timeout <= 0 {
 		timeout = 15 * time.Second
 	}
 	if maxBytes <= 0 {
-		maxBytes = 20 * 1024 * 1024
+		maxBytes = 20 << 20
 	}
-	if strings.TrimSpace(userAgent) == "" {
-		userAgent = DefaultUserAgent
+	if strings.TrimSpace(ua) == "" {
+		ua = DefaultUserAgent
 	}
-
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-
-	transport := publicTransport
+	tr := publicTransport
 	if opts.AllowPrivate {
-		transport = privateTransport
+		tr = privateTransport
 	}
-
-	client := &http.Client{
-		Timeout:   timeout,
-		Transport: transport,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > maxRedirects {
-				return ErrTooManyRedirects
-			}
-			if req.URL == nil || req.URL.Host == "" {
-				return ErrInvalidScheme
-			}
-			if s := strings.ToLower(req.URL.Scheme); s != "http" && s != "https" {
-				return ErrInvalidScheme
-			}
-			req.Header.Del("Cookie")
-			req.Header.Del("Authorization")
-			req.Header.Del("Referer")
-			req.Header.Set("User-Agent", userAgent)
-			return nil
-		},
+	req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if rerr != nil {
+		return done(Result{}, ErrInvalidScheme)
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req.Header.Set("User-Agent", ua)
+	resp, err := (&http.Client{Timeout: timeout, Transport: tr, CheckRedirect: redirCheck(ua)}).Do(req)
 	if err != nil {
-		return Result{Elapsed: time.Since(start)}, fmt.Errorf("%w", ErrInvalidScheme)
-	}
-	req.Header.Set("User-Agent", userAgent)
-
-	resp, err := client.Do(req)
-	if err != nil {
-		elapsed := time.Since(start)
-		if errors.Is(err, ErrInvalidScheme) {
-			return Result{Elapsed: elapsed}, ErrInvalidScheme
-		}
-		if errors.Is(err, ErrTooManyRedirects) {
-			return Result{Elapsed: elapsed}, ErrTooManyRedirects
-		}
-		if errors.Is(err, ErrPrivateIP) {
-			return Result{Elapsed: elapsed}, ErrPrivateIP
-		}
-		return Result{Elapsed: elapsed}, safeUpstreamError(ctx)
+		return done(Result{}, mapDoErr(ctx, err))
 	}
 	defer resp.Body.Close()
-
-	elapsed := time.Since(start)
-	res := Result{
-		StatusCode: resp.StatusCode,
-		UserInfo:   resp.Header.Get("Subscription-UserInfo"),
-		Elapsed:    elapsed,
-	}
-
+	res := Result{StatusCode: resp.StatusCode, UserInfo: resp.Header.Get("Subscription-UserInfo")}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		res.Elapsed = time.Since(start)
-		return res, fmt.Errorf("%w: %d", ErrUpstreamStatus, resp.StatusCode)
+		res.BytesRead, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		if opts.Reserve != nil {
+			opts.Reserve(res.BytesRead)
+		}
+		return done(res, fmt.Errorf("%w: %d", ErrUpstreamStatus, resp.StatusCode))
 	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	res.Elapsed = time.Since(start)
-	if err != nil {
-		return res, errors.New("failed to read upstream response body")
-	}
-	if int64(len(body)) > maxBytes {
-		return res, ErrTooLarge
-	}
-	res.Body = body
-	return res, nil
+	res.Body, res.BytesRead, err = readLimited(resp.Body, maxBytes, opts.Reserve)
+	return done(res, err)
 }
-
-func isBlockedIP(addr netip.Addr) bool {
-	if !addr.IsValid() {
-		return true
+func readLimited(rc io.Reader, maxBytes int64, reserve func(int64) bool) ([]byte, int64, error) {
+	var body []byte
+	var total int64
+	buf := make([]byte, 32*1024)
+	for {
+		n, rerr := rc.Read(buf)
+		if n > 0 {
+			total += int64(n)
+			withinBudget := reserve == nil || reserve(int64(n))
+			if total > maxBytes || !withinBudget {
+				return nil, total, ErrTooLarge
+			}
+			body = append(body, buf[:n]...)
+		}
+		if rerr != nil {
+			if errors.Is(rerr, io.EOF) {
+				return body, total, nil
+			}
+			return nil, total, errors.New("failed to read upstream response body")
+		}
 	}
-	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast() || addr.IsMulticast() || addr.IsUnspecified() {
-		return true
-	}
-	if addr.Is4() && cgnatPrefix.Contains(addr) {
-		return true
-	}
-	return false
 }
-
-func safeUpstreamError(ctx context.Context) error {
+func mapDoErr(ctx context.Context, err error) error {
+	for _, k := range []error{ErrInvalidScheme, ErrTooManyRedirects, ErrPrivateIP} {
+		if errors.Is(err, k) {
+			return k
+		}
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return errors.New("upstream request timed out")
 	}
 	return errors.New("upstream request failed")
+}
+func isBlockedIP(a netip.Addr) bool {
+	if !a.IsValid() || a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a.IsMulticast() || a.IsUnspecified() {
+		return true
+	}
+	for _, p := range blockedNets {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }

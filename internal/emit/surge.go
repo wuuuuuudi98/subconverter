@@ -9,21 +9,30 @@ import (
 	"subconverter/internal/report"
 )
 
-const (
-	wgSectionPlaceholder = "__WG_SECTION_NAME__"
-	ksNamePlaceholder    = "__KS_ENTRY_NAME__"
-)
-
 type surgeWireGuardBlock struct {
 	sectionName string
 	lines       []string
 }
 
 type surgeNodeResult struct {
-	args     []string
-	wgLines  []string
-	pem      string
-	degrades []string
+	sArgs
+	wgLines []string
+	pem     string
+	wgSlot  int
+	ksSlot  int
+}
+
+func (r *surgeNodeResult) finish(n model.Proxy, p surgePolicy, allowSNI, allowInterface bool) string {
+	if st := n.TLS.ShadowTLS; st != nil && n.Type != model.ProxySS {
+		if !r.appendShadowTLS(st, n.TLS.SNI) {
+			return "shadow_tls_v3_missing_sni"
+		}
+	}
+	if reason := r.appendTLS(p, n, allowSNI); reason != "" {
+		return reason
+	}
+	r.appendCommon(n, allowInterface)
+	return ""
 }
 
 type surgeNodesBuild struct {
@@ -36,127 +45,114 @@ type surgeNodesBuild struct {
 
 func buildSurgeNodes(nodes []model.Proxy, policy surgePolicy, listOnly bool) (surgeNodesBuild, report.Report) {
 	rep := report.New()
-	out := surgeNodesBuild{keystoreLines: make(map[string]string)}
-
-	inputNames := make(map[string]int, len(nodes))
-	for i, n := range nodes {
-		inputNames[defaultNodeName(n, i)]++
-	}
-
+	out := surgeNodesBuild{keystoreLines: make(map[string]string, 4)}
 	type candidate struct {
 		idx      int
-		origName string
-		name     string
+		orig, nm string
 		node     model.Proxy
 		res      surgeNodeResult
 	}
-
-	usedProxyNames := make(map[string]bool)
-	var cands []candidate
-
+	dedup := newNameDeduper(len(nodes))
+	cands := make([]candidate, 0, len(nodes))
+	needChain := false
 	for i, n := range nodes {
-		baseName := defaultNodeName(n, i)
+		base := defaultNodeName(n, i)
 		res, reason := buildSurgeNode(policy, n)
+		if reason == "" && listOnly {
+			if res.wgLines != nil {
+				reason = "surge_list_wireguard_unsupported"
+			} else if res.pem != "" {
+				reason = "surge_list_keystore_unsupported"
+			}
+		}
 		if reason != "" {
 			rep.AddSkip(reason)
 			continue
 		}
-		if listOnly {
-			if res.wgLines != nil {
-				rep.AddSkip("surge_list_wireguard_unsupported")
-				continue
-			}
-			if res.pem != "" {
-				rep.AddSkip("surge_list_keystore_unsupported")
-				continue
-			}
+		cands = append(cands, candidate{i, base, dedup.dedup(base), n, res})
+		if hasChainFlag(n) {
+			needChain = true
 		}
-		proxyName := dedupName(baseName, usedProxyNames)
-		cands = append(cands, candidate{idx: i, origName: baseName, name: proxyName, node: n, res: res})
 	}
 
-	cands = resolveProxyChains(
-		cands,
-		inputNames,
-		func(c candidate) string { return c.origName },
-		func(c candidate) string { return c.name },
-		func(c candidate) string { return c.node.UnderlyingProxy },
-		func(c *candidate, target string) {
-			c.node.UnderlyingProxy = target
-			if rebuilt, reason := buildSurgeNode(policy, c.node); reason == "" {
-				c.res = rebuilt
+	if needChain {
+		entries := make([]chainEntry, len(cands))
+		flagReasons := make([]string, len(cands))
+		for i, c := range cands {
+			entries[i] = chainEntry{i, c.node.SourceID, c.orig, c.nm, c.node.UnderlyingProxy}
+			flagReasons[i] = chainFlagReason(c.node)
+		}
+		kept := resolveChains(entries, buildInputKeys(nodes), flagReasons, &rep)
+		next := make([]candidate, 0, len(kept))
+		for _, e := range kept {
+			c := cands[e.idx]
+			if c.node.UnderlyingProxy != e.up {
+				c.node.UnderlyingProxy = e.up
+				if rebuilt, r := buildSurgeNode(policy, c.node); r == "" {
+					c.res = rebuilt
+				}
 			}
-		},
-		&rep,
-	)
+			next = append(next, c)
+		}
+		cands = next
+	}
 
-	usedWGSections := make(map[string]bool)
-	usedKeystores := make(map[string]bool)
-	keystoreByPEM := make(map[string]string)
-
+	wgDedup, ksDedup := newNameDeduper(len(cands)), newNameDeduper(len(cands))
+	ksByPEM := make(map[string]string, 4)
+	out.proxyLines = make([]string, 0, len(cands))
+	out.exportedNames = make([]string, 0, len(cands))
+	var lineBuf strings.Builder
 	for _, c := range cands {
-		args := append([]string(nil), c.res.args...)
-
-		wgSecName := ""
-		if c.res.wgLines != nil {
-			secBase := sanitizeToken(c.origName, "wireguard")
-			wgSecName = dedupName(secBase, usedWGSections)
-			out.wgBlocks = append(out.wgBlocks, surgeWireGuardBlock{sectionName: wgSecName, lines: c.res.wgLines})
+		args := c.res.args
+		if c.res.wgSlot >= 0 {
+			sec := wgDedup.dedup(sanitizeToken(c.orig, "wireguard"))
+			out.wgBlocks = append(out.wgBlocks, surgeWireGuardBlock{sec, c.res.wgLines})
+			args[c.res.wgSlot] = "section-name=" + surgeValue(sec)
 		}
-
-		ksEntryName := ""
-		if c.res.pem != "" {
-			ksName, ok := keystoreByPEM[c.res.pem]
+		if c.res.ksSlot >= 0 && c.res.pem != "" {
+			ks, ok := ksByPEM[c.res.pem]
 			if !ok {
-				ksBase := "ssh-" + sanitizeToken(c.origName, strconv.Itoa(c.idx+1))
-				ksName = dedupName(ksBase, usedKeystores)
-				keystoreByPEM[c.res.pem] = ksName
-				out.keystoreLines[ksName] = ksName + " = type=openssh-private-key, base64=" + base64.StdEncoding.EncodeToString([]byte(c.res.pem))
-				out.keystoreOrder = append(out.keystoreOrder, ksName)
+				ks = ksDedup.dedup("ssh-" + sanitizeToken(c.orig, strconv.Itoa(c.idx+1)))
+				ksByPEM[c.res.pem] = ks
+				out.keystoreLines[ks] = ks + " = type=openssh-private-key, base64=" + base64.StdEncoding.EncodeToString([]byte(c.res.pem))
+				out.keystoreOrder = append(out.keystoreOrder, ks)
 			}
-			ksEntryName = ksName
+			args[c.res.ksSlot] = "private-key=" + surgeValue(ks)
 		}
-
+		lineBuf.Reset()
+		lineBuf.WriteString(surgePolicyName(c.nm))
+		lineBuf.WriteString(" = ")
 		for j, a := range args {
-			if strings.Contains(a, wgSectionPlaceholder) {
-				a = strings.ReplaceAll(a, wgSectionPlaceholder, surgeValue(wgSecName))
+			if j > 0 {
+				lineBuf.WriteString(", ")
 			}
-			if strings.Contains(a, ksNamePlaceholder) {
-				a = strings.ReplaceAll(a, ksNamePlaceholder, surgeValue(ksEntryName))
-			}
-			args[j] = a
+			lineBuf.WriteString(a)
 		}
-
-		line := surgePolicyName(c.name) + " = " + strings.Join(args, ", ")
-		out.proxyLines = append(out.proxyLines, line)
-		out.exportedNames = append(out.exportedNames, c.name)
+		out.proxyLines = append(out.proxyLines, lineBuf.String())
+		out.exportedNames = append(out.exportedNames, c.nm)
 		rep.AddExported()
-		for _, d := range c.res.degrades {
+		for _, d := range c.res.deg {
 			rep.AddDegrade(d)
 		}
 	}
-
 	return out, rep
 }
 
 func writeSurgeAuxSections(b *strings.Builder, nb surgeNodesBuild) {
-	if len(nb.wgBlocks) > 0 {
-		for _, blk := range nb.wgBlocks {
-			b.WriteString("\n[WireGuard ")
-			b.WriteString(blk.sectionName)
-			b.WriteString("]\n")
-			for _, l := range blk.lines {
-				b.WriteString(l)
-				b.WriteString("\n")
-			}
+	for _, blk := range nb.wgBlocks {
+		b.WriteString("\n[WireGuard ")
+		b.WriteString(blk.sectionName)
+		b.WriteString("]\n")
+		for _, l := range blk.lines {
+			b.WriteString(l)
+			b.WriteByte('\n')
 		}
 	}
-
 	if len(nb.keystoreOrder) > 0 {
 		b.WriteString("\n[Keystore]\n")
 		for _, name := range nb.keystoreOrder {
 			b.WriteString(nb.keystoreLines[name])
-			b.WriteString("\n")
+			b.WriteByte('\n')
 		}
 	}
 }
@@ -164,9 +160,10 @@ func writeSurgeAuxSections(b *strings.Builder, nb surgeNodesBuild) {
 func ExportSurgeList(nodes []model.Proxy, ver model.SurgeVer) (string, report.Report) {
 	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), true)
 	var b strings.Builder
+	b.Grow(len(nb.proxyLines) * 140)
 	for _, l := range nb.proxyLines {
 		b.WriteString(l)
-		b.WriteString("\n")
+		b.WriteByte('\n')
 	}
 	return b.String(), rep
 }
@@ -181,21 +178,17 @@ func ExportSurgeWithTemplate(nodes []model.Proxy, ver model.SurgeVer, managedLin
 }
 
 func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
-	res := surgeNodeResult{}
-
-	hasMultiPeerWG := n.Type == model.ProxyWireGuard && n.WireGuard != nil && len(n.WireGuard.Peers) > 0
-	if !hasMultiPeerWG {
-		if strings.TrimSpace(n.Server) == "" {
-			return res, "missing_server"
+	res := surgeNodeResult{wgSlot: -1, ksSlot: -1}
+	multiPeerWG := n.Type == model.ProxyWireGuard && n.WireGuard != nil && len(n.WireGuard.Peers) > 0
+	if !multiPeerWG {
+		if r := checkServerPort(n, false); r != "" {
+			return res, r
 		}
 		if hasLineControlChar(n.Server) {
 			return res, "invalid_control_char"
 		}
 		if hasSurgeDelimiter(n.Server) {
 			return res, "invalid_server"
-		}
-		if !n.ValidPort() {
-			return res, "invalid_port"
 		}
 	}
 	if hasSurgeControlFields(n) {
@@ -204,15 +197,10 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 	if n.TLS.ShadowTLS != nil && len(n.TLS.ShadowTLS.ExtraOpts) > 0 {
 		return res, "shadow_tls_extra_opts_unsupported"
 	}
-	if reason := p.protocolSkipReason(n.Type); reason != "" {
-		return res, reason
-	}
 	if strings.TrimSpace(n.TLS.UnsupportedOuterObfs) != "" {
 		return res, "unsupported_outer_obfs"
 	}
-	if n.TLS.ShadowTLS != nil &&
-		n.Type != model.ProxySS && n.Type != model.ProxyTrojan &&
-		n.Type != model.ProxySnell && n.Type != model.ProxyAnyTLS {
+	if n.TLS.ShadowTLS != nil && !surgeSTAllowed[n.Type] {
 		return res, "shadow_tls_not_supported"
 	}
 	if n.Type != model.ProxyVLESS && n.TLS.Reality != nil {
@@ -221,203 +209,120 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 	if n.TLS.ECH != nil && n.TLS.ECH.Enable && n.TLS.Reality != nil {
 		return res, "ech_reality_conflict"
 	}
+	if (n.Type == model.ProxyVMess || n.Type == model.ProxyVLESS || n.Type == model.ProxyTrojan) && hasPipeHeader(n.Transport.Headers) {
+		return res, "invalid_ws_header"
+	}
+	if n.Type == model.ProxyHTTP && n.HTTP != nil && hasPipeHeader(n.HTTP.Headers) {
+		return res, "invalid_http_header"
+	}
+	if reason := p.protocolSkipReason(n.Type); reason != "" {
+		return res, reason
+	}
 
-	endpointArgs := []string{strings.TrimSpace(n.Server), strconv.Itoa(n.Port)}
+	server, portStr := strings.TrimSpace(n.Server), strconv.Itoa(n.Port)
+	net := n.Transport.NormalizedNetwork()
+	finish := func(allowSNI, allowInterface bool) (surgeNodeResult, string) {
+		return res, res.finish(n, p, allowSNI, allowInterface)
+	}
 
 	switch n.Type {
 	case model.ProxySS:
-		return buildSurgeSS(p, n, endpointArgs)
-
+		return buildSurgeSS(p, n, server, portStr)
+	case model.ProxyVLESS:
+		return buildSurgeVLESS(p, n, server, portStr)
+	case model.ProxyWireGuard:
+		return buildSurgeWireGuard(n)
 	case model.ProxyVMess:
-		cfg := n.VMess
-		if cfg == nil {
-			cfg = &model.VMessConfig{}
+		cfg := orDefault(n.VMess)
+		if strings.TrimSpace(cfg.UUID) == "" {
+			return res, "missing_uuid"
 		}
 		if cfg.AlterID != 0 {
 			return res, "vmess_alter_id"
 		}
-		if strings.TrimSpace(cfg.UUID) == "" {
-			return res, "missing_uuid"
+		if ok, r := p.wsTransportAllowed(net, "vmess_transport_unsupported"); !ok {
+			return res, r
 		}
-		cipher := strings.ToLower(strings.TrimSpace(cfg.Cipher))
-		switch cipher {
-		case "", "auto":
-			cipher = "aes-128-gcm"
-		case "chacha20-poly1305":
-			cipher = "chacha20-ietf-poly1305"
-		case "aes-128-gcm", "chacha20-ietf-poly1305":
-		default:
+		cipher := firstNonEmpty(strings.ToLower(strings.TrimSpace(cfg.Cipher)), "auto")
+		if cipher != "auto" && cipher != "aes-128-gcm" && cipher != "chacha20-ietf-poly1305" {
 			return res, "vmess_cipher_unsupported"
 		}
-		net := n.Transport.NormalizedNetwork()
-		if ok, reason := p.wsTransportAllowed(net, "vmess_transport_unsupported"); !ok {
-			return res, reason
-		}
-
-		args := append([]string{"vmess"}, endpointArgs...)
-		args = append(args,
-			surgeParam("username", cfg.UUID),
-			"tls="+strconv.FormatBool(n.TLS.Enabled),
-			"vmess-aead=true",
-			surgeParam("encrypt-method", cipher),
-		)
-		args = appendWSArgs(args, n.Transport, net)
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
-	case model.ProxyVLESS:
-		return buildSurgeVLESS(p, n, endpointArgs)
-
+		res.args = make([]string, 0, 14)
+		res.raw("vmess", server, portStr).param("username", cfg.UUID).raw("tls="+strconv.FormatBool(n.TLS.Enabled), "vmess-aead=true").param("encrypt-method", cipher)
+		res.appendWS(n.Transport, net)
+		return finish(true, true)
 	case model.ProxyTrojan:
-		cfg := n.Trojan
-		if cfg == nil {
-			cfg = &model.TrojanConfig{}
-		}
+		cfg := orDefault(n.Trojan)
 		if strings.TrimSpace(cfg.Password) == "" {
 			return res, "missing_password"
 		}
 		if cfg.SSOptsEnabled {
 			return res, "trojan_ss_opts_unsupported"
 		}
-		net := n.Transport.NormalizedNetwork()
-		if ok, reason := p.wsTransportAllowed(net, "trojan_transport_unsupported"); !ok {
-			return res, reason
+		if ok, r := p.wsTransportAllowed(net, "trojan_transport_unsupported"); !ok {
+			return res, r
 		}
-		args := append([]string{"trojan"}, endpointArgs...)
-		args = append(args, surgeParam("password", cfg.Password))
-		args = appendWSArgs(args, n.Transport, net)
-		if n.TLS.ShadowTLS != nil {
-			stArgs, ok := surgeShadowTLSArgs(n.TLS.ShadowTLS, n.TLS.SNI)
-			if !ok {
-				return res, "shadow_tls_v3_missing_sni"
-			}
-			args = append(args, stArgs...)
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
+		res.args = make([]string, 0, 14)
+		res.raw("trojan", server, portStr).param("password", cfg.Password)
+		res.appendWS(n.Transport, net)
+		return finish(true, true)
 	case model.ProxySnell:
-		cfg := n.Snell
-		if cfg == nil {
-			cfg = &model.SnellConfig{}
-		}
+		cfg := orDefault(n.Snell)
 		if strings.TrimSpace(cfg.PSK) == "" {
 			return res, "missing_psk"
 		}
-		version := cfg.Version
-		if version == 0 {
-			version = 1
-		}
-		obfs := strings.ToLower(strings.TrimSpace(cfg.ObfsMode))
-		mode := strings.TrimSpace(cfg.Mode)
-		if ok, reason := p.snellAllowed(version, obfs, mode); !ok {
+		ver := max(cfg.Version, 1)
+		obfs, mode := strings.ToLower(strings.TrimSpace(cfg.ObfsMode)), strings.TrimSpace(cfg.Mode)
+		if ok, reason := p.snellAllowed(ver, obfs, mode); !ok {
 			return res, reason
 		}
-
-		args := append([]string{"snell"}, endpointArgs...)
-		args = append(args, surgeParam("psk", cfg.PSK), "version="+strconv.Itoa(version))
+		res.args = make([]string, 0, 12)
+		res.raw("snell", server, portStr).param("psk", cfg.PSK).raw("version=" + strconv.Itoa(ver)).optParam("obfs", obfs)
 		if obfs != "" {
-			args = append(args, surgeParam("obfs", obfs))
-			if cfg.ObfsHost != "" {
-				args = append(args, surgeParam("obfs-host", cfg.ObfsHost))
-			}
+			res.optParam("obfs-host", cfg.ObfsHost)
 		}
-		if v6mode := p.snellModeOutput(version, mode); v6mode != "" {
-			args = append(args, surgeParam("mode", v6mode))
-		} else if mode != "" && version < 6 {
-			res.degrades = append(res.degrades, "snell_mode_omitted")
+		if v6mode := p.snellModeOutput(ver, mode); v6mode != "" {
+			res.param("mode", v6mode)
+		} else if mode != "" && ver < 6 {
+			res.d("snell_mode_omitted")
 		}
 		if cfg.UserKey != "" {
-			res.degrades = append(res.degrades, "snell_userkey_omitted")
+			res.d("snell_userkey_omitted")
 		}
-		if st := n.TLS.ShadowTLS; st != nil {
-			stArgs, ok := surgeShadowTLSArgs(st, n.TLS.SNI)
-			if !ok {
-				return res, "shadow_tls_v3_missing_sni"
-			}
-			args = append(args, stArgs...)
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, false, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
-	case model.ProxyHTTP:
-		keyword := "http"
-		if n.TLS.Enabled {
-			keyword = "https"
-		}
-		args := append([]string{keyword}, endpointArgs...)
-		if n.HTTP != nil {
-			if n.HTTP.Username != "" {
-				args = append(args, surgeParam("username", n.HTTP.Username))
-			}
-			if n.HTTP.Password != "" {
-				args = append(args, surgeParam("password", n.HTTP.Password))
-			}
-			if h := surgeHeaderList(n.HTTP.Headers); h != "" {
-				args = append(args, "headers="+h)
+		return finish(false, true)
+	case model.ProxyHTTP, model.ProxySOCKS5:
+		kw := "http"
+		if n.Type == model.ProxyHTTP && n.TLS.Enabled {
+			kw = "https"
+		} else if n.Type == model.ProxySOCKS5 {
+			kw = "socks5"
+			if n.TLS.Enabled {
+				kw = "socks5-tls"
 			}
 		}
-		if n.UDP != nil && *n.UDP {
-			res.degrades = append(res.degrades, "http_udp_unsupported")
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, n.TLS.Enabled, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
-	case model.ProxySOCKS5:
-		keyword := "socks5"
-		if n.TLS.Enabled {
-			keyword = "socks5-tls"
-		}
-		args := append([]string{keyword}, endpointArgs...)
-		if n.SOCKS5 != nil {
-			if n.SOCKS5.Username != "" {
-				args = append(args, surgeParam("username", n.SOCKS5.Username))
+		res.args = make([]string, 0, 12)
+		res.raw(kw, server, portStr)
+		if n.Type == model.ProxyHTTP {
+			if n.HTTP != nil {
+				res.opt("username", n.HTTP.Username, "password", n.HTTP.Password)
+				if len(n.HTTP.Headers) > 0 {
+					res.param("headers", surgeHeadersString(n.HTTP.Headers, "|"))
+				}
 			}
-			if n.SOCKS5.Password != "" {
-				args = append(args, surgeParam("password", n.SOCKS5.Password))
+			if n.UDP != nil && *n.UDP {
+				res.d("http_udp_unsupported")
+			}
+		} else {
+			if n.SOCKS5 != nil {
+				res.opt("username", n.SOCKS5.Username, "password", n.SOCKS5.Password)
+			}
+			if n.UDP != nil && *n.UDP {
+				res.raw("udp-relay=true")
 			}
 		}
-		if n.UDP != nil && *n.UDP {
-			args = append(args, "udp-relay=true")
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, n.TLS.Enabled, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
+		return finish(n.TLS.Enabled, true)
 	case model.ProxyHysteria2:
-		cfg := n.Hysteria2
-		if cfg == nil {
-			cfg = &model.Hysteria2Config{}
-		}
+		cfg := orDefault(n.Hysteria2)
 		if strings.TrimSpace(cfg.Password) == "" {
 			return res, "missing_password"
 		}
@@ -432,172 +337,81 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 		if hop != "" && n.UnderlyingProxy != "" {
 			return res, "port_hopping_underlying_conflict"
 		}
-
-		args := append([]string{"hysteria2"}, endpointArgs...)
-		args = append(args, surgeParam("password", cfg.Password))
+		res.args = make([]string, 0, 14)
+		res.raw("hysteria2", server, portStr).param("password", cfg.Password)
 		if obfs != "" {
 			if cfg.ObfsPassword == "" {
 				return res, "hy2_obfs_missing_password"
 			}
-			switch obfs {
-			case "salamander":
-				args = append(args, surgeParam("salamander-password", cfg.ObfsPassword))
-			case "gecko":
-				args = append(args, surgeParam("gecko-password", cfg.ObfsPassword))
-			default:
+			obfsKey := map[string]string{"salamander": "salamander-password", "gecko": "gecko-password"}[obfs]
+			if obfsKey == "" {
 				return res, "hy2_obfs_unsupported"
 			}
+			res.param(obfsKey, cfg.ObfsPassword)
 		}
-		if hop != "" {
-			args = append(args, surgeParam("port-hopping", hop))
-		}
-		args = appendHopInterval(args, cfg.HopInterval, &res.degrades, "hy2_hop_interval_range_omitted")
+		res.optParam("port-hopping", hop).appendHopInterval(cfg.HopInterval, "hy2_hop_interval_range_omitted")
 		if cfg.Up != "" {
-			res.degrades = append(res.degrades, "hy2_up_omitted")
+			res.d("hy2_up_omitted")
 		}
-		if bw := extractBandwidthNumber(cfg.Down); bw != "" {
-			args = append(args, surgeParam("download-bandwidth", bw))
-		}
-		if cfg.ECN != nil {
-			args = append(args, "ecn="+strconv.FormatBool(*cfg.ECN))
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, false)...)
-		res.args = args
-
+		res.optParam("download-bandwidth", extractBandwidthNumber(cfg.Down)).flag("ecn", cfg.ECN)
+		return finish(true, false)
 	case model.ProxyTUIC:
-		cfg := n.TUIC
-		if cfg == nil {
-			cfg = &model.TUICConfig{}
-		}
-		verTUIC := cfg.Version
-		if verTUIC == 0 {
-			if cfg.Token != "" && cfg.UUID == "" {
-				verTUIC = 4
-			} else {
-				verTUIC = 5
+		cfg := orDefault(n.TUIC)
+		ver := cfg.Version
+		if ver == 0 {
+			if ver = 5; cfg.Token != "" && cfg.UUID == "" {
+				ver = 4
 			}
 		}
 		hop := surgePortHopping(cfg.Ports)
 		if hop != "" && n.UnderlyingProxy != "" {
 			return res, "port_hopping_underlying_conflict"
 		}
-		var args []string
-		if verTUIC == 4 {
+		res.args = make([]string, 0, 14)
+		switch ver {
+		case 4:
 			if cfg.Token == "" {
 				return res, "missing_token"
 			}
-			args = append([]string{"tuic"}, endpointArgs...)
-			args = append(args, surgeParam("token", cfg.Token))
-		} else if verTUIC == 5 {
+			res.raw("tuic", server, portStr).param("token", cfg.Token)
+		case 5:
 			if cfg.UUID == "" || cfg.Password == "" {
 				return res, "missing_tuic_credentials"
 			}
-			args = append([]string{"tuic-v5"}, endpointArgs...)
-			args = append(args, surgeParam("uuid", cfg.UUID), surgeParam("password", cfg.Password))
-		} else {
+			res.raw("tuic-v5", server, portStr).param("uuid", cfg.UUID).param("password", cfg.Password)
+		default:
 			return res, "tuic_version_unsupported"
 		}
-		if hop != "" {
-			args = append(args, surgeParam("port-hopping", hop))
-		}
-		args = appendHopInterval(args, cfg.HopInterval, &res.degrades, "tuic_hop_interval_range_omitted")
-		if cfg.CongestionController != "" {
-			res.degrades = append(res.degrades, "tuic_congestion_controller_omitted")
-		}
-		if cfg.UDPRelayMode != "" {
-			res.degrades = append(res.degrades, "tuic_udp_relay_mode_omitted")
-		}
-		if cfg.ReduceRTT != nil {
-			res.degrades = append(res.degrades, "tuic_reduce_rtt_omitted")
-		}
-		if cfg.HeartbeatInterval != 0 {
-			res.degrades = append(res.degrades, "tuic_heartbeat_omitted")
-		}
-		if cfg.RequestTimeout != 0 {
-			res.degrades = append(res.degrades, "tuic_timeout_omitted")
-		}
-		if cfg.ECN != nil {
-			args = append(args, "ecn="+strconv.FormatBool(*cfg.ECN))
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
+		res.optParam("port-hopping", hop).appendHopInterval(cfg.HopInterval, "tuic_hop_interval_range_omitted")
+		res.dOpt(
+			condReason{cfg.CongestionController != "", "tuic_congestion_controller_omitted"},
+			condReason{cfg.UDPRelayMode != "", "tuic_udp_relay_mode_omitted"},
+			condReason{cfg.ReduceRTT != nil, "tuic_reduce_rtt_omitted"},
+			condReason{cfg.HeartbeatInterval != 0, "tuic_heartbeat_omitted"},
+			condReason{cfg.RequestTimeout != 0, "tuic_timeout_omitted"},
+		).flag("ecn", cfg.ECN)
+		return finish(true, true)
 	case model.ProxyAnyTLS:
-		cfg := n.AnyTLS
-		if cfg == nil {
-			cfg = &model.AnyTLSConfig{}
-		}
+		cfg := orDefault(n.AnyTLS)
 		if cfg.Password == "" {
 			return res, "missing_password"
 		}
-		args := append([]string{"anytls"}, endpointArgs...)
-		args = append(args, surgeParam("password", cfg.Password))
-		if cfg.Reuse != nil {
-			args = append(args, "reuse="+strconv.FormatBool(*cfg.Reuse))
-		}
+		res.args = make([]string, 0, 12)
+		res.raw("anytls", server, portStr).param("password", cfg.Password).flag("reuse", cfg.Reuse)
 		if cfg.IdleSessionCheckInterval != 0 || cfg.IdleSessionTimeout != 0 || cfg.MinIdleSession != 0 {
-			res.degrades = append(res.degrades, "anytls_idle_params_omitted")
+			res.d("anytls_idle_params_omitted")
 		}
-		if st := n.TLS.ShadowTLS; st != nil {
-			stArgs, ok := surgeShadowTLSArgs(st, n.TLS.SNI)
-			if !ok {
-				return res, "shadow_tls_v3_missing_sni"
-			}
-			args = append(args, stArgs...)
-		}
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
+		return finish(true, true)
 	case model.ProxyTrustTunnel:
-		cfg := n.TrustTunnel
-		if cfg == nil {
-			cfg = &model.TrustTunnelConfig{}
-		}
-		args := append([]string{"trust-tunnel"}, endpointArgs...)
-		if cfg.Username != "" {
-			args = append(args, surgeParam("username", cfg.Username))
-		}
-		if cfg.Password != "" {
-			args = append(args, surgeParam("password", cfg.Password))
-		}
+		cfg := orDefault(n.TrustTunnel)
+		res.args = make([]string, 0, 12)
+		res.raw("trust-tunnel", server, portStr).opt("username", cfg.Username, "password", cfg.Password)
 		if cfg.QUIC {
-			args = append(args, "h3=true")
+			res.raw("h3=true")
 		}
-		tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-		if reason != "" {
-			return res, reason
-		}
-		args = append(args, tlsArgs...)
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
-	case model.ProxyWireGuard:
-		return buildSurgeWireGuard(n)
-
+		return finish(true, true)
 	case model.ProxySSH:
-		cfg := n.SSH
-		if cfg == nil {
-			cfg = &model.SSHConfig{}
-		}
+		cfg := orDefault(n.SSH)
 		if cfg.Username == "" {
 			return res, "missing_username"
 		}
@@ -607,68 +421,54 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 		if cfg.Password == "" && cfg.PrivateKey == "" {
 			return res, "ssh_missing_auth"
 		}
-		args := append([]string{"ssh"}, endpointArgs...)
-		args = append(args, surgeParam("username", cfg.Username))
-		if cfg.Password != "" {
-			args = append(args, surgeParam("password", cfg.Password))
-		}
+		res.args = make([]string, 0, 10)
+		res.raw("ssh", server, portStr).param("username", cfg.Username).optParam("password", cfg.Password)
 		if cfg.PrivateKey != "" {
-			args = append(args, "private-key="+ksNamePlaceholder)
-			res.pem = cfg.PrivateKey
+			res.ksSlot, res.pem = len(res.args), cfg.PrivateKey
+			res.raw("")
 		}
 		if len(cfg.HostKeys) > 0 {
-			args = append(args, surgeParam("server-fingerprint", strings.Join(cfg.HostKeys, ", ")))
+			res.param("server-fingerprint", strings.Join(cfg.HostKeys, ", "))
 		}
-		res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-		args = append(args, commonSurgeArgs(n, true)...)
-		res.args = args
-
-	default:
-		return res, p.defaultSkipReason
+		res.appendCommon(n, true)
+		return res, ""
 	}
-
-	return res, ""
+	return res, "unsupported_protocol"
 }
 
-func appendWSArgs(args []string, t model.TransportConfig, net string) []string {
-	switch net {
-	case "ws", "httpupgrade":
-		args = append(args, "ws=true")
-		if net == "httpupgrade" {
-			args = append(args, "ws-http-upgrade=true")
-		}
-		if t.Path != "" {
-			args = append(args, surgeParam("ws-path", t.Path))
-		}
-		if h := surgeWSHeaders(t.Host, t.Headers); h != "" {
-			args = append(args, "ws-headers="+h)
-		}
+func (s *sArgs) appendWS(t model.TransportConfig, net string) {
+	if net != "ws" && net != "httpupgrade" {
+		return
 	}
-	return args
+	s.raw("ws=true")
+	if net == "httpupgrade" {
+		s.raw("ws-http-upgrade=true")
+	}
+	s.optParam("ws-path", t.Path)
+	if h := surgeWSHeaders(t.Host, t.Headers); h != "" {
+		s.raw("ws-headers=" + h)
+	}
 }
 
-func appendHopInterval(args []string, interval string, degrades *[]string, rangeReason string) []string {
-	iv := strings.TrimSpace(interval)
-	if iv == "" {
-		return args
+func (s *sArgs) appendHopInterval(interval, rangeReason string) *sArgs {
+	if iv := strings.TrimSpace(interval); iv != "" {
+		if strings.Contains(iv, "-") {
+			s.d(rangeReason)
+		} else {
+			s.param("port-hopping-interval", iv)
+		}
 	}
-	if strings.Contains(iv, "-") {
-		*degrades = append(*degrades, rangeReason)
-		return args
-	}
-	return append(args, surgeParam("port-hopping-interval", iv))
+	return s
 }
 
 func extractBandwidthNumber(s string) string {
-	fields := strings.Fields(strings.TrimSpace(s))
+	fields := strings.Fields(s)
 	if len(fields) == 0 {
 		return ""
 	}
-	tok := fields[0]
-	start := -1
-	end := -1
-	for i, r := range tok {
-		if (r >= '0' && r <= '9') || r == '.' {
+	tok, start, end := fields[0], -1, -1
+	for i := 0; i < len(tok); i++ {
+		if tok[i] >= '0' && tok[i] <= '9' || tok[i] == '.' {
 			if start < 0 {
 				start = i
 			}
@@ -681,215 +481,156 @@ func extractBandwidthNumber(s string) string {
 		return ""
 	}
 	num := tok[start:end]
-	if _, err := strconv.ParseFloat(num, 64); err != nil {
-		return ""
+	if _, err := strconv.ParseFloat(num, 64); err == nil {
+		return num
 	}
-	return num
+	return ""
 }
 
-func surgeShadowTLSArgs(st *model.ShadowTLSConfig, fallbackSNI string) ([]string, bool) {
+func (s *sArgs) appendShadowTLS(st *model.ShadowTLSConfig, fallbackSNI string) bool {
 	if st == nil {
-		return nil, true
+		return true
 	}
 	ver := st.Version
 	if ver == 0 {
 		ver = 2
 	}
-	sni := st.SNI
-	if sni == "" {
-		sni = fallbackSNI
-	}
+	sni := firstNonEmpty(st.SNI, fallbackSNI)
 	if ver == 3 && strings.TrimSpace(sni) == "" {
-		return nil, false
+		return false
 	}
-	var args []string
-	args = append(args, "shadow-tls-version="+strconv.Itoa(ver))
-	if st.Password != "" {
-		args = append(args, surgeParam("shadow-tls-password", st.Password))
-	}
+	s.raw("shadow-tls-version=" + strconv.Itoa(ver)).optParam("shadow-tls-password", st.Password)
 	if ver == 3 {
-		args = append(args, surgeParam("shadow-tls-sni", sni))
+		s.param("shadow-tls-sni", sni)
 	}
-	return args, true
+	return true
 }
 
-func surgeTLSArgs(p surgePolicy, n model.Proxy, allowSNI bool, degrades *[]string) ([]string, string) {
-	var args []string
+func (s *sArgs) appendTLS(p surgePolicy, n model.Proxy, allowSNI bool) string {
 	t := n.TLS
 	isReality := t.Reality != nil
-
 	if t.DisableSNI {
-		args = append(args, "sni=off")
+		s.raw("sni=off")
 	} else if allowSNI && t.SNI != "" {
-		args = append(args, surgeParam("sni", t.SNI))
+		s.param("sni", t.SNI)
 	}
 	if t.SkipCertVerify != nil && !isReality {
-		args = append(args, "skip-cert-verify="+strconv.FormatBool(*t.SkipCertVerify))
+		s.raw("skip-cert-verify=" + strconv.FormatBool(*t.SkipCertVerify))
 	}
 	if t.Fingerprint != "" && !isReality {
 		fp := strings.TrimSpace(t.Fingerprint)
 		if len(fp) >= 7 && strings.EqualFold(fp[:7], "sha256:") {
 			fp = fp[7:]
 		}
-		fp = strings.ToLower(strings.ReplaceAll(fp, ":", ""))
-		args = append(args, surgeParam("server-cert-fingerprint-sha256", fp))
+		s.param("server-cert-fingerprint-sha256", strings.ToLower(strings.ReplaceAll(fp, ":", "")))
 	}
-
 	if len(t.ALPN) > 0 {
-		if p.emitALPN {
-			args = append(args, surgeParam("alpn", strings.Join(t.ALPN, ",")))
-		} else if !isDefaultALPN(n.Type, t.ALPN) {
-			*degrades = append(*degrades, "surge5_alpn_omitted")
+		isDef := len(t.ALPN) == 1 && t.ALPN[0] == "h3" && (n.Type == model.ProxyHysteria2 || n.Type == model.ProxyTUIC)
+		if p.alpn {
+			s.param("alpn", strings.Join(t.ALPN, ","))
+		} else if !isDef {
+			s.d("surge5_alpn_omitted")
 		}
 	}
-
 	if t.ServerCertVerifyName != "" {
-		if p.emitCertVerifyName {
-			args = append(args, surgeParam("server-cert-verify-name", t.ServerCertVerifyName))
+		if p.certName {
+			s.param("server-cert-verify-name", t.ServerCertVerifyName)
 		} else {
-			*degrades = append(*degrades, "surge5_cert_verify_name_omitted")
+			s.d("surge5_cert_verify_name_omitted")
 		}
 	}
 	if t.ClientFingerprint != "" {
-		if p.emitClientFingerprint {
-			args = append(args, surgeParam("client-fingerprint", surgeClientFingerprint(t.ClientFingerprint)))
+		if p.clientFP {
+			s.param("client-fingerprint", firstNonEmpty(surgeFingerprints.get(t.ClientFingerprint), "auto"))
 		} else {
-			*degrades = append(*degrades, "surge5_client_fingerprint_omitted")
+			s.d("surge5_client_fingerprint_omitted")
 		}
 	}
 	if t.ECH != nil && t.ECH.Enable {
 		if isReality {
-			return nil, "ech_reality_conflict"
+			return "ech_reality_conflict"
 		}
-		if p.emitECH {
-			if t.ECH.Config != "" {
-				args = append(args, surgeParam("ech-config", t.ECH.Config))
-			}
+		if p.ech {
+			s.optParam("ech-config", t.ECH.Config)
 		} else {
-			*degrades = append(*degrades, "surge5_ech_omitted")
+			s.d("surge5_ech_omitted")
 		}
 	}
-
-	return args, ""
+	return ""
 }
 
-func isDefaultALPN(pt model.ProxyType, alpn []string) bool {
-	if len(alpn) != 1 {
-		return false
-	}
-	return alpn[0] == "h3" && (pt == model.ProxyHysteria2 || pt == model.ProxyTUIC)
-}
-
-func commonSurgeDegrades(n model.Proxy) []string {
-	var d []string
+func (s *sArgs) appendCommon(n model.Proxy, allowInterface bool) {
 	if n.SMux {
-		d = append(d, "smux_omitted")
+		s.d("smux_omitted")
 	}
 	if n.MPTCP {
-		d = append(d, "mptcp_omitted")
+		s.d("mptcp_omitted")
 	}
 	if n.RoutingMark != 0 {
-		d = append(d, "routing_mark_omitted")
+		s.d("routing_mark_omitted")
 	}
-	return d
+	s.flag("tfo", n.TFO).opt("underlying-proxy", n.UnderlyingProxy, "ip-version", surgeIPVersions.get(n.IPVersion))
+	if allowInterface {
+		s.optParam("interface", n.InterfaceName)
+	}
 }
 
-func commonSurgeArgs(n model.Proxy, allowInterface bool) []string {
-	var args []string
-	if n.TFO != nil {
-		args = append(args, "tfo="+strconv.FormatBool(*n.TFO))
-	}
-	if n.UnderlyingProxy != "" {
-		args = append(args, surgeParam("underlying-proxy", n.UnderlyingProxy))
-	}
-	if ipver := surgeIPVersion(n.IPVersion); ipver != "" {
-		args = append(args, "ip-version="+ipver)
-	}
-	if allowInterface && n.InterfaceName != "" {
-		args = append(args, surgeParam("interface", n.InterfaceName))
-	}
-	return args
-}
-
-func buildSurgeSS(p surgePolicy, n model.Proxy, endpointArgs []string) (surgeNodeResult, string) {
-	var res surgeNodeResult
-	cfg := n.SS
-	if cfg == nil {
-		cfg = &model.SSConfig{}
-	}
-	cipher := strings.ToLower(strings.TrimSpace(cfg.Cipher))
+func buildSurgeSS(p surgePolicy, n model.Proxy, server, portStr string) (surgeNodeResult, string) {
+	res := surgeNodeResult{wgSlot: -1, ksSlot: -1}
+	cfg := orDefault(n.SS)
+	cipher, plugin := strings.ToLower(strings.TrimSpace(cfg.Cipher)), strings.ToLower(strings.TrimSpace(cfg.Plugin))
 	if !ssCipherWhitelist[cipher] {
 		return res, "ss_cipher"
 	}
 	if cipher != "none" && strings.TrimSpace(cfg.Password) == "" {
 		return res, "missing_password"
 	}
-	plugin := strings.ToLower(strings.TrimSpace(cfg.Plugin))
-	st := n.TLS.ShadowTLS
 	if plugin != "" && plugin != "shadow-tls" && !isSSOBFSPlugin(plugin) {
 		return res, "ss_plugin"
 	}
-
-	args := append([]string{"ss"}, endpointArgs...)
-	args = append(args, surgeParam("encrypt-method", cipher))
+	res.args = make([]string, 0, 16)
+	res.raw("ss", server, portStr).param("encrypt-method", cipher)
 	if cipher != "none" || cfg.Password != "" {
-		args = append(args, surgeParam("password", cfg.Password))
+		res.param("password", cfg.Password)
 	}
 	if isSSOBFSPlugin(plugin) {
 		mode, host, uri := extractSSOBFS(cfg.PluginOpts)
 		if mode != "http" && mode != "tls" {
 			return res, "ss_unsupported_obfs_mode"
 		}
-		args = append(args, surgeParam("obfs", mode))
-		if host != "" {
-			args = append(args, surgeParam("obfs-host", host))
-		}
-		if uri != "" {
-			args = append(args, surgeParam("obfs-uri", uri))
-		}
+		res.param("obfs", mode).opt("obfs-host", host, "obfs-uri", uri)
 	}
+	st := n.TLS.ShadowTLS
 	if plugin == "shadow-tls" && st == nil {
 		st = &model.ShadowTLSConfig{Password: cfg.PluginOpts["password"], SNI: cfg.PluginOpts["sni"]}
-		if v, err := strconv.Atoi(cfg.PluginOpts["version"]); err == nil {
-			st.Version = v
-		}
+		st.Version, _ = strconv.Atoi(cfg.PluginOpts["version"])
 	}
-	if st != nil {
-		stArgs, ok := surgeShadowTLSArgs(st, n.TLS.SNI)
-		if !ok {
-			return res, "shadow_tls_v3_missing_sni"
-		}
-		args = append(args, stArgs...)
+	if !res.appendShadowTLS(st, n.TLS.SNI) {
+		return res, "shadow_tls_v3_missing_sni"
 	}
 	if cfg.UDPOverTCP {
-		res.degrades = append(res.degrades, "ss_udp_over_tcp_omitted")
+		res.d("ss_udp_over_tcp_omitted")
 	}
 	if cfg.UDPPort > 0 {
-		args = append(args, surgeParam("udp-port", strconv.Itoa(cfg.UDPPort)))
+		res.param("udp-port", strconv.Itoa(cfg.UDPPort))
 	}
 	if n.UDP != nil && *n.UDP {
-		args = append(args, "udp-relay=true")
+		res.raw("udp-relay=true")
 	}
-	tlsArgs, reason := surgeTLSArgs(p, n, n.TLS.Enabled, &res.degrades)
-	if reason != "" {
+	if reason := res.appendTLS(p, n, n.TLS.Enabled); reason != "" {
 		return res, reason
 	}
-	args = append(args, tlsArgs...)
-	res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-	res.args = append(args, commonSurgeArgs(n, true)...)
+	res.appendCommon(n, true)
 	return res, ""
 }
 
-func buildSurgeVLESS(p surgePolicy, n model.Proxy, endpointArgs []string) (surgeNodeResult, string) {
-	var res surgeNodeResult
-	cfg := n.VLESS
-	if cfg == nil {
-		cfg = &model.VLESSConfig{}
-	}
+func buildSurgeVLESS(p surgePolicy, n model.Proxy, server, portStr string) (surgeNodeResult, string) {
+	res := surgeNodeResult{wgSlot: -1, ksSlot: -1}
+	cfg := orDefault(n.VLESS)
+	flow := strings.TrimSpace(cfg.Flow)
 	if strings.TrimSpace(cfg.UUID) == "" {
 		return res, "missing_uuid"
 	}
-	flow := strings.TrimSpace(cfg.Flow)
 	if flow != "" && flow != "xtls-rprx-vision" && flow != "xtls-rprx-vision-udp443" {
 		return res, "vless_flow_unsupported"
 	}
@@ -901,70 +642,33 @@ func buildSurgeVLESS(p surgePolicy, n model.Proxy, endpointArgs []string) (surge
 	if ok, reason := p.vlessComboAllowed(net, n.TLS.Enabled || reality, reality, flow, cfg.Encryption); !ok {
 		return res, reason
 	}
-
-	args := append([]string{"vless"}, endpointArgs...)
-	args = append(args, surgeParam("username", cfg.UUID))
-	if flow != "" {
-		args = append(args, surgeParam("flow", flow))
-	}
+	res.args = make([]string, 0, 16)
+	res.raw("vless", server, portStr).param("username", cfg.UUID).optParam("flow", flow)
 	if enc := strings.TrimSpace(cfg.Encryption); enc != "" && !strings.EqualFold(enc, "none") {
-		args = append(args, surgeParam("encryption", enc))
+		res.param("encryption", enc)
 	}
 	if n.TLS.Enabled {
-		args = append(args, "tls=true")
+		res.raw("tls=true")
 	}
 	if reality {
 		r := n.TLS.Reality
-		args = append(args, surgeParam("reality-public-key", r.PublicKey))
-		if r.ShortID != "" {
-			args = append(args, surgeParam("reality-short-id", r.ShortID))
-		}
-		if r.MLDSA65Verify != "" {
-			args = append(args, surgeParam("reality-mldsa65-verify", r.MLDSA65Verify))
-		}
+		res.param("reality-public-key", r.PublicKey).opt("reality-short-id", r.ShortID, "reality-mldsa65-verify", r.MLDSA65Verify)
 	}
+	t := n.Transport
 	switch net {
 	case "ws", "httpupgrade":
-		args = appendWSArgs(args, n.Transport, net)
+		res.appendWS(t, net)
 	case "grpc":
-		args = append(args, "grpc=true")
-		if svc := firstNonEmpty(n.Transport.ServiceName, n.Transport.Path); svc != "" {
-			args = append(args, surgeParam("grpc-service-name", svc))
-		}
-		if n.Transport.GRPCMode != "" {
-			args = append(args, surgeParam("grpc-mode", n.Transport.GRPCMode))
-		}
-		if n.Transport.GRPCAuthority != "" {
-			args = append(args, surgeParam("grpc-authority", n.Transport.GRPCAuthority))
-		}
+		res.raw("grpc=true").opt("grpc-service-name", firstNonEmpty(t.ServiceName, t.Path), "grpc-mode", t.GRPCMode, "grpc-authority", t.GRPCAuthority)
 	case "xhttp":
-		args = append(args, "xhttp=true")
-		if n.Transport.Path != "" {
-			args = append(args, surgeParam("xhttp-path", n.Transport.Path))
-		}
-		if host := firstNonEmpty(n.Transport.XHTTPHost, n.Transport.Host); host != "" {
-			args = append(args, surgeParam("xhttp-host", host))
-		}
-		if n.Transport.XHTTPMode != "" {
-			args = append(args, surgeParam("xhttp-mode", n.Transport.XHTTPMode))
-		}
+		res.raw("xhttp=true").opt("xhttp-path", t.Path, "xhttp-host", firstNonEmpty(t.XHTTPHost, t.Host), "xhttp-mode", t.XHTTPMode)
 	}
-	tlsArgs, reason := surgeTLSArgs(p, n, true, &res.degrades)
-	if reason != "" {
-		return res, reason
-	}
-	args = append(args, tlsArgs...)
-	res.degrades = append(res.degrades, commonSurgeDegrades(n)...)
-	res.args = append(args, commonSurgeArgs(n, true)...)
-	return res, ""
+	return res, res.finish(n, p, true, true)
 }
 
 func buildSurgeWireGuard(n model.Proxy) (surgeNodeResult, string) {
-	var res surgeNodeResult
-	cfg := n.WireGuard
-	if cfg == nil {
-		cfg = &model.WireGuardConfig{}
-	}
+	res := surgeNodeResult{wgSlot: -1, ksSlot: -1}
+	cfg := orDefault(n.WireGuard)
 	if cfg.AmneziaWG {
 		return res, "amneziawg_not_supported"
 	}
@@ -977,8 +681,7 @@ func buildSurgeWireGuard(n model.Proxy) (surgeNodeResult, string) {
 	if hasSurgeWGKeyDelimiter(cfg.PrivateKey) {
 		return res, "invalid_wireguard_field"
 	}
-	selfIP := stripCIDR(cfg.SelfIP)
-	selfIPv6 := stripCIDR(cfg.SelfIPv6)
+	selfIP, selfIPv6 := stripCIDR(cfg.SelfIP), stripCIDR(cfg.SelfIPv6)
 	if selfIP == "" && selfIPv6 == "" {
 		return res, "wireguard_missing_self_ip"
 	}
@@ -995,14 +698,18 @@ func buildSurgeWireGuard(n model.Proxy) (surgeNodeResult, string) {
 	}
 	mtu := cfg.MTU
 	if mtu != 0 && (mtu < 576 || mtu > 1420) {
+		res.d("wireguard_mtu_defaulted")
 		mtu = 1280
-		res.degrades = append(res.degrades, "wireguard_mtu_defaulted")
 	}
 	if mtu == 0 {
 		mtu = 1280
 	}
-
-	wgLines := []string{"private-key = " + cfg.PrivateKey, "mtu = " + strconv.Itoa(mtu)}
+	privKey := model.NormalizeWireGuardKey(cfg.PrivateKey)
+	if hasSurgeWGKeyDelimiter(privKey) {
+		return res, "invalid_wireguard_field"
+	}
+	wgLines := make([]string, 0, 6+len(cfg.Peers))
+	wgLines = append(wgLines, "private-key = "+privKey, "mtu = "+strconv.Itoa(mtu))
 	if selfIP != "" {
 		wgLines = append(wgLines, "self-ip = "+selfIP)
 	}
@@ -1015,27 +722,26 @@ func buildSurgeWireGuard(n model.Proxy) (surgeNodeResult, string) {
 
 	peers := cfg.Peers
 	if len(peers) == 0 {
-		peers = []model.WireGuardPeer{{
-			Server: n.Server, Port: n.Port, PublicKey: cfg.PublicKey,
-			PreSharedKey: cfg.PreSharedKey, AllowedIPs: cfg.AllowedIPs,
-			Reserved: cfg.Reserved, KeepAlive: cfg.KeepAlive,
-		}}
+		peers = []model.WireGuardPeer{{Server: n.Server, Port: n.Port, PublicKey: cfg.PublicKey, PreSharedKey: cfg.PreSharedKey, AllowedIPs: cfg.AllowedIPs, Reserved: cfg.Reserved, KeepAlive: cfg.KeepAlive}}
 	}
 	for _, peer := range peers {
 		if strings.TrimSpace(peer.Server) == "" || peer.Port < 1 || peer.Port > 65535 {
 			return res, "invalid_port"
 		}
-		pub := firstNonEmpty(peer.PublicKey, cfg.PublicKey)
-		if pub == "" {
-			return res, "missing_public_key"
-		}
+		pub := model.NormalizeWireGuardKey(firstNonEmpty(peer.PublicKey, cfg.PublicKey))
 		psk := firstNonEmpty(peer.PreSharedKey, cfg.PreSharedKey)
+		if psk != "" {
+			psk = model.NormalizeWireGuardKey(psk)
+		}
 		allowed := peer.AllowedIPs
 		if len(allowed) == 0 {
 			allowed = cfg.AllowedIPs
 		}
 		if len(allowed) == 0 {
 			allowed = []string{"0.0.0.0/0", "::/0"}
+		}
+		if pub == "" {
+			return res, "missing_public_key"
 		}
 		if anyControlChar(peer.Server, pub, psk) || anyControlChar(allowed...) {
 			return res, "invalid_control_char"
@@ -1047,51 +753,48 @@ func buildSurgeWireGuard(n model.Proxy) (surgeNodeResult, string) {
 		if len(reserved) == 0 {
 			reserved = cfg.Reserved
 		}
-		ka := peer.KeepAlive
-		if ka == 0 {
-			ka = cfg.KeepAlive
-		}
-		parts := []string{
-			"public-key = " + pub,
-			"allowed-ips = " + escapeQuoted(strings.Join(allowed, ", ")),
-			"endpoint = " + joinHostPort(peer.Server, peer.Port),
-		}
+		ka := max(peer.KeepAlive, cfg.KeepAlive)
+		var pb strings.Builder
+		pb.WriteString("peer = (public-key = ")
+		pb.WriteString(pub)
+		pb.WriteString(", allowed-ips = ")
+		pb.WriteString(escapeQuoted(strings.Join(allowed, ", ")))
+		pb.WriteString(", endpoint = ")
+		pb.WriteString(joinHostPort(peer.Server, peer.Port))
 		if psk != "" {
-			parts = append(parts, "preshared-key = "+psk)
+			pb.WriteString(", preshared-key = ")
+			pb.WriteString(psk)
 		}
 		if ka > 0 {
-			parts = append(parts, "keepalive = "+strconv.Itoa(ka))
+			pb.WriteString(", keepalive = ")
+			pb.WriteString(strconv.Itoa(ka))
 		}
 		if len(reserved) > 0 {
-			parts = append(parts, "client-id = "+joinIntsSlash(reserved))
+			pb.WriteString(", client-id = ")
+			pb.WriteString(joinIntsSlash(reserved))
 		}
-		wgLines = append(wgLines, "peer = ("+strings.Join(parts, ", ")+")")
+		pb.WriteByte(')')
+		wgLines = append(wgLines, pb.String())
 	}
-
 	if n.InterfaceName != "" {
-		res.degrades = append(res.degrades, "interface_omitted")
+		res.d("interface_omitted")
 	}
-	res.args = append([]string{"wireguard", "section-name=" + wgSectionPlaceholder}, commonSurgeArgs(n, false)...)
+	res.wgSlot = 1
+	res.args = make([]string, 0, 6)
+	res.raw("wireguard", "").appendCommon(n, false)
 	res.wgLines = wgLines
 	return res, ""
 }
 
 func hasSurgeControlFields(n model.Proxy) bool {
-	if anyControlChar(
-		n.Name, n.UnderlyingProxy, n.InterfaceName,
-		n.TLS.SNI, n.TLS.ClientFingerprint, n.TLS.Fingerprint, n.TLS.ServerCertVerifyName,
-		n.Transport.Path, n.Transport.Host, n.Transport.ServiceName,
-		n.Transport.GRPCMode, n.Transport.GRPCAuthority, n.Transport.XHTTPHost, n.Transport.XHTTPMode,
-	) || anyControlChar(n.TLS.ALPN...) || anyControlCharMap(n.Transport.Headers) {
+	t, tr := n.TLS, n.Transport
+	if anyControlChar(n.Name, n.UnderlyingProxy, n.InterfaceName, t.SNI, t.ClientFingerprint, t.Fingerprint, t.ServerCertVerifyName,
+		tr.Path, tr.Host, tr.ServiceName, tr.GRPCMode, tr.GRPCAuthority, tr.XHTTPHost, tr.XHTTPMode) || anyControlChar(t.ALPN...) || anyControlCharMap(tr.Headers) {
 		return true
 	}
-	if n.TLS.ECH != nil && hasLineControlChar(n.TLS.ECH.Config) {
-		return true
-	}
-	if n.TLS.Reality != nil && anyControlChar(n.TLS.Reality.PublicKey, n.TLS.Reality.ShortID, n.TLS.Reality.MLDSA65Verify) {
-		return true
-	}
-	if n.TLS.ShadowTLS != nil && anyControlChar(n.TLS.ShadowTLS.Password, n.TLS.ShadowTLS.SNI) {
+	if (t.ECH != nil && hasLineControlChar(t.ECH.Config)) ||
+		(t.Reality != nil && anyControlChar(t.Reality.PublicKey, t.Reality.ShortID, t.Reality.MLDSA65Verify)) ||
+		(t.ShadowTLS != nil && anyControlChar(t.ShadowTLS.Password, t.ShadowTLS.SNI)) {
 		return true
 	}
 	switch n.Type {

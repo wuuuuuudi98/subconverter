@@ -14,123 +14,103 @@ import (
 
 func ExportMixed(nodes []model.Proxy, rawLinks bool) (string, report.Report) {
 	rep := report.New()
-	usedNames := make(map[string]bool)
-	links := make([]string, 0, len(nodes))
-
+	dedup := newNameDeduper(len(nodes))
+	var out strings.Builder
+	out.Grow(len(nodes) * 160)
+	var qb strings.Builder
+	first := true
 	for i, n := range nodes {
-		name := dedupName(defaultNodeName(n, i), usedNames)
-		link, reason := buildShareLink(n, name)
+		name := dedup.dedup(defaultNodeName(n, i))
+		link, reason := buildShareLink(&qb, n, name)
 		if reason != "" {
 			rep.AddSkip(reason)
 			continue
 		}
-		links = append(links, link)
+		if !first {
+			out.WriteByte('\n')
+		}
+		first = false
+		out.WriteString(link)
 		rep.AddExported()
+		if n.UnderlyingProxy != "" {
+			rep.AddDegrade("underlying_proxy_omitted")
+		}
+		if n.Type == model.ProxyHTTP && n.HTTP != nil && len(n.HTTP.Headers) > 0 {
+			rep.AddDegrade("http_headers_omitted")
+		}
 	}
-
-	text := strings.Join(links, "\n")
+	text := out.String()
 	if rawLinks {
 		return text, rep
 	}
 	return base64.StdEncoding.EncodeToString([]byte(text)), rep
 }
 
-func b64ShareStd(s string) string {
-	return base64.RawStdEncoding.EncodeToString([]byte(s))
+func b64ShareStd(s string) string { return base64.RawStdEncoding.EncodeToString([]byte(s)) }
+
+type qBuf struct {
+	b *strings.Builder
 }
 
-func putBoolPtrQuery(q url.Values, key string, b *bool) {
+func (q qBuf) add(k, v string) {
+	if v == "" {
+		return
+	}
+	if q.b.Len() > 0 {
+		q.b.WriteByte('&')
+	}
+	q.b.WriteString(k)
+	q.b.WriteByte('=')
+	q.b.WriteString(url.QueryEscape(v))
+}
+
+func (q qBuf) addMany(kvs ...string) {
+	for i := 0; i+1 < len(kvs); i += 2 {
+		q.add(kvs[i], kvs[i+1])
+	}
+}
+
+func (q qBuf) addBoolPtr(k string, b *bool) {
 	if b != nil {
-		q.Set(key, strconv.FormatBool(*b))
+		q.add(k, strconv.FormatBool(*b))
 	}
 }
 
-func putTLSQuery(q url.Values, t model.TLSConfig, sniKey string) {
-	if t.SNI != "" && !t.DisableSNI {
-		q.Set(sniKey, t.SNI)
+func (q qBuf) addTLS(t model.TLSConfig, sniKey string) {
+	if !t.DisableSNI {
+		q.add(sniKey, t.SNI)
 	}
-	if t.SkipCertVerify != nil {
-		q.Set("insecure", strconv.FormatBool(*t.SkipCertVerify))
-	}
+	q.addBoolPtr("insecure", t.SkipCertVerify)
 	if len(t.ALPN) > 0 {
-		q.Set("alpn", strings.Join(t.ALPN, ","))
+		q.add("alpn", strings.Join(t.ALPN, ","))
 	}
-	if t.ClientFingerprint != "" {
-		q.Set("fp", t.ClientFingerprint)
-	}
-	if t.Fingerprint != "" {
-		q.Set("pinSHA256", t.Fingerprint)
-	}
-	if t.ECH != nil && t.ECH.Enable && t.ECH.Config != "" {
-		q.Set("ech", t.ECH.Config)
+	q.addMany("fp", t.ClientFingerprint, "pinSHA256", t.Fingerprint)
+	if t.ECH != nil && t.ECH.Enable {
+		q.add("ech", t.ECH.Config)
 	}
 }
 
-func putRealityQuery(q url.Values, t model.TLSConfig) {
+func (q qBuf) addReality(t model.TLSConfig) {
 	if r := t.Reality; r != nil {
-		q.Set("security", "reality")
-		q.Set("pbk", r.PublicKey)
-		if r.ShortID != "" {
-			q.Set("sid", r.ShortID)
-		}
+		q.addMany("security", "reality", "pbk", r.PublicKey, "sid", r.ShortID)
 	} else if t.Enabled {
-		q.Set("security", "tls")
+		q.add("security", "tls")
 	} else {
-		q.Set("security", "none")
+		q.add("security", "none")
 	}
 }
 
-func putTransportQuery(q url.Values, tr model.TransportConfig) {
+func (q qBuf) addTransport(tr model.TransportConfig) {
 	netName := tr.NormalizedNetwork()
-	q.Set("type", netName)
 	switch netName {
-	case "ws", "httpupgrade":
-		if tr.Path != "" {
-			q.Set("path", tr.Path)
-		}
-		if tr.Host != "" {
-			q.Set("host", tr.Host)
-		}
-		if netName == "httpupgrade" {
-			q.Set("type", "httpupgrade")
-		}
-	case "grpc":
-		svc := tr.ServiceName
-		if svc == "" {
-			svc = tr.Path
-		}
-		if svc != "" {
-			q.Set("serviceName", svc)
-		}
-		if tr.GRPCMode != "" {
-			q.Set("mode", tr.GRPCMode)
-		}
-		if tr.GRPCAuthority != "" {
-			q.Set("authority", tr.GRPCAuthority)
-		}
 	case "h2", "http":
-		q.Set("type", "http")
-		if tr.Path != "" {
-			q.Set("path", tr.Path)
-		}
-		if tr.Host != "" {
-			q.Set("host", tr.Host)
-		}
+		q.addMany("type", "http", "path", tr.Path, "host", tr.Host)
+	case "grpc":
+		q.addMany("type", "grpc", "serviceName", firstNonEmpty(tr.ServiceName, tr.Path), "mode", tr.GRPCMode, "authority", tr.GRPCAuthority)
 	case "xhttp":
-		q.Set("type", "xhttp")
-		if tr.Path != "" {
-			q.Set("path", tr.Path)
-		}
-		host := tr.XHTTPHost
-		if host == "" {
-			host = tr.Host
-		}
-		if host != "" {
-			q.Set("host", host)
-		}
-		if tr.XHTTPMode != "" {
-			q.Set("mode", tr.XHTTPMode)
-		}
+		q.addMany("type", "xhttp", "path", tr.Path, "host", firstNonEmpty(tr.XHTTPHost, tr.Host), "mode", tr.XHTTPMode)
+	default:
+		q.addMany("type", netName, "path", tr.Path, "host", tr.Host)
 	}
 }
 
@@ -141,332 +121,34 @@ func escapeSIP002Plugin(s string) string {
 		switch s[i] {
 		case '\\', ';', '=', ':':
 			b.WriteByte('\\')
-			b.WriteByte(s[i])
-		default:
-			b.WriteByte(s[i])
 		}
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }
 
-func buildShareLink(n model.Proxy, name string) (string, string) {
-	if reason := shareCommonInvalid(n); reason != "" {
-		return "", reason
+func formatShareURL(scheme, user, pass, server string, port int, rawQuery, name string, passSet bool) string {
+	var b strings.Builder
+	b.Grow(len(scheme) + len(user) + len(pass) + len(server) + len(rawQuery) + len(name) + 24)
+	b.WriteString(scheme)
+	b.WriteString("://")
+	if passSet {
+		b.WriteString(url.UserPassword(user, pass).String())
+		b.WriteByte('@')
+	} else if user != "" {
+		b.WriteString(url.User(user).String())
+		b.WriteByte('@')
 	}
-	name = cleanInline(name)
-	frag := url.PathEscape(name)
-
-	switch n.Type {
-	case model.ProxySS:
-		return buildShareSS(n, frag)
-
-	case model.ProxySSR:
-		cfg := n.SSR
-		if cfg == nil || strings.TrimSpace(cfg.Cipher) == "" {
-			return "", "missing_cipher"
-		}
-		proto := cfg.Protocol
-		if proto == "" {
-			proto = "origin"
-		}
-		obfs := cfg.Obfs
-		if obfs == "" {
-			obfs = "plain"
-		}
-		raw := strings.Join([]string{
-			n.Server, strconv.Itoa(n.Port), proto, cfg.Cipher, obfs,
-			b64ShareStd(cfg.Password),
-		}, ":")
-		q := url.Values{}
-		if cfg.ProtocolParam != "" {
-			q.Set("protoparam", b64ShareStd(cfg.ProtocolParam))
-		}
-		if cfg.ObfsParam != "" {
-			q.Set("obfsparam", b64ShareStd(cfg.ObfsParam))
-		}
-		if name != "" {
-			q.Set("remarks", b64ShareStd(name))
-		}
-		return "ssr://" + b64ShareStd(raw+"/?"+q.Encode()), ""
-
-	case model.ProxyVMess:
-		cfg := n.VMess
-		if cfg == nil || strings.TrimSpace(cfg.UUID) == "" {
-			return "", "missing_uuid"
-		}
-		if n.TLS.Fingerprint != "" {
-			return "", "cert_pinning_not_supported"
-		}
-		if n.TLS.Reality != nil {
-			return "", "vmess_reality_not_supported"
-		}
-		if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-			return "", "ech_not_supported"
-		}
-		cipher := cfg.Cipher
-		if cipher == "" {
-			cipher = "auto"
-		}
-		tlsStr := ""
-		if n.TLS.Enabled {
-			tlsStr = "tls"
-		}
-		obj := map[string]any{
-			"v":           "2",
-			"ps":          name,
-			"add":         n.Server,
-			"port":        strconv.Itoa(n.Port),
-			"id":          cfg.UUID,
-			"aid":         strconv.Itoa(cfg.AlterID),
-			"scy":         cipher,
-			"net":         n.Transport.NormalizedNetwork(),
-			"type":        n.Transport.GRPCMode,
-			"host":        firstNonEmpty(n.Transport.XHTTPHost, n.Transport.Host),
-			"path":        n.Transport.Path,
-			"serviceName": n.Transport.ServiceName,
-			"tls":         tlsStr,
-			"sni":         n.TLS.SNI,
-			"alpn":        strings.Join(n.TLS.ALPN, ","),
-			"fp":          n.TLS.ClientFingerprint,
-		}
-		if obj["type"] == "" {
-			obj["type"] = "none"
-		}
-		if n.Transport.NormalizedNetwork() != "grpc" {
-			obj["type"] = "none"
-		}
-		if n.TLS.SkipCertVerify != nil {
-			obj["allowInsecure"] = strconv.FormatBool(*n.TLS.SkipCertVerify)
-		}
-		data, err := json.Marshal(obj)
-		if err != nil {
-			return "", "encode_error"
-		}
-		return "vmess://" + base64.StdEncoding.EncodeToString(data), ""
-
-	case model.ProxyVLESS:
-		cfg := n.VLESS
-		if cfg == nil || strings.TrimSpace(cfg.UUID) == "" {
-			return "", "missing_uuid"
-		}
-		q := url.Values{}
-		putTransportQuery(q, n.Transport)
-		putRealityQuery(q, n.TLS)
-		if n.TLS.Enabled || n.TLS.Reality != nil {
-			putTLSQuery(q, n.TLS, "sni")
-		}
-		if cfg.Flow != "" {
-			q.Set("flow", cfg.Flow)
-		}
-		enc := cfg.Encryption
-		if enc == "" {
-			enc = "none"
-		}
-		q.Set("encryption", enc)
-		putBoolPtrQuery(q, "udp", n.UDP)
-		u := &url.URL{
-			Scheme:   "vless",
-			User:     url.User(cfg.UUID),
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxyTrojan:
-		cfg := n.Trojan
-		if cfg == nil || cfg.Password == "" {
-			return "", "missing_password"
-		}
-		if cfg.SSOptsEnabled {
-			return "", "trojan_ss_opts_unsupported"
-		}
-		q := url.Values{}
-		putTransportQuery(q, n.Transport)
-		putRealityQuery(q, n.TLS)
-		putTLSQuery(q, n.TLS, "sni")
-		putBoolPtrQuery(q, "udp", n.UDP)
-		u := &url.URL{
-			Scheme:   "trojan",
-			User:     url.User(cfg.Password),
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxyHysteria2:
-		cfg := n.Hysteria2
-		if cfg == nil || cfg.Password == "" {
-			return "", "missing_password"
-		}
-		if cfg.RealmOpts {
-			return "", "hy2_realm_unsupported"
-		}
-		q := url.Values{}
-		if cfg.Ports != "" {
-			q.Set("ports", cfg.Ports)
-		}
-		if cfg.HopInterval != "" {
-			q.Set("hop-interval", cfg.HopInterval)
-		}
-		if cfg.Obfs != "" {
-			q.Set("obfs", cfg.Obfs)
-			q.Set("obfs-password", cfg.ObfsPassword)
-		}
-		if cfg.Up != "" {
-			q.Set("up", cfg.Up)
-		}
-		if cfg.Down != "" {
-			q.Set("down", cfg.Down)
-		}
-		if n.TLS.SNI != "" {
-			q.Set("sni", n.TLS.SNI)
-		}
-		if n.TLS.SkipCertVerify != nil {
-			q.Set("insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
-		}
-		if n.TLS.Fingerprint != "" {
-			q.Set("pinSHA256", n.TLS.Fingerprint)
-		}
-		putBoolPtrQuery(q, "udp", n.UDP)
-		u := &url.URL{
-			Scheme:   "hysteria2",
-			User:     url.User(cfg.Password),
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxyTUIC:
-		return buildShareTUIC(n, name)
-
-	case model.ProxyAnyTLS:
-		cfg := n.AnyTLS
-		if cfg == nil || cfg.Password == "" {
-			return "", "missing_password"
-		}
-		q := url.Values{}
-		putTLSQuery(q, n.TLS, "sni")
-		putBoolPtrQuery(q, "udp", n.UDP)
-		u := &url.URL{
-			Scheme:   "anytls",
-			User:     url.User(cfg.Password),
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxySOCKS5:
-		if n.TLS.Fingerprint != "" {
-			return "", "cert_pinning_not_supported"
-		}
-		if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-			return "", "ech_not_supported"
-		}
-		cfg := n.SOCKS5
-		scheme := "socks5"
-		if n.TLS.Enabled {
-			scheme = "socks5-tls"
-		}
-		var user *url.Userinfo
-		if cfg != nil && (cfg.Username != "" || cfg.Password != "") {
-			user = url.UserPassword(cfg.Username, cfg.Password)
-		}
-		q := url.Values{}
-		if n.TLS.SNI != "" {
-			q.Set("sni", n.TLS.SNI)
-		}
-		if n.TLS.SkipCertVerify != nil {
-			q.Set("insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
-		}
-		u := &url.URL{
-			Scheme:   scheme,
-			User:     user,
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxyHTTP:
-		if n.TLS.Fingerprint != "" {
-			return "", "cert_pinning_not_supported"
-		}
-		if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-			return "", "ech_not_supported"
-		}
-		scheme := "http"
-		if n.TLS.Enabled {
-			scheme = "https"
-		}
-		var user *url.Userinfo
-		if n.HTTP != nil && (n.HTTP.Username != "" || n.HTTP.Password != "") {
-			user = url.UserPassword(n.HTTP.Username, n.HTTP.Password)
-		}
-		q := url.Values{}
-		if n.TLS.SNI != "" {
-			q.Set("sni", n.TLS.SNI)
-		}
-		if n.TLS.SkipCertVerify != nil {
-			q.Set("insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
-		}
-		u := &url.URL{
-			Scheme:   scheme,
-			User:     user,
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxySnell:
-		cfg := n.Snell
-		if cfg == nil || cfg.PSK == "" {
-			return "", "missing_psk"
-		}
-		ver := cfg.Version
-		if ver == 0 {
-			ver = 1
-		}
-		q := url.Values{}
-		q.Set("version", strconv.Itoa(ver))
-		if cfg.ObfsMode != "" {
-			q.Set("obfs", cfg.ObfsMode)
-		}
-		if cfg.ObfsHost != "" {
-			q.Set("obfs-host", cfg.ObfsHost)
-		}
-		if cfg.Mode != "" {
-			q.Set("mode", cfg.Mode)
-		}
-		u := &url.URL{
-			Scheme:   "snell",
-			User:     url.User(cfg.PSK),
-			Host:     joinHostPort(n.Server, n.Port),
-			RawQuery: q.Encode(),
-			Fragment: name,
-		}
-		return u.String(), ""
-
-	case model.ProxyWireGuard:
-		return buildShareWireGuard(n, name)
-
-	case model.ProxyHysteria:
-		return "", "hysteria_not_supported"
-	case model.ProxySSH:
-		return "", "ssh_not_supported"
-	case model.ProxyTrustTunnel:
-		return "", "trusttunnel_not_supported"
-	case model.ProxyMASQUE:
-		return "", "masque_not_supported"
-	case model.ProxyTailscale:
-		return "", "tailscale_not_supported"
-	default:
-		return "", "unsupported_protocol"
+	b.WriteString(joinHostPort(server, port))
+	if rawQuery != "" {
+		b.WriteByte('?')
+		b.WriteString(rawQuery)
 	}
+	if name != "" {
+		b.WriteByte('#')
+		b.WriteString(url.PathEscape(cleanInline(name)))
+	}
+	return b.String()
 }
 
 func shareCommonInvalid(n model.Proxy) string {
@@ -488,34 +170,173 @@ func shareCommonInvalid(n model.Proxy) string {
 	if n.TLS.ShadowTLS != nil && n.Type != model.ProxySS {
 		return "shadow_tls_not_supported"
 	}
+	if r := checkCredentials(n); r != "" {
+		return r
+	}
+	if n.Type == model.ProxySS && n.SS.Cipher != "none" && n.SS.Password == "" {
+		return "missing_password"
+	}
 	return ""
 }
 
-func buildShareSS(n model.Proxy, frag string) (string, string) {
+func certPinSkip(t model.TLSConfig) string {
+	if t.Fingerprint != "" {
+		return "cert_pinning_not_supported"
+	}
+	if t.ECH != nil && t.ECH.Enable {
+		return "ech_not_supported"
+	}
+	return ""
+}
+
+func buildShareLink(qb *strings.Builder, n model.Proxy, name string) (string, string) {
+	if reason := shareCommonInvalid(n); reason != "" {
+		return "", reason
+	}
+	qb.Reset()
+	q := qBuf{qb}
+	server, port := n.Server, n.Port
+
+	switch n.Type {
+	case model.ProxySS:
+		return buildShareSS(q, n, name)
+	case model.ProxySSR:
+		cfg := orDefault(n.SSR)
+		raw := strings.Join([]string{server, strconv.Itoa(port), firstNonEmpty(cfg.Protocol, "origin"), cfg.Cipher, firstNonEmpty(cfg.Obfs, "plain"), b64ShareStd(cfg.Password)}, ":")
+		if cfg.ProtocolParam != "" {
+			q.add("protoparam", b64ShareStd(cfg.ProtocolParam))
+		}
+		if cfg.ObfsParam != "" {
+			q.add("obfsparam", b64ShareStd(cfg.ObfsParam))
+		}
+		if name != "" {
+			q.add("remarks", b64ShareStd(name))
+		}
+		return "ssr://" + b64ShareStd(raw+"/?"+qb.String()), ""
+	case model.ProxyVMess:
+		if r := certPinSkip(n.TLS); r != "" {
+			return "", r
+		}
+		if n.TLS.Reality != nil {
+			return "", "vmess_reality_not_supported"
+		}
+		cfg := orDefault(n.VMess)
+		tlsStr, typ := "", "none"
+		if n.TLS.Enabled {
+			tlsStr = "tls"
+		}
+		if n.Transport.NormalizedNetwork() == "grpc" {
+			typ = firstNonEmpty(n.Transport.GRPCMode, "none")
+		}
+		obj := map[string]any{
+			"v": "2", "ps": cleanInline(name), "add": server, "port": strconv.Itoa(port),
+			"id": cfg.UUID, "aid": strconv.Itoa(cfg.AlterID), "scy": firstNonEmpty(cfg.Cipher, "auto"),
+			"net": n.Transport.NormalizedNetwork(), "type": typ,
+			"host": firstNonEmpty(n.Transport.XHTTPHost, n.Transport.Host), "path": n.Transport.Path,
+			"serviceName": n.Transport.ServiceName, "tls": tlsStr, "sni": n.TLS.SNI,
+			"alpn": strings.Join(n.TLS.ALPN, ","), "fp": n.TLS.ClientFingerprint,
+		}
+		if n.TLS.SkipCertVerify != nil {
+			obj["allowInsecure"] = strconv.FormatBool(*n.TLS.SkipCertVerify)
+		}
+		data, err := json.Marshal(obj)
+		if err != nil {
+			return "", "encode_error"
+		}
+		return "vmess://" + base64.StdEncoding.EncodeToString(data), ""
+	case model.ProxyVLESS:
+		q.addTransport(n.Transport)
+		q.addReality(n.TLS)
+		if n.TLS.Enabled || n.TLS.Reality != nil {
+			q.addTLS(n.TLS, "sni")
+		}
+		q.addMany("encryption", firstNonEmpty(n.VLESS.Encryption, "none"), "flow", n.VLESS.Flow)
+		q.addBoolPtr("udp", n.UDP)
+		return formatShareURL("vless", n.VLESS.UUID, "", server, port, qb.String(), name, false), ""
+	case model.ProxyTrojan:
+		if n.Trojan.SSOptsEnabled {
+			return "", "trojan_ss_opts_unsupported"
+		}
+		q.addTransport(n.Transport)
+		q.addReality(n.TLS)
+		q.addTLS(n.TLS, "sni")
+		q.addBoolPtr("udp", n.UDP)
+		return formatShareURL("trojan", n.Trojan.Password, "", server, port, qb.String(), name, false), ""
+	case model.ProxyHysteria2:
+		cfg := orDefault(n.Hysteria2)
+		if cfg.RealmOpts {
+			return "", "hy2_realm_unsupported"
+		}
+		q.addMany("ports", cfg.Ports, "hop-interval", cfg.HopInterval, "sni", n.TLS.SNI, "up", cfg.Up, "down", cfg.Down, "pinSHA256", n.TLS.Fingerprint)
+		if cfg.Obfs != "" {
+			q.addMany("obfs", cfg.Obfs, "obfs-password", cfg.ObfsPassword)
+		}
+		q.addBoolPtr("insecure", n.TLS.SkipCertVerify)
+		q.addBoolPtr("udp", n.UDP)
+		return formatShareURL("hysteria2", cfg.Password, "", server, port, qb.String(), name, false), ""
+	case model.ProxyTUIC:
+		return buildShareTUIC(q, n, name)
+	case model.ProxyAnyTLS:
+		q.addTLS(n.TLS, "sni")
+		q.addBoolPtr("udp", n.UDP)
+		return formatShareURL("anytls", n.AnyTLS.Password, "", server, port, qb.String(), name, false), ""
+	case model.ProxySOCKS5, model.ProxyHTTP:
+		if r := certPinSkip(n.TLS); r != "" {
+			return "", r
+		}
+		user, pass, scheme := "", "", "socks5"
+		if n.Type == model.ProxyHTTP {
+			if n.HTTP != nil {
+				user, pass = n.HTTP.Username, n.HTTP.Password
+			}
+			scheme = "http"
+			if n.TLS.Enabled {
+				scheme = "https"
+			}
+		} else {
+			if n.SOCKS5 != nil {
+				user, pass = n.SOCKS5.Username, n.SOCKS5.Password
+			}
+			if n.TLS.Enabled {
+				scheme = "socks5-tls"
+			}
+		}
+		q.add("sni", n.TLS.SNI)
+		q.addBoolPtr("insecure", n.TLS.SkipCertVerify)
+		return formatShareURL(scheme, user, pass, server, port, qb.String(), name, user != "" || pass != ""), ""
+	case model.ProxySnell:
+		cfg := orDefault(n.Snell)
+		q.addMany("version", strconv.Itoa(max(cfg.Version, 1)), "obfs", cfg.ObfsMode, "obfs-host", cfg.ObfsHost, "mode", cfg.Mode)
+		return formatShareURL("snell", cfg.PSK, "", server, port, qb.String(), name, false), ""
+	case model.ProxyWireGuard:
+		return buildShareWireGuard(q, n, name)
+	case model.ProxyHysteria:
+		return "", "hysteria_not_supported"
+	case model.ProxySSH:
+		return "", "ssh_not_supported"
+	case model.ProxyTrustTunnel:
+		return "", "trusttunnel_not_supported"
+	case model.ProxyMASQUE:
+		return "", "masque_not_supported"
+	case model.ProxyTailscale:
+		return "", "tailscale_not_supported"
+	}
+	return "", "unsupported_protocol"
+}
+
+func buildShareSS(q qBuf, n model.Proxy, name string) (string, string) {
 	cfg := n.SS
-	if cfg == nil || strings.TrimSpace(cfg.Cipher) == "" {
-		return "", "missing_cipher"
+	if r := certPinSkip(n.TLS); r != "" {
+		return "", r
 	}
-	if cfg.Cipher != "none" && cfg.Password == "" {
-		return "", "missing_password"
-	}
-	if n.TLS.Fingerprint != "" {
-		return "", "cert_pinning_not_supported"
-	}
-	if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-		return "", "ech_not_supported"
-	}
-	userinfoB64 := base64.RawURLEncoding.EncodeToString([]byte(cfg.Cipher + ":" + cfg.Password))
-	q := url.Values{}
-	putBoolPtrQuery(q, "udp", n.UDP)
+	q.addBoolPtr("udp", n.UDP)
 	if cfg.UDPOverTCP {
-		q.Set("udp-over-tcp", "1")
+		q.add("udp-over-tcp", "1")
 	}
-	if n.TLS.ShadowTLS != nil {
+	if st := n.TLS.ShadowTLS; st != nil {
 		if cfg.Plugin != "" && !strings.EqualFold(cfg.Plugin, "shadow-tls") && !strings.EqualFold(cfg.Plugin, "shadowtls") {
 			return "", "ss_plugin_shadow_tls_conflict"
 		}
-		st := n.TLS.ShadowTLS
 		if len(st.ExtraOpts) > 0 {
 			return "", "shadow_tls_extra_opts_unsupported"
 		}
@@ -530,44 +351,40 @@ func buildShareSS(n model.Proxy, frag string) (string, string) {
 		if sni := firstNonEmpty(st.SNI, n.TLS.SNI); sni != "" {
 			parts = append(parts, "sni="+escapeSIP002Plugin(sni))
 		}
-		q.Set("plugin", strings.Join(parts, ";"))
+		q.add("plugin", strings.Join(parts, ";"))
 	} else if cfg.Plugin != "" {
 		plugin := cfg.Plugin
 		if isSSOBFSPlugin(plugin) {
 			mode, host, uri := extractSSOBFS(cfg.PluginOpts)
 			parts := []string{"obfs"}
-			if mode != "" {
-				parts = append(parts, "mode="+escapeSIP002Plugin(mode))
-			}
-			if host != "" {
-				parts = append(parts, "host="+escapeSIP002Plugin(host))
-			}
-			if uri != "" {
-				parts = append(parts, "uri="+escapeSIP002Plugin(uri))
+			for _, kv := range [3][2]string{{"mode", mode}, {"host", host}, {"uri", uri}} {
+				if kv[1] != "" {
+					parts = append(parts, kv[0]+"="+escapeSIP002Plugin(kv[1]))
+				}
 			}
 			plugin = strings.Join(parts, ";")
 		} else if len(cfg.PluginOpts) > 0 {
-			parts := []string{escapeSIP002Plugin(plugin)}
 			keys := make([]string, 0, len(cfg.PluginOpts))
 			for k := range cfg.PluginOpts {
 				keys = append(keys, k)
 			}
 			sort.Strings(keys)
+			parts := []string{escapeSIP002Plugin(plugin)}
 			for _, k := range keys {
 				parts = append(parts, escapeSIP002Plugin(k)+"="+escapeSIP002Plugin(cfg.PluginOpts[k]))
 			}
 			plugin = strings.Join(parts, ";")
 		}
-		q.Set("plugin", plugin)
+		q.add("plugin", plugin)
 	}
-	u := "ss://" + userinfoB64 + "@" + joinHostPort(n.Server, n.Port)
-	if qs := q.Encode(); qs != "" {
+	u := "ss://" + base64.RawURLEncoding.EncodeToString([]byte(cfg.Cipher+":"+cfg.Password)) + "@" + joinHostPort(n.Server, n.Port)
+	if qs := q.b.String(); qs != "" {
 		u += "?" + qs
 	}
-	return u + "#" + frag, ""
+	return u + "#" + url.PathEscape(cleanInline(name)), ""
 }
 
-func buildShareTUIC(n model.Proxy, name string) (string, string) {
+func buildShareTUIC(q qBuf, n model.Proxy, name string) (string, string) {
 	cfg := n.TUIC
 	if cfg == nil {
 		return "", "missing_tuic_credentials"
@@ -575,73 +392,36 @@ func buildShareTUIC(n model.Proxy, name string) (string, string) {
 	if n.TLS.Fingerprint != "" {
 		return "", "cert_pinning_not_supported"
 	}
-	if n.TLS.ECH != nil && n.TLS.ECH.Enable {
-		return "", "ech_not_supported"
-	}
 	ver := cfg.Version
 	if ver == 0 {
-		if cfg.Token != "" && cfg.UUID == "" {
+		if ver = 5; cfg.Token != "" && cfg.UUID == "" {
 			ver = 4
-		} else {
-			ver = 5
 		}
 	}
-	q := url.Values{}
-	var user *url.Userinfo
+	var user string
 	switch ver {
 	case 4:
 		if cfg.Token == "" {
 			return "", "missing_token"
 		}
-		user = url.User(cfg.Token)
+		user = cfg.Token
 	case 5:
 		if cfg.UUID == "" || cfg.Password == "" {
 			return "", "missing_tuic_credentials"
 		}
-		user = url.UserPassword(cfg.UUID, cfg.Password)
+		user = cfg.UUID
 	default:
 		return "", "tuic_version_unsupported"
 	}
-	if cfg.CongestionController != "" {
-		q.Set("congestion_control", cfg.CongestionController)
-	}
-	if cfg.UDPRelayMode != "" {
-		q.Set("udp_relay_mode", cfg.UDPRelayMode)
-	}
-	if cfg.ReduceRTT != nil {
-		q.Set("reduce_rtt", strconv.FormatBool(*cfg.ReduceRTT))
-	}
-	if cfg.Ports != "" {
-		q.Set("ports", cfg.Ports)
-	}
-	if cfg.HopInterval != "" {
-		q.Set("hop-interval", cfg.HopInterval)
-	}
-	if n.TLS.SNI != "" {
-		q.Set("sni", n.TLS.SNI)
-	}
-	if len(n.TLS.ALPN) > 0 {
-		q.Set("alpn", strings.Join(n.TLS.ALPN, ","))
-	}
-	if n.TLS.SkipCertVerify != nil {
-		q.Set("allow_insecure", strconv.FormatBool(*n.TLS.SkipCertVerify))
-	}
-	putBoolPtrQuery(q, "udp", n.UDP)
-	u := &url.URL{
-		Scheme:   "tuic",
-		User:     user,
-		Host:     joinHostPort(n.Server, n.Port),
-		RawQuery: q.Encode(),
-		Fragment: name,
-	}
-	return u.String(), ""
+	q.addMany("congestion_control", cfg.CongestionController, "udp_relay_mode", cfg.UDPRelayMode, "ports", cfg.Ports, "hop-interval", cfg.HopInterval, "sni", n.TLS.SNI)
+	q.addBoolPtr("reduce_rtt", cfg.ReduceRTT)
+	q.addBoolPtr("allow_insecure", n.TLS.SkipCertVerify)
+	q.addBoolPtr("udp", n.UDP)
+	return formatShareURL("tuic", user, cfg.Password, n.Server, n.Port, q.b.String(), name, ver == 5), ""
 }
 
-func buildShareWireGuard(n model.Proxy, name string) (string, string) {
+func buildShareWireGuard(q qBuf, n model.Proxy, name string) (string, string) {
 	cfg := n.WireGuard
-	if cfg == nil || cfg.PrivateKey == "" {
-		return "", "missing_private_key"
-	}
 	if cfg.AmneziaWG {
 		return "", "amneziawg_not_supported"
 	}
@@ -651,46 +431,27 @@ func buildShareWireGuard(n model.Proxy, name string) (string, string) {
 	if strings.TrimSpace(cfg.PublicKey) == "" {
 		return "", "missing_public_key"
 	}
-	q := url.Values{}
-	q.Set("publickey", model.NormalizeWireGuardKey(cfg.PublicKey))
+	q.add("publickey", model.NormalizeWireGuardKey(cfg.PublicKey))
 	if cfg.PreSharedKey != "" {
-		q.Set("presharedkey", model.NormalizeWireGuardKey(cfg.PreSharedKey))
+		q.add("presharedkey", model.NormalizeWireGuardKey(cfg.PreSharedKey))
 	}
 	if len(cfg.AllowedIPs) > 0 {
-		q.Set("allowedips", strings.Join(cfg.AllowedIPs, ","))
+		q.add("allowedips", strings.Join(cfg.AllowedIPs, ","))
 	}
 	if len(cfg.Reserved) > 0 {
-		parts := make([]string, 0, len(cfg.Reserved))
-		for _, r := range cfg.Reserved {
-			parts = append(parts, strconv.Itoa(r))
-		}
-		q.Set("reserved", strings.Join(parts, ","))
+		q.add("reserved", strings.ReplaceAll(joinIntsSlash(cfg.Reserved), "/", ","))
 	}
-	var addr []string
-	if cfg.SelfIP != "" {
-		addr = append(addr, cfg.SelfIP)
-	}
-	if cfg.SelfIPv6 != "" {
-		addr = append(addr, cfg.SelfIPv6)
-	}
-	if len(addr) > 0 {
-		q.Set("address", strings.Join(addr, ","))
+	if addr := strings.Trim(cfg.SelfIP+","+cfg.SelfIPv6, ","); addr != "" {
+		q.add("address", addr)
 	}
 	if cfg.MTU > 0 {
-		q.Set("mtu", strconv.Itoa(cfg.MTU))
+		q.add("mtu", strconv.Itoa(cfg.MTU))
 	}
 	if cfg.KeepAlive > 0 {
-		q.Set("keepalive", strconv.Itoa(cfg.KeepAlive))
+		q.add("keepalive", strconv.Itoa(cfg.KeepAlive))
 	}
 	if len(cfg.DNS) > 0 {
-		q.Set("dns", strings.Join(cfg.DNS, ","))
+		q.add("dns", strings.Join(cfg.DNS, ","))
 	}
-	u := &url.URL{
-		Scheme:   "wireguard",
-		User:     url.User(model.NormalizeWireGuardKey(cfg.PrivateKey)),
-		Host:     joinHostPort(n.Server, n.Port),
-		RawQuery: q.Encode(),
-		Fragment: name,
-	}
-	return u.String(), ""
+	return formatShareURL("wireguard", model.NormalizeWireGuardKey(cfg.PrivateKey), "", n.Server, n.Port, q.b.String(), name, false), ""
 }
