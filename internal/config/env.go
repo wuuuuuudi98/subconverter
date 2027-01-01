@@ -64,11 +64,13 @@ type Overrides struct {
 
 // Manager provides concurrency-safe access to effective configuration and runtime password.
 type Manager struct {
-	mu               sync.RWMutex
-	cfg              Config
-	overrides        Overrides
-	adminPassword    string
-	onLogLevelChange func(level string) error
+	mu                  sync.RWMutex
+	cfg                 Config
+	overrides           Overrides
+	adminPassword       string
+	adminPathNoticeDone bool
+	envWriteMu          sync.Mutex
+	onLogLevelChange    func(level string) error
 }
 
 // Load initializes Manager from defaults -> .env file -> OS env -> CLI overrides.
@@ -97,10 +99,17 @@ func Load(ov Overrides) (*Manager, string, error) {
 		}
 	}
 
+	adminPathAlreadyFixed := strings.TrimSpace(os.Getenv("SUBCONVERTER_ADMIN_PATH")) != ""
+	if !adminPathAlreadyFixed {
+		if vals, loaded, err := ParseEnvFile(envFile); err == nil && loaded && strings.TrimSpace(vals["SUBCONVERTER_ADMIN_PATH"]) != "" {
+			adminPathAlreadyFixed = true
+		}
+	}
 	m := &Manager{
-		cfg:           cfg,
-		overrides:     ov,
-		adminPassword: generatedPassword,
+		cfg:                 cfg,
+		overrides:           ov,
+		adminPassword:       generatedPassword,
+		adminPathNoticeDone: adminPathAlreadyFixed,
 	}
 	return m, generatedPassword, nil
 }
@@ -189,15 +198,17 @@ func (m *Manager) UpdateRuntime(patch RuntimePatch) (Config, error) {
 }
 
 // ReloadEnv re-reads the .env file and refreshes hot-reloadable fields in memory.
-// Addr, LogDir, AdminEnabled, AdminPath, and runtime AdminPassword stay bound for process lifetime.
+// Addr, LogDir, and AdminEnabled stay bound for process lifetime; AdminPath (updated via
+// UpdateAdminPath) and runtime AdminPassword are preserved across reloads.
 func (m *Manager) ReloadEnv() (Config, error) {
-	m.mu.Lock()
+	m.envWriteMu.Lock()
+	m.mu.RLock()
 	ov := m.overrides
-	current := m.cfg
 	hook := m.onLogLevelChange
-	m.mu.Unlock()
+	m.mu.RUnlock()
 
 	fresh, err := buildConfig(ov)
+	m.envWriteMu.Unlock()
 	if err != nil {
 		return Config{}, err
 	}
@@ -216,11 +227,11 @@ func (m *Manager) ReloadEnv() (Config, error) {
 	next.AdminSessionStr = fresh.AdminSessionStr
 	next.LastReloadedAt = time.Now().UTC()
 
-	// Preserve startup-bound properties
-	next.Addr = current.Addr
-	next.LogDir = current.LogDir
-	next.AdminEnabled = current.AdminEnabled
-	next.AdminPath = current.AdminPath
+	// Preserve startup-bound / runtime-managed properties from the live locked state.
+	next.Addr = m.cfg.Addr
+	next.LogDir = m.cfg.LogDir
+	next.AdminEnabled = m.cfg.AdminEnabled
+	next.AdminPath = m.cfg.AdminPath
 
 	if levelChanged && hook != nil {
 		if err := hook(next.LogLevel); err != nil {
@@ -323,7 +334,7 @@ func buildConfig(ov Overrides) (Config, error) {
 		MaxBodyMB:         DefaultMaxBodyMB,
 		FetchTimeoutSec:   DefaultFetchTimeoutSec,
 		AdminEnabled:      DefaultAdminEnabled,
-		AdminPath:         get("SUBCONVERTER_ADMIN_PATH", DefaultAdminPath),
+		AdminPath:         get("SUBCONVERTER_ADMIN_PATH", generateRandomAdminPath()),
 		AdminUser:         get("SUBCONVERTER_ADMIN_USER", DefaultAdminUser),
 		AdminSessionTTL:   DefaultAdminSessionTTL,
 		LastReloadedAt:    time.Now().UTC(),
@@ -383,10 +394,9 @@ func buildConfig(ov Overrides) (Config, error) {
 		cfg.AdminEnabled = b
 	}
 
-	cfg.AdminPath = normalizeAdminPath(cfg.AdminPath)
-	if cfg.AdminPath == "/api/convert" || cfg.AdminPath == "/healthz" || cfg.AdminPath == "/" ||
-		cfg.AdminPath == "/index.html" || cfg.AdminPath == "/api/admin" || cfg.AdminPath == "/sub" || strings.HasPrefix(cfg.AdminPath, "/api/admin/") {
-		return Config{}, fmt.Errorf("invalid SUBCONVERTER_ADMIN_PATH %q: conflicts with reserved route", cfg.AdminPath)
+	cfg.AdminPath, err = ValidateAdminPath(cfg.AdminPath)
+	if err != nil {
+		return Config{}, err
 	}
 
 	if raw := get("SUBCONVERTER_ADMIN_SESSION_TTL", ""); raw != "" {

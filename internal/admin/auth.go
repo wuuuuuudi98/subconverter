@@ -100,18 +100,18 @@ func (a *Authenticator) IsRateLimited(r *http.Request) bool {
 }
 
 func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, password string) (time.Time, bool) {
-	cfg := a.cfgMgr.Snapshot()
-	expectedUser := cfg.AdminUser
-	expectedPass := a.cfgMgr.AdminPassword()
-
-	userOK := subtle.ConstantTimeCompare([]byte(username), []byte(expectedUser)) == 1
-	passOK := subtle.ConstantTimeCompare([]byte(password), []byte(expectedPass)) == 1
-
 	ip := clientIP(r)
 	now := time.Now()
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
+	cfg := a.cfgMgr.Snapshot()
+	expectedUser := cfg.AdminUser
+	expectedPass := a.cfgMgr.AdminPassword()
+	userOK := subtle.ConstantTimeCompare([]byte(username), []byte(expectedUser)) == 1
+	passOK := subtle.ConstantTimeCompare([]byte(password), []byte(expectedPass)) == 1
+
 	a.cleanupLocked(now)
 
 	if rw, ok := a.rates[ip]; ok && len(rw.Failures) >= maxLoginFailures {
@@ -177,6 +177,32 @@ func (a *Authenticator) Validate(r *http.Request) (string, time.Time, bool) {
 		return "", time.Time{}, false
 	}
 	return entry.Username, entry.ExpiresAt, true
+}
+
+// ResetPassword atomically re-validates the caller's session under a.mu, replaces the
+// admin password, and invalidates all sessions. Returns new password or HTTP error status.
+func (a *Authenticator) ResetPassword(r *http.Request) (string, int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	cookie, err := r.Cookie(SessionCookieName)
+	if err != nil || cookie.Value == "" {
+		return "", http.StatusUnauthorized
+	}
+	now := time.Now()
+	if entry, ok := a.sessions[cookie.Value]; !ok || !now.Before(entry.ExpiresAt) {
+		if ok {
+			delete(a.sessions, cookie.Value)
+		}
+		return "", http.StatusUnauthorized
+	}
+
+	newPass, err := a.cfgMgr.ResetAdminPassword()
+	if err != nil {
+		return "", http.StatusInternalServerError
+	}
+	a.sessions = make(map[string]sessionEntry)
+	return newPass, http.StatusOK
 }
 
 func (a *Authenticator) Logout(w http.ResponseWriter, r *http.Request) {

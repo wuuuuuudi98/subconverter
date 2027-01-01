@@ -348,7 +348,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
     <div class="field">
       <label class="field-label" for="usernameInput">用户名</label>
-      <input type="text" id="usernameInput" name="username" value="admin" placeholder="请输入用户名" autocomplete="username" required spellcheck="false">
+      <input type="text" id="usernameInput" name="username" placeholder="请输入用户名" autocomplete="username" required spellcheck="false">
     </div>
     <div class="field">
       <label class="field-label" for="passwordInput">密码</label>
@@ -359,6 +359,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 </div>
 
 <main class="container" id="dashView" hidden>
+  <div class="alert alert-success" id="pathOnceBanner" role="status">
+    <div>后台路径首次登录提示（仅显示这一次，请手动保存，之后只能通过手动输入该路径进入后台）：</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+      <code id="pathOnceValue" style="user-select:all;"></code>
+      <button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="dismissPathOnceBtn">知道了</button>
+    </div>
+  </div>
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
     <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
     <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
@@ -522,6 +530,34 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
         </form>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">后台入口与凭证</h2>
+      </div>
+      <div class="card-body">
+        <form id="adminPathForm" novalidate>
+          <div class="field">
+            <label class="field-label" for="adminPathInput">修改后台路径（立即生效，并尝试写入 .env 固定）</label>
+            <input type="text" id="adminPathInput" placeholder="/例如 my-secret-entry" required spellcheck="false" autocomplete="off">
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button>
+          </div>
+        </form>
+        <hr style="border:0;border-top:1px solid var(--border);margin:18px 0;">
+        <p class="muted" style="margin:0 0 12px;">后台密码仅保存在内存中且不可回查。重置后旧密码与当前所有会话立即失效，新密码仅显示这一次。</p>
+        <button type="button" class="btn btn-danger-outline" id="resetPasswordBtn">重置后台密码</button>
+        <div class="alert alert-success" id="resetPassBox" role="status" style="margin-top:14px;">
+          <div>新后台密码（仅此一次显示，关闭后不再出现，请立即复制保存）：</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+            <code id="resetPassValue" style="user-select:all;"></code>
+            <button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button>
+            <button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
@@ -576,6 +612,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   var logoutBtn = document.getElementById('logoutBtn');
 
   var currentTab = 'overview';
+  var authEpoch = 0;
   var currentConfig = null;
   var logTimer = null;
   var overviewTimer = null;
@@ -676,6 +713,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   }
 
   function setLoggedOut(message) {
+    authEpoch++;
     stopTimers();
     dashView.hidden = true;
     sessionMeta.hidden = true;
@@ -683,6 +721,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     logoutBtn.hidden = true;
     loginView.hidden = false;
     passwordInput.value = '';
+    document.getElementById('pathOnceBanner').classList.remove('visible');
+    document.getElementById('pathOnceValue').textContent = '';
+    document.getElementById('resetPassBox').classList.remove('visible');
+    document.getElementById('resetPassValue').textContent = '';
     if (message) {
       showAlert(loginError, message, 'error');
     } else {
@@ -785,6 +827,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       }
       passwordInput.value = '';
       setLoggedIn(info);
+      if (data && data.admin_path_once) {
+        document.getElementById('pathOnceValue').textContent = data.admin_path_once;
+        document.getElementById('pathOnceBanner').classList.add('visible');
+      }
     } catch (err) {
       if (err.status === 401) {
         showAlert(loginError, '用户名或密码错误', 'error');
@@ -947,6 +993,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     document.getElementById('roLogDir').textContent = cfg.log_dir || '—';
     document.getElementById('roAdminEnabled').textContent = cfg.admin_enabled ? 'true' : 'false';
     document.getElementById('roAdminPath').textContent = cfg.admin_path || location.pathname;
+    var pathInput = document.getElementById('adminPathInput');
+    if (document.activeElement !== pathInput) pathInput.value = cfg.admin_path || location.pathname;
     document.getElementById('roAdminUser').textContent = cfg.admin_user || '—';
     document.getElementById('roSessionTtl').textContent = cfg.admin_session_ttl || '—';
   }
@@ -989,6 +1037,74 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       saveBtn.disabled = false;
       saveBtn.textContent = '保存策略';
     }
+  });
+
+  async function copyToClipboard(text, btn, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = '已复制';
+      setTimeout(function () { btn.textContent = label; }, 1500);
+    } catch (e) {}
+  }
+
+  document.getElementById('copyPathOnceBtn').addEventListener('click', function () {
+    copyToClipboard(document.getElementById('pathOnceValue').textContent, this, '复制路径');
+  });
+  document.getElementById('dismissPathOnceBtn').addEventListener('click', function () {
+    document.getElementById('pathOnceBanner').classList.remove('visible');
+    document.getElementById('pathOnceValue').textContent = '';
+  });
+
+  document.getElementById('adminPathForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var fb = document.getElementById('configFeedback');
+    var btn = document.getElementById('saveAdminPathBtn');
+    var newPath = document.getElementById('adminPathInput').value.trim();
+    if (!newPath) {
+      showAlert(fb, '后台路径不能为空。', 'error');
+      return;
+    }
+    btn.disabled = true;
+    try {
+      var data = await api('/api/admin/path', { method: 'POST', body: { path: newPath } });
+      if (data.config) renderConfig(data.config);
+      document.getElementById('adminPathInput').value = data.admin_path;
+      var msg = '后台路径已修改为 ' + data.admin_path + '（旧路径已失效，请手动输入新路径进入）。';
+      if (!data.persisted) msg += ' 注意：写入 .env 失败，本次仅内存生效，重启后会恢复。';
+      showAlert(fb, msg, 'ok');
+    } catch (err) {
+      handleApiError(err, fb, '修改后台路径');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('resetPasswordBtn').addEventListener('click', async function () {
+    if (!window.confirm('确定重置后台密码？重置后当前密码和所有登录会话立即失效。')) return;
+    var fb = document.getElementById('configFeedback');
+    var btn = document.getElementById('resetPasswordBtn');
+    btn.disabled = true;
+    var startEpoch = authEpoch;
+    try {
+      var data = await api('/api/admin/password-reset', { method: 'POST' });
+      if (startEpoch !== authEpoch || dashView.hidden) return;
+      document.getElementById('resetPassValue').textContent = data.password || '';
+      document.getElementById('resetPassBox').classList.add('visible');
+      document.getElementById('resetPassBox').scrollIntoView({ block: 'nearest' });
+    } catch (err) {
+      handleApiError(err, fb, '重置密码');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('copyResetPassBtn').addEventListener('click', function () {
+    copyToClipboard(document.getElementById('resetPassValue').textContent, this, '复制密码');
+  });
+  document.getElementById('reloginAfterResetBtn').addEventListener('click', function () {
+    document.getElementById('resetPassValue').textContent = '';
+    document.getElementById('resetPassBox').classList.remove('visible');
+    setLoggedOut('密码已重置，请使用新密码登录。');
   });
 
   document.getElementById('reloadEnvBtn').addEventListener('click', async function () {

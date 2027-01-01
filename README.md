@@ -7,16 +7,16 @@
 - **核心定位——订阅链接进，订阅链接出**：输入一个或多个原始订阅 URL，服务端拉取并解析其中的代理配置（Clash/mihomo YAML、Surge 配置/裸节点列表、SIP008 JSON、`ssd://`、Base64 订阅、分享链接），实时转换为目标代理软件专属格式（mihomo/Clash、Surge 5/6、通用 Base64/Mixed），输出可直接填入 mihomo / Clash、Surge 等客户端实现自动刷新的 `/sub?...` 订阅链接。
 - **双模式转换**：`GET / HEAD /sub`（及同构兼容的 `/api/convert`）由服务端托管拉取上游订阅；同时保留 `POST /api/convert`（也支持 `POST /sub`）纯文本转换，将订阅原文直接作为请求 body 提交，服务端不发起任何出站订阅请求。
 - **轻量无状态**：不依赖数据库或外部存储，节点解析、过滤与导出均在内存中完成；依赖仅为 Go 标准库与 `gopkg.in/yaml.v3`（Go 1.21+）。
-- **零业务落盘**：不保存订阅内容、转换结果、用户配置或会话文件；磁盘上唯一写入的是 `SUBCONVERTER_LOG_DIR` 下的轮转脱敏运行日志（默认 `./logs/subconverter.log`）。
+- **零业务落盘**：不保存订阅内容、转换结果或会话文件；程序自身在磁盘写入的是 `SUBCONVERTER_LOG_DIR` 下的轮转脱敏运行日志（默认 `./logs/subconverter.log`），以及按需向 `.env` 写入/更新的 `SUBCONVERTER_ADMIN_PATH` 一项（密码永不写入 `.env`）。
 - **脱敏与可观测**：结构化 JSON 日志（`log/slog`），URL 仅记录脱敏摘要；响应头返回导出 / 跳过 / 降级计数，按需透传上游 `Subscription-UserInfo` 流量信息；Admin 后台提供内存指标、近期日志查看与运行时热调参。
-- **单二进制内嵌 Web UI 与 Admin 后台**：转换页（`/`）与 Admin 页面（默认 `/admin`）通过 `go:embed` 内嵌进二进制，无需额外静态资源目录。
+- **单二进制内嵌 Web UI 与 Admin 后台**：转换页（`/`）与 Admin 页面（默认随机生成路径，首次登录后固定并写入 `.env`）通过 `go:embed` 内嵌进二进制，无需额外静态资源目录；首页不展示后台入口按钮，只能手动输入后台路径访问。
 - **Surge 分档与防静默失效**：按 Surge 5 / Surge 6 能力策略表严格导出；不支持或参数组合不安全的节点直接跳过并计入 `X-Skipped-Nodes` / 降级参数计数，绝不输出目标客户端无法识别或行为错误的配置。
 
 ## 2. 快速开始
 
 ### Docker 部署（推荐）
 
-镜像采用多阶段静态构建（`alpine:3.21` + `ca-certificates` + `tzdata`），默认以非 root 用户（`10001:10001`）与**只读根文件系统**运行，从容器层保证仅 `/app/logs` 卷允许写入：
+镜像采用多阶段静态构建（`alpine:3.21` + `ca-certificates` + `tzdata`），默认以非 root 用户（`10001:10001`）与**只读根文件系统**运行，容器根文件系统不可写，仅 `/app/logs` 卷与按 `:rw` 绑定的 `.env` 文件允许写入：
 
 ```bash
 # 1. 准备环境变量文件（按需修改配置项）
@@ -30,7 +30,7 @@ docker compose logs subconverter
 ```
 
 > **提示**：
-> - `docker-compose.yml` 通过 `./.env:/app/.env:ro` 只读挂载配置，因此在宿主机修改 `.env` 后可直接在 `/admin` 后台点击「重新加载 .env」热生效（无需重启容器，且运行时密码保持不变）；请先执行 `cp .env.example .env` 确保文件存在。
+> - `docker-compose.yml` 通过 `./.env:/app/.env:rw` 可写挂载配置（便于首次登录后把随机后台路径写入 `.env` 固定），在宿主机修改 `.env` 后可在后台点击「重新加载 .env」热生效（无需重启容器，且运行时密码保持不变）；请先执行 `cp .env.example .env` 并确保容器运行用户（uid 10001）对 `.env` 可写（如 `chown 10001:10001 .env`）。若写入 `.env` 因权限失败，新路径仍会在当前进程内生效并在日志给出警告，重启后恢复。
 > - 容器内部固定监听 `:8080` 且日志写入 `/app/logs`（配合 `/healthz` 健康检查），调整外部访问端口请通过 `HOST_PORT` 映射（例如 `HOST_PORT=18080 docker compose up -d`）。
 > - 默认使用命名卷 `subconverter_logs` 挂载 `/app/logs`，避免宿主机目录权限问题；如改为宿主机绑定挂载 `./logs:/app/logs`，请先执行 `mkdir -p ./logs && chown -R 10001:10001 ./logs`。
 > - 每次重启容器会重新生成新的 24 位随机 Admin 密码并仅打印一次到 `docker compose logs`，绝不写入磁盘日志文件。
@@ -84,14 +84,14 @@ cp .env.example .env
 | 环境变量 | 默认值 | 取值范围 / 说明 | 热重载支持 |
 | --- | --- | --- | --- |
 | `SUBCONVERTER_ADDR` | `:8080` | HTTP 监听地址 | 否（进程生命周期内固定） |
-| `SUBCONVERTER_LOG_DIR` | `./logs` | 磁盘日志目录（程序唯一写盘目录） | 否 |
+| `SUBCONVERTER_LOG_DIR` | `./logs` | 磁盘日志目录（应用日志唯一写盘目录；此外仅会向 `.env` 持久化后台路径） | 否 |
 | `SUBCONVERTER_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` | 是（立即作用于日志器） |
 | `SUBCONVERTER_ALLOW_GET_FETCH` | `true` | 是否允许 `GET / HEAD /sub` 与 `GET / HEAD /api/convert` 由服务端拉取 `url=`；设为 `false` 后这些路径返回 `403` | 是 |
 | `SUBCONVERTER_ALLOW_PRIVATE_FETCH` | `false` | SSRF 防护开关：默认 `false` 拒绝解析到回环/私网/链路本地/CGNAT IP 的上游拉取；仅在受控内网或测试场景按需设为 `true` | 是 |
 | `SUBCONVERTER_MAX_BODY_MB` | `20` | POST 请求体大小上限，同时也是单次 GET 累计上游响应体大小上限（MB），整数 `1..100` | 是 |
 | `SUBCONVERTER_FETCH_TIMEOUT_SEC` | `15` | 服务端单源拉取超时时间（秒），整数 `1..120`；多源单次请求最多 10 个 `url` 且总超时封顶 60 秒 | 是 |
 | `SUBCONVERTER_ADMIN_ENABLED` | `true` | 是否启用 Admin 后台与 `/api/admin/*`；关闭后相关路由不挂载 | 否 |
-| `SUBCONVERTER_ADMIN_PATH` | `/admin` | Admin 页面路径，自动补齐前导 `/` 并去掉末尾 `/`；不得与 `/api/convert`、`/sub`、`/api/admin`、`/api/admin/*`、`/healthz`、`/`、`/index.html` 冲突，否则启动报错 | 否 |
+| `SUBCONVERTER_ADMIN_PATH` | 随机路径（形如 `/a-xxxxxxxxxxxx`） | Admin 页面路径，自动补齐前导 `/` 并去掉末尾 `/`；留空时每次启动随机生成，首次登录成功后自动写入 `.env` 固定；也可在后台 UI 中直接修改并立即热生效、写回 `.env`。不得与 `/api/*`、`/sub`、`/healthz`、`/`、`/index.html` 等保留路由冲突，否则启动报错（OS 环境变量优先级高于 `.env`） | 是（后台 UI 修改立即生效并写 `.env`；手动改文件热重载不覆盖当前路径） |
 | `SUBCONVERTER_ADMIN_USER` | `admin` | Admin 登录用户名 | 是 |
 | `SUBCONVERTER_ADMIN_SESSION_TTL` | `12h` | 登录会话有效期（Go duration 格式，如 `30m`、`12h`），范围 `1m` ~ `168h`（7 天） | 是 |
 
@@ -322,7 +322,7 @@ VLESS 在 Surge 6（及策略表中传输规则）下的组合约束（不满足
 
 ### 5.1 转换页 `/`（或 `/index.html`）
 
-直接用浏览器打开 `http://localhost:8080/`。支持 `GET` / `HEAD`，其他方法返回 `405`；非 `/`、`/index.html` 的未匹配路径返回 `404`。页面内嵌深浅色主题切换与「管理后台」入口，提供两个 Tab：
+直接用浏览器打开 `http://localhost:8080/`。支持 `GET` / `HEAD`，其他方法返回 `405`；非 `/`、`/index.html` 的未匹配路径返回 `404`。页面内嵌深浅色主题切换，**不显示管理后台入口按钮**（后台只能手动输入路径访问），提供两个 Tab：
 
 - **「订阅链接转换」（默认模式）**：
   - 输入一个或多个原始订阅 URL（每行一个或用 `|` 分隔），可填写「后端地址」（留空默认使用当前站点 `window.location.origin`，支持配置跨机器的后端域名）。页面根据输入与选项**实时拼出生成的 `<后端地址>/sub?...` 订阅链接**，无需点击提交即可复制使用。
@@ -333,22 +333,27 @@ VLESS 在 Surge 6（及策略表中传输规则）下的组合约束（不满足
   - 直接粘贴 Clash YAML、Surge 配置、Base64 订阅或多行分享链接原文（**已移除本地文件上传入口**，也不在浏览器本地拉取订阅 URL）。
   - 点击「开始转换」或按 `Ctrl / ⌘ + Enter`，页面发起 `fetch('/api/convert?...', { method: 'POST', body: 原文 })` 调用纯文本转换，同样展示转换统计、流量信息（POST 模式服务端不透传上游 `Subscription-UserInfo`）、结果预览与下载；选项区共享目标、输出模式与 `include` / `exclude` 过滤（不展示链接模式专属的间隔、`skip_failed` 与订阅链接生成卡片）。
 
-### 5.2 Admin 管理后台 `/admin`
+### 5.2 Admin 管理后台（随机入口路径）
 
-- **开关与路径**：由 `SUBCONVERTER_ADMIN_ENABLED`（默认 `true`）控制是否挂载；页面路径由 `SUBCONVERTER_ADMIN_PATH` 定制（默认 `/admin`，自动规范化前后斜杠，不能为 `/`、`/api/convert`、`/sub` 或 `/healthz` 等保留路由，详见第 2 节配置表）。修改这两项后需重启进程生效（不支持热重载）。后台页面 HTML 同时支持访问 `<adminPath>` 和 `<adminPath>/`。
+- **开关与路径**：由 `SUBCONVERTER_ADMIN_ENABLED`（默认 `true`）控制是否挂载；页面路径由 `SUBCONVERTER_ADMIN_PATH` 定制，未配置时启动时随机生成形如 `/a-xxxxxxxxxxxx` 的路径。**首次登录成功后将当前后台路径写入 `.env` 固定**（重启保持不变），并在登录后的页面顶部**只显示一次**完整后台路径供手动保存（关闭或刷新后不再显示；路径一旦持久化到 `.env`，后续登录及进程重启后都不会再返回该提示）。后台页面 HTML 支持访问 `<adminPath>` 和 `<adminPath>/`。
+- **隐藏入口**：首页 `index.html` 不再展示后台按钮或链接，只能通过在浏览器**手动输入完整后台路径**进入后台。
+- **路径热修改**：登录后可在「运行配置 → 后台入口与凭证」中直接修改后台路径，提交后新路径立即生效（旧路径立即返回 404），并写回 `.env`；写入失败时仅内存生效并在界面与日志提示。路由分发按当前 `AdminPath` 动态匹配，无需重启进程。
 - **登录凭证（重点）**：
-  - 密码在进程启动时由 `GenerateRandomPassword(24)` 使用 **`crypto/rand`** 从去除易混淆字符的字母数字表中生成 24 位随机串，**仅保存在内存中**（`Manager.adminPassword`），重启即重新生成。
-  - 密码**仅在启动时通过 `fmt.Fprintln(os.Stdout, ...)` 打印一次到控制台 stdout**（打印 `Admin URL`、`Username`、`Password` 横幅）。结构化日志走独立的 `slog` writer（写文件 + stderr 的应用日志流），**密码绝不写入 `subconverter.log` 或任何磁盘日志文件**，也不出现在配置 JSON 快照（`Config` 不含密码字段）中。
-  - 若终端窗口关闭后找不到密码，只能重启进程获取新密码（重启同时使旧密码失效）。
+  - 密码在进程启动时由 `GenerateRandomPassword(24)` 使用 **`crypto/rand`** 生成 24 位随机串，**仅保存在内存中**（`Manager.adminPassword`），**不写入 `.env`、配置快照或任何磁盘日志文件**。
+  - 初始密码**仅在启动时打印一次到控制台 stdout**（`Admin URL`、`Username`、`Password` 横幅）。账号固定默认 `admin`（`SUBCONVERTER_ADMIN_USER` 可改），登录页用户名输入框**不再预填 `admin`**。注意：Docker 默认 `json-file` 日志驱动会把容器 `stdout`（含启动横幅）持久化到宿主机容器日志中，读取初始密码是依赖这一控制台通道的；如宿主机安全策略禁止落盘，可在取到密码后为容器配置非落盘日志驱动，并依靠后台 UI 的“重置密码”换用仅在内存显示一次的新密码。
+  - 密码不可回查；登录后可在「后台入口与凭证」点击**重置后台密码**：后端生成新的 24 位随机密码、使旧密码与全部既有会话立即失效，并仅在本次重置响应与页面提示框中**显示这一次**新密码（不落盘、不写日志，后续任何接口都不再返回）。若未保存就关闭页面，需重启进程重新获取控制台随机密码。
+  - 若 OS 环境变量显式设置了 `SUBCONVERTER_ADMIN_PATH`，其优先级高于 `.env`，重启后会覆盖 `.env` 中保存的路径。
 - **会话与安全**：登录成功后下发名为 `subconverter_admin_session` 的 Cookie（`HttpOnly`、`SameSite=Strict`、`Path=/`，有效期 `SUBCONVERTER_ADMIN_SESSION_TTL`，默认 12h），会话 token 为 32 字节 `crypto/rand` 随机数的 hex，存于内存 map；用户名和密码比较使用 `subtle.ConstantTimeCompare` 防时序侧信道。登录接口有按 IP 限流：5 分钟内失败满 10 次即拒绝登录（返回 `429`）。所有受保护接口未登录返回 `401`（`{"error":"authentication required"}`）。
 
-### 5.3 7 个 Admin API
+### 5.3 9 个 Admin API
 
 挂载条件：`SUBCONVERTER_ADMIN_ENABLED=true`。除 login/logout/session 标注外，其余接口均要求已登录会话 Cookie；方法不匹配返回 `405`。
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| `POST` | `/api/admin/login` | 否（受 IP 限流保护） | 请求体 JSON：`{"username":"...","password":"..."}`（body 上限 64KB）。成功返回 `{"ok":true,"user":"...","expires_at":"..."}` 并 Set-Cookie；失败 `401`；限流 `429`；JSON 非法 `400` |
+| `POST` | `/api/admin/login` | 否（受 IP 限流保护） | 请求体 JSON：`{"username":"...","password":"..."}`（body 上限 64KB）。成功返回 `{"ok":true,"user":"...","expires_at":"..."}` 并 Set-Cookie；进程内首次登录额外返回 `admin_path_once`（后台路径，仅一次）并尽力写回 `.env`；失败 `401`；限流 `429`；JSON 非法 `400` |
+| `POST` | `/api/admin/path` | 是 | 修改后台页面路径：请求体 `{"path":"/new-path"}`（body 上限 64KB）。立即生效并写 `.env`；成功返回 `{"ok":true,"admin_path":"...","persisted":true,"config":...}`（写 `.env` 失败时 `persisted=false` 并附 `warning`）；非法/保留路径返回 `400` |
+| `POST` | `/api/admin/password-reset` | 是 | 重置后台密码：生成新的 24 位随机密码并使旧密码与全部会话失效，返回 `{"ok":true,"password":"新密码"}`（仅此次返回明文，不落盘、不写日志） |
 | `POST` | `/api/admin/logout` | 否 | 注销当前会话 Cookie（清除服务端内存会话并过期 Cookie），返回 `{"ok":true}` |
 | `GET` | `/api/admin/session` | 是（Cookie 校验） | 查询当前会话状态，返回 `{"authenticated":true,"user":"...","expires_at":"<RFC3339>"}`；未登录 `401` |
 | `GET` | `/api/admin/overview` | 是 | 返回 `{"config": <Config 快照>, "metrics": <运行指标快照>}`。`config` 包含 `env_file`、`env_file_loaded`、`addr`、`log_dir`、`log_level`、`allow_get_fetch`、`allow_private_fetch`、`max_body_mb`、`fetch_timeout_sec`、`admin_enabled`、`admin_path`、`admin_user`、`admin_session_ttl`（字符串如 `12h0m0s`）等，**不含密码**；`metrics` 包含请求方法/状态码计数、节点导出/跳过/降级累计、`skipped_reasons`/`degraded_reasons` 原因分布，以及按成功转换（2xx）目标统计的计数器：`target_mihomo`、`target_mixed`（`mixed`/`v2ray`/`base64` 及 UA 推断为 mixed 的成功次数）、`target_surge5`、`target_surge6` |
@@ -376,13 +381,13 @@ VLESS 在 Surge 6（及策略表中传输规则）下的组合约束（不满足
 重读 `.env`（并叠加 OS 环境变量与启动 CLI overrides 的既有优先级规则）后：
 
 - **可热重载**：`log_level`（同步刷新日志器级别）、`allow_get_fetch`、`allow_private_fetch`、`max_body_mb`、`fetch_timeout_sec`、`admin_user`（新用户名影响后续登录）、`admin_session_ttl`（影响新登录会话）以及 `env_file_loaded` / `last_reloaded_at` 状态字段。
-- **保持启动时绑定、重载不变**：`addr`、`log_dir`、`admin_enabled`、`admin_path`，以及**当前内存中的随机 Admin 密码**。CLI 传入的 `-addr`、`-log-dir`、`-log-level` 覆盖项在重载时仍保持最高优先级。
+- **保持当前内存值、重载不变**：`addr`、`log_dir`、`admin_enabled`、`admin_path`（由后台 UI 修改维护）以及**当前内存中的 Admin 密码**（不会被重载重置或写回文件）。CLI 传入的 `-addr`、`-log-dir`、`-log-level` 覆盖项在重载时仍保持最高优先级。
 
 ## 6. 日志与隐私脱敏说明
 
 ### 6.1 落盘位置与轮转策略
 
-- **唯一磁盘写入目录**：`SUBCONVERTER_LOG_DIR`（默认 `./logs`，可由 `-log-dir` 覆盖）。程序不写入缓存、数据库、配置副本、订阅快照或临时业务文件；Admin 调参、会话与密码全部只在内存。
+- **磁盘写入范围**：应用日志目录 `SUBCONVERTER_LOG_DIR`（默认 `./logs`，可由 `-log-dir` 覆盖）以及 `.env` 中的 `SUBCONVERTER_ADMIN_PATH` 键（首次登录固定与后台改路径时写入；写 `.env` 采用就地覆盖写入以兼容 Docker 单文件 bind mount）。程序不写入缓存、数据库、配置副本、订阅快照或临时业务文件；Admin 运行调参、会话与密码全部只在内存。
 - **活动日志文件**：`<SUBCONVERTER_LOG_DIR>/subconverter.log`（默认 `./logs/subconverter.log`）。日志以 JSON Lines 格式（`slog.NewJSONHandler`）写入，同时以相同内容镜像输出到 stderr（`AlsoStderr: true`）。
 - **自动轮转限量**（硬编码常量于 `internal/logging/logging.go`）：
   - 单文件最大体积：**20 MB**（`20 * 1024 * 1024` 字节），超过后轮转；

@@ -67,6 +67,19 @@ func newTestEnv(t *testing.T, envContent string) *testEnv {
 	} else if !strings.Contains(envContent, "SUBCONVERTER_ALLOW_PRIVATE_FETCH") {
 		envContent += "\nSUBCONVERTER_ALLOW_PRIVATE_FETCH=true\n"
 	}
+	hasAdminPath := false
+	for _, ln := range strings.Split(envContent, "\n") {
+		ln = strings.TrimSpace(ln)
+		if strings.HasPrefix(ln, "#") {
+			continue
+		}
+		if strings.HasPrefix(strings.TrimPrefix(ln, "export "), "SUBCONVERTER_ADMIN_PATH") {
+			hasAdminPath = true
+		}
+	}
+	if !hasAdminPath {
+		envContent += "\nSUBCONVERTER_ADMIN_PATH=/admin\n"
+	}
 	if err := os.WriteFile(envPath, []byte(envContent), 0o600); err != nil {
 		t.Fatalf("write .env: %v", err)
 	}

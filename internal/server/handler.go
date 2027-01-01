@@ -43,11 +43,10 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 	})
 
 	adminEnabled := cfgMgr.Snapshot().AdminEnabled
-	adminPath := cfgMgr.Snapshot().AdminPath
+	var ah http.Handler
 	if adminEnabled {
-		ah := admin.NewHandler(cfgMgr, logMgr, metricsStore, embeddedAdminHTML())
-		mux.Handle(adminPath, ah)
-		mux.Handle(adminPath+"/", ah)
+		adminHandler := admin.NewHandler(cfgMgr, logMgr, metricsStore, embeddedAdminHTML())
+		ah = adminHandler
 		mux.Handle("/api/admin/", ah)
 	}
 
@@ -70,7 +69,18 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 		_, _ = w.Write(indexHTML)
 	})
 
-	return withMiddleware(mux, logMgr)
+	var root http.Handler = mux
+	if ah != nil {
+		root = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := cfgMgr.Snapshot().AdminPath
+			if r.URL.Path == p || r.URL.Path == p+"/" {
+				ah.ServeHTTP(w, r)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		})
+	}
+	return withMiddleware(root, logMgr)
 }
 
 func handleConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store) {

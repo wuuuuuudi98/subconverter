@@ -16,22 +16,20 @@ import (
 )
 
 type Handler struct {
-	cfgMgr        *config.Manager
-	logMgr        *logging.Manager
-	metricsStore  *metrics.Store
-	auth          *Authenticator
-	adminHTML     []byte
-	adminPagePath string
+	cfgMgr       *config.Manager
+	logMgr       *logging.Manager
+	metricsStore *metrics.Store
+	auth         *Authenticator
+	adminHTML    []byte
 }
 
 func NewHandler(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, adminHTML []byte) *Handler {
 	return &Handler{
-		cfgMgr:        cfgMgr,
-		logMgr:        logMgr,
-		metricsStore:  metricsStore,
-		auth:          NewAuthenticator(cfgMgr),
-		adminHTML:     adminHTML,
-		adminPagePath: cfgMgr.Snapshot().AdminPath,
+		cfgMgr:       cfgMgr,
+		logMgr:       logMgr,
+		metricsStore: metricsStore,
+		auth:         NewAuthenticator(cfgMgr),
+		adminHTML:    adminHTML,
 	}
 }
 
@@ -49,7 +47,8 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
-	if path == h.adminPagePath || path == h.adminPagePath+"/" {
+	adminPagePath := h.cfgMgr.Snapshot().AdminPath
+	if path == adminPagePath || path == adminPagePath+"/" {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -123,11 +122,73 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h.logMgr != nil {
 			h.logMgr.Logger().Info("admin login succeeded", "user", user)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"ok":         true,
 			"user":       user,
 			"expires_at": expires.UTC().Format(time.RFC3339),
-		})
+		}
+		if p, ok := h.cfgMgr.ClaimAdminPathNotice(); ok {
+			if _, err := h.cfgMgr.PersistAdminPath(); err != nil && h.logMgr != nil {
+				h.logMgr.Logger().Warn("persist admin path to env failed; keeping in-memory path for this process", "error", err.Error())
+			}
+			resp["admin_path_once"] = p
+		}
+		writeJSON(w, http.StatusOK, resp)
+
+	case "/api/admin/path":
+		if !h.requireAuth(w, r, http.MethodPost) {
+			return
+		}
+		if !verifyAdminPostSecurity(w, r, true) {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+		var req struct {
+			Path string `json:"path"`
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || json.Unmarshal(body, &req) != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+		updated, persisted, err := h.cfgMgr.UpdateAdminPath(req.Path)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if h.logMgr != nil {
+			h.logMgr.Logger().Info("admin path updated", "env_persisted", persisted)
+			if !persisted {
+				h.logMgr.Logger().Warn("admin path applied in memory but writing .env failed", "env_file", updated.EnvFile)
+			}
+		}
+		out := map[string]any{
+			"ok":         true,
+			"admin_path": updated.AdminPath,
+			"persisted":  persisted,
+			"config":     updated,
+		}
+		if !persisted {
+			out["warning"] = "admin path applied in memory, but writing .env failed (read-only or unwritable); it will revert on restart"
+		}
+		writeJSON(w, http.StatusOK, out)
+
+	case "/api/admin/password-reset":
+		if !h.requireAuth(w, r, http.MethodPost) {
+			return
+		}
+		if !verifyAdminPostSecurity(w, r, false) {
+			return
+		}
+		newPass, status := h.auth.ResetPassword(r)
+		if status != http.StatusOK {
+			writeError(w, status, "session expired or failed to reset password")
+			return
+		}
+		if h.logMgr != nil {
+			h.logMgr.Logger().Info("admin password reset via UI")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "password": newPass})
 
 	case "/api/admin/logout":
 		if r.Method != http.MethodPost {
