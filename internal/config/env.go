@@ -61,6 +61,7 @@ type Config struct {
 	ExpertAllowStaticNodes    bool          `json:"expert_allow_static_nodes"`
 	ExpertCacheMode           string        `json:"expert_cache_mode"`
 	ExpertCacheTTLSec         int           `json:"expert_cache_ttl_sec"`
+	TrustedProxies            string        `json:"trusted_proxies"`
 	AdminEnabled              bool          `json:"admin_enabled"`
 	AdminPath                 string        `json:"admin_path"`
 	AdminUser                 string        `json:"admin_user"`
@@ -89,13 +90,14 @@ type RuntimePatch struct {
 type Overrides struct{ EnvFile, Addr, LogDir, LogLevel, TemplateDir, ProfileDir string }
 
 type Manager struct {
-	mu                  sync.RWMutex
-	envWriteMu          sync.Mutex
-	cfg                 Config
-	overrides           Overrides
-	adminPassword       string
-	adminPathNoticeDone bool
-	onLogLevelChange    func(level string) error
+	mu                     sync.RWMutex
+	envWriteMu             sync.Mutex
+	cfg                    Config
+	overrides              Overrides
+	adminPassword          string
+	adminPathNoticeDone    bool
+	adminPathPersistFailed bool
+	onLogLevelChange       func(level string) error
 }
 
 func orStr(v, def string) string {
@@ -231,7 +233,7 @@ func (m *Manager) commitLocked(next Config) (Config, error) {
 func (m *Manager) ReloadEnv() (Config, error) {
 	return m.ReloadEnvWithHooks(nil, nil)
 }
-func (m *Manager) ReloadEnvWithHooks(prepare func(Config) error, commit func()) (Config, error) {
+func (m *Manager) ReloadEnvWithHooks(prepare func(Config) error, commit func() error) (Config, error) {
 	m.envWriteMu.Lock()
 	defer m.envWriteMu.Unlock()
 	m.mu.RLock()
@@ -250,14 +252,22 @@ func (m *Manager) ReloadEnvWithHooks(prepare func(Config) error, commit func()) 
 			return Config{}, err
 		}
 	}
-	updated, err := m.commitLocked(fresh)
-	if err != nil {
-		return Config{}, err
+	logChanged := fresh.LogLevel != prev.LogLevel && m.onLogLevelChange != nil
+	if logChanged {
+		if err := m.onLogLevelChange(fresh.LogLevel); err != nil {
+			return Config{}, err
+		}
 	}
 	if commit != nil {
-		commit()
+		if err := commit(); err != nil {
+			if logChanged {
+				_ = m.onLogLevelChange(prev.LogLevel)
+			}
+			return Config{}, err
+		}
 	}
-	return updated, nil
+	m.cfg = fresh
+	return fresh, nil
 }
 func (m *Manager) UpdateDefaultTemplate(name string) (Config, bool) {
 	m.envWriteMu.Lock()
@@ -348,6 +358,7 @@ func buildConfig(ov Overrides) (Config, bool, error) {
 		ExpertExpireDays: DefaultExpertExpireDays, ExpertAllowStaticNodes: DefaultExpertAllowStaticNodes,
 		ExpertCacheMode:   strings.ToLower(get("SUBCONVERTER_EXPERT_CACHE_MODE", DefaultExpertCacheMode)),
 		ExpertCacheTTLSec: DefaultExpertCacheTTLSec,
+		TrustedProxies:    strings.TrimSpace(get("SUBCONVERTER_TRUSTED_PROXIES", "")),
 		AdminEnabled:      DefaultAdminEnabled, AdminPath: adminPath, AdminUser: get("SUBCONVERTER_ADMIN_USER", DefaultAdminUser),
 	}
 	if !isValidLogLevel(cfg.LogLevel) {

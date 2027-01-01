@@ -9,13 +9,21 @@ import (
 	"subconverter/internal/model"
 )
 
-const flowArenaSize = 32768
+const (
+	flowArenaSize  = 32768
+	maxFlowDepth   = 64
+	maxYAMLDepth   = 128
+	maxYAMLKVNodes = 2000000
+)
 
 var flowArena = sync.Pool{New: func() any {
 	return new([flowArenaSize]kv)
 }}
 
-func parseFlowNode(raw string, arena []kv, cursor *int, node *kv) bool {
+func parseFlowNode(raw string, arena []kv, cursor *int, node *kv, depth int) bool {
+	if depth > maxFlowDepth {
+		return false
+	}
 	raw = strings.TrimSpace(raw)
 	if len(raw) < 2 || (raw[0] != '{' && raw[0] != '[') {
 		node.v = unquote(raw, yamlFlow)
@@ -42,33 +50,70 @@ func parseFlowNode(raw string, arena []kv, cursor *int, node *kv) bool {
 			}
 			child.k, part = unquote(key, yamlFlow), value
 		}
-		if !parseFlowNode(part, arena, cursor, child) {
+		if !parseFlowNode(part, arena, cursor, child, depth+1) {
 			return false
 		}
 	}
 	return true
 }
 
-func yamlNodeToKV(key string, n *yaml.Node) kv {
-	for n.Kind == yaml.AliasNode {
+type yamlKVWalker struct {
+	budget int
+	path   map[*yaml.Node]struct{}
+}
+
+func yamlNodeToKV(key string, n *yaml.Node) (kv, bool) {
+	w := &yamlKVWalker{budget: maxYAMLKVNodes, path: make(map[*yaml.Node]struct{}, 64)}
+	return w.toKV(key, n, 0)
+}
+
+func (w *yamlKVWalker) toKV(key string, n *yaml.Node, depth int) (kv, bool) {
+	if depth > maxYAMLDepth {
+		return kv{}, false
+	}
+	for n != nil && n.Kind == yaml.AliasNode {
+		if depth > maxYAMLDepth {
+			return kv{}, false
+		}
+		depth++
 		n = n.Alias
 	}
+	if n == nil {
+		return kv{}, false
+	}
+	if _, cyclic := w.path[n]; cyclic {
+		return kv{}, false
+	}
+	w.budget--
+	if w.budget < 0 {
+		return kv{}, false
+	}
+	w.path[n] = struct{}{}
+	defer delete(w.path, n)
 	e := kv{k: key}
 	switch n.Kind {
 	case yaml.MappingNode:
 		e.m = make(kvs, 0, len(n.Content)/2)
-		for i := 0; i < len(n.Content); i += 2 {
-			e.m = append(e.m, yamlNodeToKV(n.Content[i].Value, n.Content[i+1]))
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			child, ok := w.toKV(n.Content[i].Value, n.Content[i+1], depth+1)
+			if !ok {
+				return kv{}, false
+			}
+			e.m = append(e.m, child)
 		}
 	case yaml.SequenceNode:
 		e.m = make(kvs, 0, len(n.Content))
 		for _, item := range n.Content {
-			e.m = append(e.m, yamlNodeToKV("", item))
+			child, ok := w.toKV("", item, depth+1)
+			if !ok {
+				return kv{}, false
+			}
+			e.m = append(e.m, child)
 		}
 	default:
 		e.v = n.Value
 	}
-	return e
+	return e, true
 }
 
 func clashKey(line string) string {
@@ -76,10 +121,12 @@ func clashKey(line string) string {
 	if !ok {
 		return ""
 	}
+	key = strings.TrimSpace(key)
+	key = strings.Trim(key, `"'`)
 	switch key {
-	case "proxies", "\"proxies\"":
+	case "proxies":
 		return "proxies"
-	case "Proxy", "\"Proxy\"":
+	case "Proxy":
 		return "Proxy"
 	}
 	return ""
@@ -89,8 +136,7 @@ func parseClashYAML(raw string) (ParseResult, bool) {
 	if strings.HasPrefix(strings.TrimSpace(raw), "{") {
 		return parseClashDocYAML(raw)
 	}
-	if !strings.Contains(raw, "proxies:") && !strings.Contains(raw, "Proxy:") &&
-		!strings.Contains(raw, "\"proxies\":") && !strings.Contains(raw, "\"Proxy\":") {
+	if (!strings.Contains(raw, "proxies") && !strings.Contains(raw, "Proxy")) || !strings.Contains(raw, ":") {
 		return ParseResult{}, false
 	}
 	var legacy string
@@ -167,7 +213,7 @@ func parseClashProxyChunk(chunk string) (ParseResult, bool) {
 			return parseClashDocYAML(chunk)
 		}
 		var node kv
-		if !parseFlowNode(line[1:], arena[:], &cursor, &node) || node.m == nil {
+		if !parseFlowNode(line[1:], arena[:], &cursor, &node, 0) || node.m == nil {
 			return parseClashDocYAML(chunk)
 		}
 		entries = append(entries, node)
@@ -180,7 +226,11 @@ func parseClashDocYAML(raw string) (ParseResult, bool) {
 	if yaml.Unmarshal([]byte(raw), &root) != nil || len(root.Content) == 0 {
 		return ParseResult{}, false
 	}
-	doc := yamlNodeToKV("", root.Content[0]).m
+	rootKV, ok := yamlNodeToKV("", root.Content[0])
+	if !ok {
+		return ParseResult{}, false
+	}
+	doc := rootKV.m
 	list := doc.sub("proxies")
 	if legacy := doc.sub("Proxy"); len(list) == 0 && legacy != nil {
 		list = legacy

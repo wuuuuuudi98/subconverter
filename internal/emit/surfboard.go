@@ -37,11 +37,24 @@ func ExportSurfboardWithTemplate(nodes []model.Proxy, managedLine, templateName 
 }
 
 func ExportSurfboardResolved(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report) {
-	if !rt.Valid() || rt.target != "surfboard" {
-		return ExportSurfboardWithTemplate(nodes, managedLine, rt.name)
-	}
+	out, rep, _ := ExportSurfboardResolvedWithNames(nodes, managedLine, rt)
+	return out, rep
+}
+
+func ExportSurfboardResolvedWithNames(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report, []string) {
 	nb, rep := buildSurfboardNodes(nodes, false)
-	return renderSurfboardCompiled(rt.entry.compiled, nb, managedLine), rep
+	if !rt.Valid() || rt.target != "surfboard" {
+		norm, ok := NormalizeTemplateFor("surfboard", rt.name)
+		if !ok {
+			norm = DefaultTemplateName()
+		}
+		ct, ok := getCompiledTemplate("surfboard", norm)
+		if !ok {
+			ct, _ = getCompiledTemplate("surfboard", DefaultTemplate)
+		}
+		return renderSurfboardCompiled(ct, nb, managedLine), rep, nb.exportedNames
+	}
+	return renderSurfboardCompiled(rt.entry.compiled, nb, managedLine), rep, nb.exportedNames
 }
 
 func renderSurfboardCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string) string {

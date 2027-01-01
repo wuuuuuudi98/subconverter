@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -57,30 +58,35 @@ type TemplateReloadPlan struct {
 	requestedDefault string
 }
 
-func (p *TemplateReloadPlan) Commit() {
+func (p *TemplateReloadPlan) Commit() error {
 	if p == nil || p.reg == nil {
-		return
+		return errors.New("template reload plan is not prepared")
 	}
 	storeMu.Lock()
 	defer storeMu.Unlock()
 	if storeGen == p.baseGen {
 		publishRegistryLocked(p.reg)
-		return
+		return nil
 	}
 	fresh, err := buildTemplateRegistry(TemplateDir(), currentDefaultLocked())
 	if err != nil {
-		return
+		return err
 	}
 	if req := strings.ToLower(strings.TrimSpace(p.requestedDefault)); req != "" {
 		k := req
 		if k == "default" {
 			k = DefaultTemplate
 		}
-		if isValidTemplateName(k) && templateExistsAny(fresh, k) {
-			fresh.defaultName = k
+		if !isValidTemplateName(k) || !templateExistsAny(fresh, k) {
+			return fmt.Errorf("requested default template %q no longer exists", k)
 		}
+		fresh.defaultName = k
+	}
+	if strings.TrimSpace(p.requestedDefault) == "" && fresh.defaultName != p.reg.defaultName {
+		return fmt.Errorf("default template %q no longer exists", p.reg.defaultName)
 	}
 	publishRegistryLocked(fresh)
+	return nil
 }
 
 func (p *TemplateReloadPlan) DefaultName() string {

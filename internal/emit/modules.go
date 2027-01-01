@@ -864,7 +864,7 @@ func sanitizeINIDNSLine(raw string) string {
 }
 
 func sanitizeQuanXToken(raw string) string {
-	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(raw, "\r", ""), ",", " "))
+	return strings.TrimSpace(strings.ReplaceAll(cleanInline(raw), ",", " "))
 }
 
 func splitQuotedCSV(s string) []string {

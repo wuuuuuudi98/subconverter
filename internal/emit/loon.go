@@ -37,11 +37,24 @@ func ExportLoonWithTemplate(nodes []model.Proxy, managedLine, templateName strin
 }
 
 func ExportLoonResolved(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report) {
-	if !rt.Valid() || rt.target != "loon" {
-		return ExportLoonWithTemplate(nodes, managedLine, rt.name)
-	}
+	out, rep, _ := ExportLoonResolvedWithNames(nodes, managedLine, rt)
+	return out, rep
+}
+
+func ExportLoonResolvedWithNames(nodes []model.Proxy, managedLine string, rt ResolvedTemplate) (string, report.Report, []string) {
 	nb, rep := buildLoonNodes(nodes, false)
-	return renderLoonCompiled(rt.entry.compiled, nb, managedLine), rep
+	if !rt.Valid() || rt.target != "loon" {
+		norm, ok := NormalizeTemplateFor("loon", rt.name)
+		if !ok {
+			norm = DefaultTemplateName()
+		}
+		ct, ok := getCompiledTemplate("loon", norm)
+		if !ok {
+			ct, _ = getCompiledTemplate("loon", DefaultTemplate)
+		}
+		return renderLoonCompiled(ct, nb, managedLine), rep, nb.exportedNames
+	}
+	return renderLoonCompiled(rt.entry.compiled, nb, managedLine), rep, nb.exportedNames
 }
 
 func renderLoonCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string) string {
@@ -83,7 +96,7 @@ func insertLoonProxyChainSection(rendered string, chainLines []string) string {
 func loonQuote(s string) string { return escapeQuoted(s) }
 
 func loonBareKey(s string) string {
-	if strings.ContainsAny(s, ",\"= \t") || s == "" {
+	if strings.ContainsAny(s, ",\"= \t") || s == "" || hasUnicodeLineBreak(s) {
 		return escapeQuoted(s)
 	}
 	return s

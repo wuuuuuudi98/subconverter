@@ -22,6 +22,10 @@ const (
 	ruleCacheMaxEntries = 64
 	maxSingleRuleBytes  = 2 << 20
 	maxTotalExpandBytes = 8 << 20
+	// 单次请求规则展开的共享时间预算：慢上游逐个拉取时避免拖住整个转换请求。
+	maxRuleExpandDuration = 45 * time.Second
+	// 单次请求规则展开的最大拉取尝试次数（失败同样计次），防止大量坏 URL 反复阻塞。
+	maxRuleExpandAttempts = 128
 )
 
 type ruleCacheItem struct {
@@ -87,6 +91,8 @@ type ruleExpansionSession struct {
 	ctx          context.Context
 	fetchFn      RuleFetcher
 	allowPrivate bool
+	deadline     time.Time
+	attempts     int
 	totalBytes   int
 	degraded     int
 }
@@ -138,6 +144,13 @@ func (s *ruleExpansionSession) fetch(rawURL string) ([]byte, error) {
 	}
 	data, ok := getCachedRuleBytes(cacheKey)
 	if !ok {
+		s.attempts++
+		if s.attempts > maxRuleExpandAttempts {
+			return nil, errors.New("rule-set expansion attempts limit exceeded")
+		}
+		if s.ctx.Err() != nil || time.Now().After(s.deadline) {
+			return nil, errors.New("rule-set expansion time budget exceeded")
+		}
 		var err error
 		data, err = s.fetchFn(s.ctx, rawURL)
 		if err != nil {
@@ -170,7 +183,14 @@ func ExpandRulesWithOptions(ctx context.Context, target model.Target, rendered s
 	if fetchFn == nil || rendered == "" {
 		return rendered, 0
 	}
-	s := &ruleExpansionSession{ctx: ctx, fetchFn: fetchFn, allowPrivate: opts.AllowPrivate}
+	sctx, cancel := context.WithTimeout(ctx, maxRuleExpandDuration)
+	defer cancel()
+	s := &ruleExpansionSession{
+		ctx:          sctx,
+		fetchFn:      fetchFn,
+		allowPrivate: opts.AllowPrivate,
+		deadline:     time.Now().Add(maxRuleExpandDuration),
+	}
 	switch target {
 	case model.TargetMihomo:
 		return s.expandMihomo(rendered)

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"subconverter/internal/clientip"
 	"subconverter/internal/config"
 	"subconverter/internal/emit"
 	"subconverter/internal/logging"
@@ -86,7 +87,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
-		if !verifyAdminPostSecurity(w, r, true) {
+		if !h.verifyAdminPostSecurity(w, r, true) {
 			return
 		}
 		routeConfig(h, w, r)
@@ -120,7 +121,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if rt.method == http.MethodPost && !verifyAdminPostSecurity(w, r, rt.jsonBody) {
+	if rt.method == http.MethodPost && !h.verifyAdminPostSecurity(w, r, rt.jsonBody) {
 		return
 	}
 	rt.fn(h, w, r)
@@ -172,17 +173,23 @@ func routeLogin(h *Handler, w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusTooManyRequests, rateLimitMessage)
 			return
 		}
-		h.log(slog.LevelWarn, "admin login failed", "remote_ip", clientIP(r))
+		h.log(slog.LevelWarn, "admin login failed", "remote_ip", clientIP(r, h.cfgMgr))
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
 	user := h.cfgMgr.Snapshot().AdminUser
 	h.log(slog.LevelInfo, "admin login succeeded", "user", user)
 	resp := map[string]any{"ok": true, "user": user, "expires_at": expires.UTC().Format(time.RFC3339)}
-	if p, ok := h.cfgMgr.ClaimAdminPathNotice(); ok {
+	p, firstNotice := h.cfgMgr.ClaimAdminPathNotice()
+	if firstNotice || h.cfgMgr.AdminPathPersistFailed() {
 		if _, err := h.cfgMgr.PersistAdminPath(); err != nil {
 			h.log(slog.LevelWarn, "persist admin path to env failed; keeping in-memory path for this process", "error", err.Error())
+			resp["admin_path_persist_error"] = "admin path could not be persisted to .env; it will revert on restart until persisted (update it in admin settings or fix .env permissions)"
+		} else {
+			h.log(slog.LevelInfo, "admin path persisted to env")
 		}
+	}
+	if firstNotice {
 		resp["admin_path_once"] = p
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -243,10 +250,11 @@ func routeReloadEnv(h *Handler, w http.ResponseWriter, r *http.Request) {
 			}
 			return perr
 		},
-		func() {
+		func() error {
 			if plan != nil {
-				plan.Commit()
+				return plan.Commit()
 			}
+			return nil
 		},
 	)
 	h.writeConfigUpdate(w, updated, err, "admin env reloaded", "env_file_loaded", updated.EnvFileLoaded, "log_level", updated.LogLevel)
@@ -289,8 +297,16 @@ func routeTemplatesReload(h *Handler, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reqDef != "" {
-		h.cfgMgr.UpdateDefaultTemplate(emit.DefaultTemplateName())
+		want := strings.ToLower(reqDef)
+		if want == "default" {
+			want = emit.DefaultTemplate
+		}
+		if emit.DefaultTemplateName() != want {
+			writeError(w, http.StatusInternalServerError, "template reload did not apply requested default template")
+			return
+		}
 	}
+	h.cfgMgr.UpdateDefaultTemplate(emit.DefaultTemplateName())
 	all := emit.ListTemplates("")
 	h.log(slog.LevelInfo, "admin templates reloaded", "default_template", emit.DefaultTemplateName(), "count", len(all))
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -322,7 +338,7 @@ func (h *Handler) routeTemplateItem(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, detail)
 	case http.MethodPut:
-		if !verifyAdminPostSecurity(w, r, true) {
+		if !h.verifyAdminPostSecurity(w, r, true) {
 			return
 		}
 		var req struct {
@@ -339,7 +355,7 @@ func (h *Handler) routeTemplateItem(w http.ResponseWriter, r *http.Request) {
 		h.log(slog.LevelInfo, "admin template saved", "target", target, "name", name)
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "ok", "template": detail.TemplateInfo})
 	case http.MethodDelete:
-		if !verifyAdminPostSecurity(w, r, false) {
+		if !h.verifyAdminPostSecurity(w, r, false) {
 			return
 		}
 		restored, err := emit.DeleteTemplate(target, name)
@@ -381,7 +397,7 @@ func (h *Handler) routeExpertSpaces(w http.ResponseWriter, r *http.Request) {
 			"total_profiles": totalProfiles,
 		})
 	case http.MethodPost:
-		if !verifyAdminPostSecurity(w, r, true) {
+		if !h.verifyAdminPostSecurity(w, r, true) {
 			return
 		}
 		var req struct {
@@ -428,7 +444,7 @@ func (h *Handler) routeExpertSpaceItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !verifyAdminPostSecurity(w, r, false) {
+	if !h.verifyAdminPostSecurity(w, r, false) {
 		return
 	}
 	ownerID := strings.TrimPrefix(r.URL.Path, "/api/admin/expert/spaces/")
@@ -462,7 +478,7 @@ func (h *Handler) routeExpertCleanup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !verifyAdminPostSecurity(w, r, false) {
+	if !h.verifyAdminPostSecurity(w, r, false) {
 		return
 	}
 	force := true
@@ -530,13 +546,18 @@ func routeLogs(h *Handler, w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "count": len(lines)})
 }
-func verifyAdminPostSecurity(w http.ResponseWriter, r *http.Request, requireJSON bool) bool {
+func (h *Handler) verifyAdminPostSecurity(w http.ResponseWriter, r *http.Request, requireJSON bool) bool {
 	if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
 		writeError(w, http.StatusForbidden, "cross-origin admin request blocked")
 		return false
 	}
 	if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, r.Host) {
+		expectedHost := r.Host
+		res := clientip.NewResolver(h.cfgMgr.Snapshot().TrustedProxies)
+		if fh := res.ForwardedHost(r); fh != "" {
+			expectedHost = fh
+		}
+		if u, err := url.Parse(origin); err != nil || !strings.EqualFold(u.Host, expectedHost) {
 			writeError(w, http.StatusForbidden, "cross-origin admin request blocked")
 			return false
 		}

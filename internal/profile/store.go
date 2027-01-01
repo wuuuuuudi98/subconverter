@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,8 +54,11 @@ type Store struct {
 	tokens   map[string]tokenRecord
 
 	cacheMu      sync.Mutex
-	memSnapshots map[string][]byte
+	memSnapshots map[string]*list.Element
+	memOrder     *list.List
+	memBytes     int64
 	snapGen      map[string]uint64
+	snapGenFloor uint64
 	previewList  *list.List
 	previewMap   map[string]*list.Element
 }
@@ -88,7 +92,8 @@ func NewStore(dir string, cfgFn func() config.Config) (*Store, error) {
 		spaces:       make(map[string]Space),
 		profiles:     make(map[string]map[string]Profile),
 		tokens:       make(map[string]tokenRecord),
-		memSnapshots: make(map[string][]byte),
+		memSnapshots: make(map[string]*list.Element),
+		memOrder:     list.New(),
 		snapGen:      make(map[string]uint64),
 		previewMap:   make(map[string]*list.Element),
 	}
@@ -185,7 +190,11 @@ func (s *Store) CreateSpace(label string, issuedByAdmin bool, customMaxProfiles 
 		return Space{}, "", errUnsafePath
 	}
 	maxSpaces := cfg.ExpertMaxSpaces
-	if maxSpaces > 0 && len(s.spaces) >= maxSpaces {
+	limit := maxSpaces
+	if !issuedByAdmin && maxSpaces >= 10 {
+		limit = maxSpaces - maxSpaces/10
+	}
+	if limit > 0 && len(s.spaces) >= limit {
 		return Space{}, "", ErrQuotaExceeded
 	}
 
@@ -566,7 +575,7 @@ func (s *Store) ResolveBySubTokenWithGen(subToken string) (Profile, uint64, erro
 		}
 	}
 	s.cacheMu.Lock()
-	gen := s.snapGen[p.OwnerID+"/"+p.ID]
+	gen := s.effectiveSnapGenLocked(p.OwnerID + "/" + p.ID)
 	s.cacheMu.Unlock()
 	return cloneProfile(p), gen, nil
 }
@@ -657,14 +666,15 @@ func (s *Store) revokeSpaceLocked(ownerID string) error {
 	prefix := ownerID + "/"
 	for k := range s.memSnapshots {
 		if strings.HasPrefix(k, prefix) {
-			delete(s.memSnapshots, k)
+			s.deleteMemSnapshotLocked(k)
 		}
 	}
 	for k := range s.snapGen {
 		if strings.HasPrefix(k, prefix) {
-			s.snapGen[k]++
+			s.snapGen[k] = s.effectiveSnapGenLocked(k) + 1
 		}
 	}
+	s.pruneSnapGenLocked()
 	s.cacheMu.Unlock()
 	return nil
 }
@@ -787,11 +797,11 @@ func (s *Store) scanDisk() error {
 		}
 		data, err := readBoundedFromRoot(tokensRoot, fname, maxTokenFileBytes)
 		if err != nil {
-			return fmt.Errorf("read token index %s: %w", fname, err)
+			return fmt.Errorf("read token index %s: %w", safeDisplayFileName(fname), err)
 		}
 		var rec tokenRecord
 		if err := json.Unmarshal(data, &rec); err != nil {
-			return fmt.Errorf("parse token index %s: %w", fname, err)
+			return fmt.Errorf("parse token index %s: %w", safeDisplayFileName(fname), err)
 		}
 		if fname != rec.SubToken+".json" || !validTokenRecord(rec) {
 			continue
@@ -1332,35 +1342,67 @@ func openDirInRoot(parent *os.Root, name string, create bool) (*os.Root, error) 
 	return sub, nil
 }
 
+func sanitizeFnameErr(err error, fname string) error {
+	if err == nil {
+		return nil
+	}
+	disp := safeDisplayFileName(fname)
+	if disp == fname {
+		return err
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return &os.LinkError{Op: le.Op, Old: strings.ReplaceAll(le.Old, fname, disp), New: strings.ReplaceAll(le.New, fname, disp), Err: le.Err}
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return &os.PathError{Op: pe.Op, Path: strings.ReplaceAll(pe.Path, fname, disp), Err: pe.Err}
+	}
+	if strings.Contains(err.Error(), fname) {
+		return errors.New(strings.ReplaceAll(err.Error(), fname, disp))
+	}
+	return err
+}
+
+func safeDisplayFileName(fname string) string {
+	base := strings.TrimSuffix(fname, ".json")
+	if strings.HasSuffix(fname, ".json") && subTokenRe.MatchString(base) {
+		sum := sha256.Sum256([]byte(fname))
+		return "token-" + hex.EncodeToString(sum[:4]) + ".json"
+	}
+	return fname
+}
+
 func readBoundedFromRoot(sub *os.Root, fname string, maxBytes int64) ([]byte, error) {
 	linfo, err := sub.Lstat(fname)
 	if err != nil {
-		return nil, err
+		return nil, sanitizeFnameErr(err, fname)
 	}
+	display := safeDisplayFileName(fname)
 	if linfo.Mode()&os.ModeSymlink != 0 || !linfo.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %s must be a regular file", errUnsafePath, fname)
+		return nil, fmt.Errorf("%w: %s must be a regular file", errUnsafePath, display)
 	}
 	if linfo.Size() > maxBytes {
-		return nil, fmt.Errorf("%s exceeds %d bytes limit", fname, maxBytes)
+		return nil, fmt.Errorf("%s exceeds %d bytes limit", display, maxBytes)
 	}
 	f, err := sub.Open(fname)
 	if err != nil {
-		return nil, err
+		return nil, sanitizeFnameErr(err, fname)
 	}
 	defer f.Close()
 	finfo, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, sanitizeFnameErr(err, fname)
 	}
 	if !finfo.Mode().IsRegular() {
 		return nil, errUnsafePath
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil {
-		return nil, err
+		return nil, sanitizeFnameErr(err, fname)
 	}
 	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("%s exceeds %d bytes limit", fname, maxBytes)
+		return nil, fmt.Errorf("%s exceeds %d bytes limit", display, maxBytes)
 	}
 	return data, nil
 }
@@ -1371,10 +1413,10 @@ func writeFileAtomicInRoot(sub *os.Root, fname string, data []byte) error {
 	}
 	if linfo, err := sub.Lstat(fname); err == nil {
 		if linfo.Mode()&os.ModeSymlink != 0 || !linfo.Mode().IsRegular() {
-			return fmt.Errorf("%w: target %s is not a regular file", errUnsafePath, fname)
+			return fmt.Errorf("%w: target %s is not a regular file", errUnsafePath, safeDisplayFileName(fname))
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return sanitizeFnameErr(err, fname)
 	}
 
 	var rb [8]byte
@@ -1397,7 +1439,7 @@ func writeFileAtomicInRoot(sub *os.Root, fname string, data []byte) error {
 	}
 	if werr != nil {
 		_ = sub.Remove(tmpName)
-		return fmt.Errorf("atomic write %s: %w", fname, werr)
+		return fmt.Errorf("atomic write %s: %w", safeDisplayFileName(fname), sanitizeFnameErr(werr, fname))
 	}
 	return nil
 }

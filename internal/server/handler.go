@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"subconverter/internal/admin"
+	"subconverter/internal/clientip"
 	"subconverter/internal/config"
 	"subconverter/internal/emit"
 	"subconverter/internal/fetch"
@@ -40,6 +41,15 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 }
 
 func NewRouterWithProfileStore(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, profileStore *profile.Store) http.Handler {
+	return newRouterWithGate(cfgMgr, logMgr, metricsStore, profileStore, newConvertConcurrencyGate(convertMaxConcurrent))
+}
+
+func newRouterWithGate(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, profileStore *profile.Store, gate *convertConcurrencyGate) http.Handler {
+	if gate.clientKey == nil {
+		gate.clientKey = func(r *http.Request) string {
+			return clientip.NewResolver(cfgMgr.Snapshot().TrustedProxies).ClientIPFromRequest(r)
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -49,18 +59,18 @@ func NewRouterWithProfileStore(cfgMgr *config.Manager, logMgr *logging.Manager, 
 		}
 	})
 	convert := func(w http.ResponseWriter, r *http.Request) { handleConvert(w, r, cfgMgr, logMgr, metricsStore) }
-	mux.HandleFunc("/api/convert", convert)
+	mux.HandleFunc("/api/convert", gate.wrapFunc(convert))
 	mux.HandleFunc("/api/templates", serveTemplatesMeta)
 	mux.HandleFunc("/api/templates/modules", serveTemplateModules)
-	mux.HandleFunc("/sub", convert)
+	mux.HandleFunc("/sub", gate.wrapFunc(convert))
 	eh := newExpertHandler(cfgMgr, logMgr, metricsStore, profileStore)
 	mux.HandleFunc("/api/expert/capabilities", eh.handleCapabilities)
 	mux.HandleFunc("/api/expert/spaces", eh.handleSpaces)
 	mux.HandleFunc("/api/expert/spaces/me", eh.handleSpaceMe)
-	mux.HandleFunc("/api/expert/preview", eh.handlePreview)
+	mux.HandleFunc("/api/expert/preview", gate.wrapFunc(eh.handlePreview))
 	mux.HandleFunc("/api/expert/profiles", eh.handleProfilesRoot)
 	mux.HandleFunc("/api/expert/profiles/", eh.handleProfileItem)
-	mux.HandleFunc("/p/", eh.handleShortSub)
+	mux.HandleFunc("/p/", gate.wrapFunc(eh.handleShortSub))
 	mux.HandleFunc("/", serveIndex)
 	if !cfgMgr.Snapshot().AdminEnabled {
 		return withMiddleware(mux, logMgr)
@@ -206,6 +216,9 @@ func runConvert(w http.ResponseWriter, r *http.Request, cfgMgr *config.Manager, 
 		nodes = st.mergeSources(r, logMgr, srcs)
 		emptyMessage = "no valid nodes after merging and filtering"
 	}
+	if len(nodes) > maxConvertNodes {
+		return writeConvertError(w, r, http.StatusRequestEntityTooLarge, "node count exceeds limit")
+	}
 	st.nodes = filter.ApplyWithOptions(nodes, p.transformOptions())
 	if len(st.nodes) == 0 {
 		return writeConvertError(w, r, http.StatusBadRequest, emptyMessage)
@@ -257,6 +270,7 @@ func writeExport(w http.ResponseWriter, r *http.Request, cfg config.Config, st *
 	if st.badLines > 0 {
 		h.Set("X-Bad-Lines", strconv.Itoa(st.badLines))
 	}
+	tightenWriteDeadline(w)
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = io.WriteString(w, out)
@@ -264,7 +278,27 @@ func writeExport(w http.ResponseWriter, r *http.Request, cfg config.Config, st *
 	return http.StatusOK
 }
 
+const convertWriteTimeout = 60 * time.Second
+
+// testWriteTimeoutNanos 仅供测试注入短写超时（纳秒），>0 时覆盖 convertWriteTimeout。
+var testWriteTimeoutNanos atomic.Int64
+
+// tightenWriteDeadline 在转换结果写出前收紧连接写截止时间（覆盖 handler 返回后 net/http 写出的结束分块），
+// 不 Flush、不清零 deadline，保持小响应自动 Content-Length。依赖 http.Server.WriteTimeout > 0：
+// net/http 会在每次新请求读取后重置连接写截止时间，因此 keep-alive 下一请求不会残留该收紧值。
+// statusWriter 已实现 Unwrap，ResponseController 能穿透到 net/http 底层 response。
+func tightenWriteDeadline(w http.ResponseWriter) {
+	d := convertWriteTimeout
+	if v := testWriteTimeoutNanos.Load(); v > 0 {
+		d = time.Duration(v)
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
+}
+
 func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int, string) {
+	if len(st.nodes) > maxConvertNodes {
+		return "", http.StatusRequestEntityTooLarge, "node count exceeds limit"
+	}
 	p := st.p
 	var out string
 	var err error
@@ -276,6 +310,7 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		}
 		managed = fmt.Sprintf("#!MANAGED-CONFIG %s://%s%s interval=%d strict=%t", scheme, r.Host, r.URL.RequestURI(), p.IntervalSec, p.Strict)
 	}
+	var exportedNames []string
 	switch p.Target {
 	case model.TargetMihomo:
 		if p.List {
@@ -292,25 +327,25 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		if p.List {
 			out, st.rep = emit.ExportSurgeList(st.nodes, p.Ver)
 		} else {
-			out, st.rep = emit.ExportSurgeResolved(st.nodes, p.Ver, managed, p.ResolvedTemplate)
+			out, st.rep, exportedNames = emit.ExportSurgeResolvedWithNames(st.nodes, p.Ver, managed, p.ResolvedTemplate)
 		}
 	case model.TargetLoon:
 		if p.List {
 			out, st.rep = emit.ExportLoonList(st.nodes)
 		} else {
-			out, st.rep = emit.ExportLoonResolved(st.nodes, managed, p.ResolvedTemplate)
+			out, st.rep, exportedNames = emit.ExportLoonResolvedWithNames(st.nodes, managed, p.ResolvedTemplate)
 		}
 	case model.TargetQuanX:
 		if p.List {
 			out, st.rep = emit.ExportQuanXList(st.nodes)
 		} else {
-			out, st.rep = emit.ExportQuanXResolved(st.nodes, managed, p.ResolvedTemplate)
+			out, st.rep, exportedNames = emit.ExportQuanXResolvedWithNames(st.nodes, managed, p.ResolvedTemplate)
 		}
 	case model.TargetSurfboard:
 		if p.List {
 			out, st.rep = emit.ExportSurfboardList(st.nodes)
 		} else {
-			out, st.rep = emit.ExportSurfboardResolved(st.nodes, managed, p.ResolvedTemplate)
+			out, st.rep, exportedNames = emit.ExportSurfboardResolvedWithNames(st.nodes, managed, p.ResolvedTemplate)
 		}
 	case model.TargetSingBox:
 		if p.List {
@@ -329,13 +364,7 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		out, st.rep = emit.ExportMixed(st.nodes, p.List)
 	}
 	if !p.List && !p.Modules.IsEmpty() && (p.Target == model.TargetSurge || p.Target == model.TargetSurfboard || p.Target == model.TargetLoon || p.Target == model.TargetQuanX) {
-		nodeNames := make([]string, 0, len(st.nodes))
-		for _, n := range st.nodes {
-			if n.Name != "" {
-				nodeNames = append(nodeNames, n.Name)
-			}
-		}
-		out = emit.ApplyTemplateModules(p.Target, out, p.Modules, nodeNames, &st.rep)
+		out = emit.ApplyTemplateModules(p.Target, out, p.Modules, exportedNames, &st.rep)
 	}
 	if p.FDN != nil && !*p.FDN && st.rep.SkippedNodes > 0 {
 		return "", http.StatusBadRequest, fmt.Sprintf("fdn=false: %d unsupported or invalid nodes cannot be exported", st.rep.SkippedNodes)
@@ -352,6 +381,9 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		expandBudget.Store(8 << 20)
 		reserveExpand := func(n int64) bool { return expandBudget.Add(-n) >= 0 }
 		fetchRule := func(ctx context.Context, rawURL string) ([]byte, error) {
+			if !cfg.AllowGetFetch {
+				return nil, errors.New("rule-set fetch disabled by allow_get_fetch")
+			}
 			if expandBudget.Load() <= 0 {
 				return nil, fetch.ErrTooLarge
 			}
@@ -366,6 +398,9 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		for i := 0; i < degraded; i++ {
 			st.rep.AddDegrade("rule_expand_failed")
 		}
+	}
+	if len(out) > maxConvertOutputBytes {
+		return "", http.StatusRequestEntityTooLarge, "converted output exceeds size limit"
 	}
 	return out, http.StatusOK, ""
 }

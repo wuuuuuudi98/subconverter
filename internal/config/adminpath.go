@@ -3,9 +3,11 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -68,11 +70,80 @@ func UpsertEnvValue(filePath, key, value string) error {
 	if found != value {
 		return fmt.Errorf("refuse to write .env: serialized content failed round-trip validation")
 	}
+	data := []byte(content)
+	target := filePath
+	if info, err := os.Lstat(filePath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		resolved, rerr := filepath.EvalSymlinks(filePath)
+		if rerr != nil {
+			return writeEnvInPlace(filePath, data)
+		}
+		target = resolved
+	}
+	if err := replaceFileAtomic(target, data, permForEnvFile(target)); err != nil {
+		if errors.Is(err, errEnvInPlaceFallback) {
+			return writeEnvInPlace(target, data)
+		}
+		return err
+	}
+	return nil
+}
+
+func permForEnvFile(filePath string) os.FileMode {
+	if info, err := os.Stat(filePath); err == nil && info.Mode().IsRegular() {
+		return info.Mode().Perm()
+	}
+	return 0o600
+}
+
+var errEnvInPlaceFallback = errors.New("in-place env write fallback")
+
+var (
+	renameFileHook     = os.Rename
+	createTempFileHook = os.CreateTemp
+	syncTempFileHook   = func(f *os.File) error { return f.Sync() }
+)
+
+func replaceFileAtomic(filePath string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(filePath)
+	tmp, err := createTempFileHook(dir, "."+filepath.Base(filePath)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("%w: create temp: %v", errEnvInPlaceFallback, err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		return err
+	}
+	if n, werr := tmp.Write(data); werr != nil {
+		tmp.Close()
+		return werr
+	} else if n != len(data) {
+		tmp.Close()
+		return fmt.Errorf("short write to %s: wrote %d of %d bytes", tmpName, n, len(data))
+	}
+	if err := syncTempFileHook(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := renameFileHook(tmpName, filePath); err != nil {
+		return fmt.Errorf("%w: rename: %v", errEnvInPlaceFallback, err)
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
+}
+
+func writeEnvInPlace(filePath string, data []byte) error {
 	f, err := os.OpenFile(filePath, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
-	data := []byte(content)
 	n, werr := f.Write(data)
 	if werr == nil && n != len(data) {
 		werr = fmt.Errorf("short write to %s: wrote %d of %d bytes", filePath, n, len(data))
@@ -93,12 +164,20 @@ func (m *Manager) writeAdminPathLocked() (bool, error) {
 	p, envFile := m.cfg.AdminPath, m.overrides.EnvFile
 	m.mu.RUnlock()
 	err := UpsertEnvValue(envFile, adminPathKey, p)
+	m.mu.Lock()
+	m.adminPathPersistFailed = err != nil
+	m.mu.Unlock()
 	return err == nil, err
 }
 func (m *Manager) PersistAdminPath() (bool, error) {
 	m.envWriteMu.Lock()
 	defer m.envWriteMu.Unlock()
 	return m.writeAdminPathLocked()
+}
+func (m *Manager) AdminPathPersistFailed() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.adminPathPersistFailed
 }
 func (m *Manager) UpdateAdminPath(raw string) (Config, bool, error) {
 	p, err := ValidateAdminPath(raw)

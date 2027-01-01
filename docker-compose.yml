@@ -32,6 +32,12 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # 容器 stdout/stderr（含启动时打印的一次性后台密码）由日志驱动落盘，限制单文件大小与保留份数以轮转
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   subconverter_logs:

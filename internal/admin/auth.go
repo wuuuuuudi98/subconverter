@@ -5,13 +5,13 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"subconverter/internal/clientip"
 	"subconverter/internal/config"
 )
 
@@ -45,14 +45,12 @@ func NewAuthenticator(cfgMgr *config.Manager) *Authenticator {
 func isRequestHTTPS(r *http.Request) bool {
 	return r != nil && (r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https"))
 }
-func clientIP(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
-		return host
+func clientIP(r *http.Request, cfgMgr *config.Manager) string {
+	trusted := ""
+	if cfgMgr != nil {
+		trusted = cfgMgr.Snapshot().TrustedProxies
 	}
-	if r.RemoteAddr == "" {
-		return "unknown"
-	}
-	return r.RemoteAddr
+	return clientip.NewResolver(trusted).ClientIPFromRequest(r)
 }
 func (a *Authenticator) cleanupLocked(now time.Time) {
 	for tok, e := range a.sessions {
@@ -74,10 +72,10 @@ func (a *Authenticator) IsRateLimited(r *http.Request) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cleanupLocked(time.Now())
-	return len(a.rates[clientIP(r)]) >= maxLoginFailures
+	return len(a.rates[clientIP(r, a.cfgMgr)]) >= maxLoginFailures
 }
 func (a *Authenticator) Login(w http.ResponseWriter, r *http.Request, username, password string) (time.Time, error) {
-	ip, now := clientIP(r), time.Now()
+	ip, now := clientIP(r, a.cfgMgr), time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.cleanupLocked(now)

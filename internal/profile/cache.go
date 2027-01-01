@@ -3,6 +3,7 @@ package profile
 import (
 	"container/list"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,12 +14,20 @@ const (
 	previewCacheTTL        = 3 * time.Minute
 	previewCacheMaxEntries = 32
 	maxMemSnapshots        = 1024
+	maxMemSnapshotBytes    = 128 << 20
+	maxPreviewCacheBytes   = 64 << 20
+	maxSnapGenEntries      = 32768
 )
 
 type previewItem struct {
 	key      string
 	data     []byte
 	cachedAt time.Time
+}
+
+type memSnapItem struct {
+	key  string
+	data []byte
 }
 
 func normalizedCacheMode(mode string) string {
@@ -47,12 +56,12 @@ func (s *Store) GetSnapshot(ownerID, profileID, urlsHash string, allowStale bool
 
 	if mode == "memory" {
 		s.cacheMu.Lock()
-		data, ok := s.memSnapshots[ownerID+"/"+profileID]
+		data, ok := s.memSnapshotDataLocked(ownerID + "/" + profileID)
 		s.cacheMu.Unlock()
 		if !ok || json.Unmarshal(data, &snap) != nil {
 			return CachedSnapshot{}, false, false
 		}
-		if snap.URLsHash != "" && snap.URLsHash != urlsHash {
+		if snap.URLsHash != urlsHash {
 			return CachedSnapshot{}, false, false
 		}
 		if time.Since(snap.CachedAt) > ttl {
@@ -74,7 +83,7 @@ func (s *Store) GetSnapshot(ownerID, profileID, urlsHash string, allowStale bool
 	if json.Unmarshal(data, &snap) != nil {
 		return CachedSnapshot{}, false, false
 	}
-	if snap.URLsHash != "" && snap.URLsHash != urlsHash {
+	if snap.URLsHash != urlsHash {
 		return CachedSnapshot{}, false, false
 	}
 	if time.Since(snap.CachedAt) > ttl {
@@ -86,10 +95,17 @@ func (s *Store) GetSnapshot(ownerID, profileID, urlsHash string, allowStale bool
 	return snap, true, false
 }
 
+func (s *Store) effectiveSnapGenLocked(key string) uint64 {
+	if g, ok := s.snapGen[key]; ok {
+		return g
+	}
+	return s.snapGenFloor
+}
+
 func (s *Store) SnapshotGen(ownerID, profileID string) uint64 {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	return s.snapGen[ownerID+"/"+profileID]
+	return s.effectiveSnapGenLocked(ownerID + "/" + profileID)
 }
 
 func (s *Store) PutSnapshot(ownerID, profileID string, snap CachedSnapshot) {
@@ -122,19 +138,11 @@ func (s *Store) PutSnapshotIfGen(ownerID, profileID string, expectedGen uint64, 
 
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	if s.snapGen[key] != expectedGen {
+	if s.effectiveSnapGenLocked(key) != expectedGen {
 		return false
 	}
 	if mode == "memory" {
-		if len(s.memSnapshots) >= maxMemSnapshots {
-			for k := range s.memSnapshots {
-				delete(s.memSnapshots, k)
-				if len(s.memSnapshots) < maxMemSnapshots/2 {
-					break
-				}
-			}
-		}
-		s.memSnapshots[key] = append([]byte(nil), data...)
+		s.putMemSnapshotLocked(key, data)
 		return true
 	}
 
@@ -147,6 +155,97 @@ func (s *Store) PutSnapshotIfGen(ownerID, profileID string, expectedGen uint64, 
 	return writeFileAtomicInRoot(ownerRoot, profileID+".json", data) == nil
 }
 
+func (s *Store) memSnapshotDataLocked(key string) ([]byte, bool) {
+	if s.memSnapshots == nil || s.memOrder == nil {
+		return nil, false
+	}
+	el, ok := s.memSnapshots[key]
+	if !ok {
+		return nil, false
+	}
+	s.memOrder.MoveToFront(el)
+	data := el.Value.(memSnapItem).data
+	return append([]byte(nil), data...), true
+}
+
+func (s *Store) putMemSnapshotLocked(key string, data []byte) {
+	s.putMemSnapshotBudgetLocked(key, data, maxMemSnapshots, maxMemSnapshotBytes)
+}
+
+func (s *Store) putMemSnapshotBudgetLocked(key string, data []byte, maxEntries int, maxBytes int64) {
+	if s.memSnapshots == nil {
+		s.memSnapshots = make(map[string]*list.Element)
+	}
+	if s.memOrder == nil {
+		s.memOrder = list.New()
+	}
+	cp := append([]byte(nil), data...)
+	if el, ok := s.memSnapshots[key]; ok {
+		old := el.Value.(memSnapItem).data
+		s.memBytes += int64(len(cp) - len(old))
+		el.Value = memSnapItem{key: key, data: cp}
+		s.memOrder.MoveToFront(el)
+	} else {
+		s.memSnapshots[key] = s.memOrder.PushFront(memSnapItem{key: key, data: cp})
+		s.memBytes += int64(len(cp))
+	}
+	for e := s.memOrder.Back(); e != nil && (s.memOrder.Len() > maxEntries || s.memBytes > maxBytes); e = s.memOrder.Back() {
+		item := e.Value.(memSnapItem)
+		s.memOrder.Remove(e)
+		delete(s.memSnapshots, item.key)
+		s.memBytes -= int64(len(item.data))
+	}
+}
+
+func (s *Store) deleteMemSnapshotLocked(key string) {
+	if s.memSnapshots == nil {
+		return
+	}
+	if el, ok := s.memSnapshots[key]; ok {
+		item := el.Value.(memSnapItem)
+		s.memBytes -= int64(len(item.data))
+		if s.memOrder != nil {
+			s.memOrder.Remove(el)
+		}
+		delete(s.memSnapshots, key)
+	}
+}
+
+func (s *Store) pruneSnapGenLocked() {
+	if len(s.snapGen) <= maxSnapGenEntries {
+		return
+	}
+	removeCount := len(s.snapGen) - maxSnapGenEntries/2
+	type kv struct {
+		k string
+		g uint64
+	}
+	pairs := make([]kv, 0, len(s.snapGen))
+	for k, g := range s.snapGen {
+		pairs = append(pairs, kv{k, g})
+	}
+	slices.SortFunc(pairs, func(a, b kv) int {
+		if a.g != b.g {
+			if a.g < b.g {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.k, b.k)
+	})
+	var maxPruned uint64
+	for i := 0; i < removeCount; i++ {
+		g := pairs[i].g
+		delete(s.snapGen, pairs[i].k)
+		if g > maxPruned {
+			maxPruned = g
+		}
+	}
+	if nextFloor := maxPruned + 1; nextFloor > s.snapGenFloor {
+		s.snapGenFloor = nextFloor
+	}
+}
+
 func (s *Store) InvalidateSnapshot(ownerID, profileID string) {
 	if !ownerIDRe.MatchString(ownerID) || !profileIDRe.MatchString(profileID) {
 		return
@@ -154,8 +253,9 @@ func (s *Store) InvalidateSnapshot(ownerID, profileID string) {
 	key := ownerID + "/" + profileID
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.snapGen[key]++
-	delete(s.memSnapshots, key)
+	s.snapGen[key] = s.effectiveSnapGenLocked(key) + 1
+	s.pruneSnapGenLocked()
+	s.deleteMemSnapshotLocked(key)
 
 	cacheRoot, ownerRoot, err := s.cacheDirFor(ownerID, false)
 	if err != nil {
@@ -220,12 +320,17 @@ func (s *Store) PutPreviewCache(urlsHash string, snap CachedSnapshot) {
 		s.previewMap[urlsHash] = s.previewList.PushFront(item)
 	}
 	now := time.Now()
+	previewBytes := int64(0)
+	for _, el := range s.previewMap {
+		previewBytes += int64(len(el.Value.(previewItem).data))
+	}
 	for e := s.previewList.Back(); e != nil; {
 		prev := e.Prev()
 		v := e.Value.(previewItem)
-		if now.Sub(v.cachedAt) > previewCacheTTL || s.previewList.Len() > previewCacheMaxEntries {
+		if now.Sub(v.cachedAt) > previewCacheTTL || s.previewList.Len() > previewCacheMaxEntries || previewBytes > maxPreviewCacheBytes {
 			s.previewList.Remove(e)
 			delete(s.previewMap, v.key)
+			previewBytes -= int64(len(v.data))
 		}
 		e = prev
 	}

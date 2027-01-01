@@ -186,11 +186,16 @@ func ExportSurgeWithTemplate(nodes []model.Proxy, ver model.SurgeVer, managedLin
 }
 
 func ExportSurgeResolved(nodes []model.Proxy, ver model.SurgeVer, managedLine string, rt ResolvedTemplate) (string, report.Report) {
-	if !rt.Valid() || rt.target != "surge" {
-		return ExportSurgeWithTemplate(nodes, ver, managedLine, rt.name)
-	}
+	out, rep, _ := ExportSurgeResolvedWithNames(nodes, ver, managedLine, rt)
+	return out, rep
+}
+
+func ExportSurgeResolvedWithNames(nodes []model.Proxy, ver model.SurgeVer, managedLine string, rt ResolvedTemplate) (string, report.Report, []string) {
 	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), false)
-	return renderSurgeCompiled(rt.entry.compiled, nb, managedLine), rep
+	if !rt.Valid() || rt.target != "surge" {
+		return renderSurgeTemplate(rt.name, nb, managedLine), rep, nb.exportedNames
+	}
+	return renderSurgeCompiled(rt.entry.compiled, nb, managedLine), rep, nb.exportedNames
 }
 
 func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {

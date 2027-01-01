@@ -54,7 +54,7 @@ func (s *Store) RecordConversion(method string, target model.Target, ver model.S
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.c["total"]++
-	s.c["m:"+method]++
+	s.c["m:"+methodBucket(method)]++
 	switch {
 	case status >= 200 && status < 300:
 		s.c["2"]++
@@ -83,6 +83,15 @@ func (s *Store) RecordConversion(method string, target model.Target, ver model.S
 		}
 	}
 }
+func methodBucket(method string) string {
+	switch method {
+	case "GET", "HEAD", "POST":
+		return method
+	default:
+		return "other"
+	}
+}
+
 func (s *Store) Snapshot() Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
