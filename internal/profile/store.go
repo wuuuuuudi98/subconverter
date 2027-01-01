@@ -1164,11 +1164,32 @@ func cleanProfileModules(in *ProfileModules) (*ProfileModules, error) {
 			if rt != "MATCH" && rt != "FINAL" && val == "" {
 				return nil, ErrInvalidInput
 			}
+			behavior, format := "", ""
+			if rt == "RULE-SET" && strings.Contains(val, "://") {
+				u, err := url.Parse(val)
+				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(val, " \t") {
+					return nil, ErrInvalidInput
+				}
+				behavior = strings.ToLower(strings.TrimSpace(r.Behavior))
+				format = strings.ToLower(strings.TrimSpace(r.Format))
+				switch behavior {
+				case "", "classical", "domain", "ipcidr":
+				default:
+					return nil, ErrInvalidInput
+				}
+				switch format {
+				case "", "yaml", "text", "mrs", "binary", "source":
+				default:
+					return nil, ErrInvalidInput
+				}
+			}
 			rules = append(rules, RoutingRuleSpec{
 				Type:      rt,
 				Value:     val,
 				Policy:    pol,
 				NoResolve: r.NoResolve,
+				Behavior:  behavior,
+				Format:    format,
 			})
 		}
 	}

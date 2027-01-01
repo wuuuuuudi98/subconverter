@@ -28,6 +28,9 @@ type ModuleRule struct {
 	Value     string `json:"value,omitempty"`
 	Policy    string `json:"policy"`
 	NoResolve bool   `json:"no_resolve,omitempty"`
+	// 仅用于值为 HTTP(S) URL 的 RULE-SET；留空按扩展名推断。
+	Behavior string `json:"behavior,omitempty"`
+	Format   string `json:"format,omitempty"`
 }
 
 type TemplateModules struct {
@@ -157,13 +160,7 @@ func extractMihomoModules(raw string, out *TemplateModules) {
 		return
 	}
 	if dnsNode := yamlMapGet(root, "dns"); dnsNode != nil {
-		var buf strings.Builder
-		enc := yaml.NewEncoder(&buf)
-		enc.SetIndent(2)
-		if enc.Encode(dnsNode) == nil {
-			_ = enc.Close()
-			out.DNS = strings.TrimSpace(buf.String())
-		}
+		out.DNS = encodeYAMLBlock(dnsNode)
 	}
 	if pgNode := yamlMapGet(root, "proxy-groups"); pgNode != nil && pgNode.Kind == yaml.SequenceNode {
 		for _, item := range pgNode.Content {
@@ -254,7 +251,7 @@ func parseModuleRuleLine(line string) (ModuleRule, bool) {
 			r.NoResolve = true
 		}
 	}
-	return r, true
+	return normalizeModuleRule(r), true
 }
 
 func extractSingBoxModules(raw string, out *TemplateModules) {
@@ -463,6 +460,7 @@ func extractINIModules(raw string, isLoon bool, out *TemplateModules) {
 		}
 	}
 	out.DNS = strings.Join(dnsLines, "\n")
+	out.Rules = finalRulesLast(out.Rules)
 }
 
 func extractQuanXModules(raw string, out *TemplateModules) {
@@ -521,6 +519,7 @@ func extractQuanXModules(raw string, out *TemplateModules) {
 		}
 	}
 	out.DNS = strings.Join(dnsLines, "\n")
+	out.Rules = finalRulesLast(out.Rules)
 }
 
 func expandModuleMembers(members []string, exportedNames []string, directPolicy string) []string {
@@ -634,6 +633,7 @@ func applyMihomoModules(rendered string, mods TemplateModules, exportedNames []s
 				if inner := yamlMapGet(dn, "dns"); inner != nil && inner.Kind == yaml.MappingNode {
 					dn = inner
 				}
+				yamlUseBlockStyle(dn)
 				yamlSetOrAppend(root, "dns", dn)
 			}
 		}
@@ -678,13 +678,17 @@ func applyMihomoModules(rendered string, mods TemplateModules, exportedNames []s
 	if len(mods.Rules) > 0 {
 		rSeq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		for _, r := range mods.Rules {
-			rt := strings.ToUpper(strings.TrimSpace(r.Type))
+			r = normalizeModuleRule(r)
+			rt := r.Type
+			if rt == "RULE-SET" && isHTTPRuleURL(r.Value) {
+				r.Value = addMihomoRuleProvider(root, r)
+			}
 			var line string
 			if rt == "MATCH" || rt == "FINAL" {
 				line = "MATCH," + r.Policy
 			} else {
 				line = rt + "," + r.Value + "," + r.Policy
-				if r.NoResolve && isIPRuleType(rt) {
+				if r.NoResolve && supportsNoResolve(rt) {
 					line += ",no-resolve"
 				}
 			}
@@ -780,8 +784,8 @@ func applySingBoxModules(rendered string, mods TemplateModules, exportedNames []
 			map[string]any{"protocol": "dns", "action": "hijack-dns"},
 		}
 		for _, r := range mods.Rules {
-			rt := strings.ToUpper(strings.TrimSpace(r.Type))
-			pol := r.Policy
+			r = normalizeModuleRule(r)
+			rt, pol := r.Type, r.Policy
 			if strings.EqualFold(pol, "DIRECT") {
 				pol = "direct"
 			}
@@ -798,6 +802,16 @@ func applySingBoxModules(rendered string, mods TemplateModules, exportedNames []
 			}
 			switch rt {
 			case "RULE-SET":
+				if isHTTPRuleURL(r.Value) {
+					tag, ok := addSingBoxRuleSet(routeObj, r)
+					if !ok {
+						if rep != nil {
+							rep.AddDegrade("rule_set_unsupported")
+						}
+						continue
+					}
+					r.Value = tag
+				}
 				entry["rule_set"] = r.Value
 			case "DOMAIN":
 				entry["domain"] = []string{r.Value}
@@ -1135,7 +1149,8 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 		ruleLines := make([]string, 0, len(mods.Rules))
 		var loonRemotes []string
 		for _, r := range mods.Rules {
-			rt := strings.ToUpper(strings.TrimSpace(r.Type))
+			r = normalizeModuleRule(r)
+			rt := r.Type
 			if rt == "MATCH" || rt == "FINAL" {
 				ruleLines = append(ruleLines, "FINAL,"+r.Policy)
 				continue
@@ -1144,8 +1159,11 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 				loonRemotes = append(loonRemotes, fmt.Sprintf("%s,policy=%s,enabled=true", r.Value, r.Policy))
 				continue
 			}
+			if rt == "RULE-SET" && r.Behavior == "domain" && target != model.TargetLoon && isHTTPRuleURL(r.Value) {
+				rt = "DOMAIN-SET"
+			}
 			ln := rt + "," + r.Value + "," + r.Policy
-			if r.NoResolve && target != model.TargetSurfboard && isIPRuleType(rt) {
+			if r.NoResolve && target != model.TargetSurfboard && supportsNoResolve(rt) {
 				ln += ",no-resolve"
 			}
 			ruleLines = append(ruleLines, ln)
@@ -1203,8 +1221,8 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 	if len(mods.Rules) > 0 {
 		var localLines, remoteLines []string
 		for _, r := range mods.Rules {
-			rt := strings.ToLower(strings.TrimSpace(r.Type))
-			pol := r.Policy
+			r = normalizeModuleRule(r)
+			rt, pol := strings.ToLower(r.Type), r.Policy
 			if strings.EqualFold(pol, "DIRECT") {
 				pol = "direct"
 			} else if strings.EqualFold(pol, "REJECT") {
@@ -1233,9 +1251,7 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 			localLines = append(localLines, rt+", "+r.Value+", "+pol)
 		}
 		out = replaceINISection(out, "[filter_local]", localLines)
-		if len(remoteLines) > 0 {
-			out = replaceINISection(out, "[filter_remote]", remoteLines)
-		}
+		out = replaceINISection(out, "[filter_remote]", remoteLines)
 	}
 	return out
 }
