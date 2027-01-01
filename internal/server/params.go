@@ -34,6 +34,7 @@ type convertParams struct {
 	IntervalSec              int
 	Filename, Template       string
 	ResolvedTemplate         emit.ResolvedTemplate
+	Modules                  emit.TemplateModules
 }
 
 func (p convertParams) transformOptions() filter.TransformOptions {

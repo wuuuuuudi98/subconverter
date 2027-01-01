@@ -51,6 +51,7 @@ func NewRouterWithProfileStore(cfgMgr *config.Manager, logMgr *logging.Manager, 
 	convert := func(w http.ResponseWriter, r *http.Request) { handleConvert(w, r, cfgMgr, logMgr, metricsStore) }
 	mux.HandleFunc("/api/convert", convert)
 	mux.HandleFunc("/api/templates", serveTemplatesMeta)
+	mux.HandleFunc("/api/templates/modules", serveTemplateModules)
 	mux.HandleFunc("/sub", convert)
 	eh := newExpertHandler(cfgMgr, logMgr, metricsStore, profileStore)
 	mux.HandleFunc("/api/expert/capabilities", eh.handleCapabilities)
@@ -89,6 +90,35 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(indexHTML)
+	}
+}
+
+func serveTemplateModules(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeConvertError(w, r, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	q := r.URL.Query()
+	target := strings.TrimSpace(q.Get("target"))
+	name := strings.TrimSpace(q.Get("name"))
+	if name == "" {
+		name = strings.TrimSpace(q.Get("template"))
+	}
+	mods, err := emit.ExtractTemplateModules(target, name)
+	if err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "not found") {
+			status = http.StatusNotFound
+		}
+		writeConvertError(w, r, status, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_ = json.NewEncoder(w).Encode(mods)
 	}
 }
 
@@ -250,6 +280,8 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 	case model.TargetMihomo:
 		if p.List {
 			out, st.rep, err = emit.ExportMihomoList(st.nodes)
+		} else if !p.Modules.IsEmpty() {
+			out, st.rep, err = emit.ExportMihomoWithModules(st.nodes, p.ResolvedTemplate, p.Modules)
 		} else {
 			out, st.rep, err = emit.ExportMihomoResolved(st.nodes, p.ResolvedTemplate)
 		}
@@ -283,6 +315,8 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 	case model.TargetSingBox:
 		if p.List {
 			out, st.rep, err = emit.ExportSingBoxList(st.nodes)
+		} else if !p.Modules.IsEmpty() {
+			out, st.rep, err = emit.ExportSingBoxWithModules(st.nodes, p.ResolvedTemplate, p.Modules)
 		} else {
 			out, st.rep, err = emit.ExportSingBoxResolved(st.nodes, p.ResolvedTemplate)
 		}
@@ -293,6 +327,15 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 		out, st.rep = emit.ExportShadowrocket(st.nodes, p.List, p.Filename)
 	case model.TargetMixed:
 		out, st.rep = emit.ExportMixed(st.nodes, p.List)
+	}
+	if !p.List && !p.Modules.IsEmpty() && (p.Target == model.TargetSurge || p.Target == model.TargetSurfboard || p.Target == model.TargetLoon || p.Target == model.TargetQuanX) {
+		nodeNames := make([]string, 0, len(st.nodes))
+		for _, n := range st.nodes {
+			if n.Name != "" {
+				nodeNames = append(nodeNames, n.Name)
+			}
+		}
+		out = emit.ApplyTemplateModules(p.Target, out, p.Modules, nodeNames, &st.rep)
 	}
 	if p.FDN != nil && !*p.FDN && st.rep.SkippedNodes > 0 {
 		return "", http.StatusBadRequest, fmt.Sprintf("fdn=false: %d unsupported or invalid nodes cannot be exported", st.rep.SkippedNodes)

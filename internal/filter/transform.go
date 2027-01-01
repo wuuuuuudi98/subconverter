@@ -477,8 +477,10 @@ type RenameRule struct {
 }
 
 type ChainRule struct {
-	Match  *regexp.Regexp
-	Dialer string
+	Name     string
+	Match    *regexp.Regexp
+	RawMatch string
+	Dialer   string
 }
 
 type TransformOptions struct {
@@ -693,19 +695,97 @@ func ApplyWithOptions(nodes []model.Proxy, opts TransformOptions) []model.Proxy 
 		}
 	}
 
+	// 1) Legacy in-place chain rules (Name == ""): keep backward compatibility.
 	for i := range out {
 		n := &out[i]
 		for _, cr := range opts.Chains {
-			if cr.Match == nil || !cr.Match.MatchString(n.Name) {
+			if strings.TrimSpace(cr.Name) != "" {
 				continue
 			}
-			if cr.Dialer != "" && cr.Dialer != n.Name {
-				n.UnderlyingProxy = cr.Dialer
+			matched := (cr.RawMatch != "" && (n.Name == cr.RawMatch || beforeNames[i] == cr.RawMatch)) ||
+				(cr.Match != nil && cr.Match.MatchString(n.Name))
+			if !matched {
+				continue
+			}
+			dialer := cr.Dialer
+			if dialer != "" {
+				if _, exists := used[dialer]; !exists {
+					if np, ok := oldToNew[dialer]; ok {
+						dialer = np
+					}
+				}
+			}
+			if dialer != "" && dialer != n.Name {
+				n.UnderlyingProxy = dialer
 				n.UnderlyingDropped = false
 				n.UnderlyingAmbiguous = false
 			}
 			break
 		}
+	}
+
+	// 2) Named chain rules (Name != ""): clone matching landing node and append as a brand-new node,
+	// preserving the original landing node untouched so both can coexist and be selected in proxy groups.
+	baseLen := len(out)
+	for _, cr := range opts.Chains {
+		newName := strings.TrimSpace(cr.Name)
+		if newName == "" {
+			continue
+		}
+		landingIdx := -1
+		// Prefer exact match (final name or pre-transform name) across existing nodes (including earlier chain nodes).
+		if cr.RawMatch != "" {
+			for i := range out {
+				if out[i].Name == cr.RawMatch || (i < baseLen && beforeNames[i] == cr.RawMatch) {
+					landingIdx = i
+					break
+				}
+			}
+		}
+		if landingIdx < 0 && cr.Match != nil {
+			for i := range out {
+				if cr.Match.MatchString(out[i].Name) {
+					landingIdx = i
+					break
+				}
+			}
+		}
+		if landingIdx < 0 {
+			continue
+		}
+		dialer := strings.TrimSpace(cr.Dialer)
+		if dialer != "" {
+			if _, exists := used[dialer]; !exists {
+				if np, ok := oldToNew[dialer]; ok {
+					dialer = np
+				}
+			}
+		}
+		if dialer == "" {
+			continue
+		}
+		finalName := newName
+		if _, exists := used[finalName]; exists {
+			suffix := 2
+			for {
+				cand := newName + "-" + strconv.Itoa(suffix)
+				suffix++
+				if _, u := used[cand]; !u {
+					finalName = cand
+					break
+				}
+			}
+		}
+		if dialer == finalName {
+			continue
+		}
+		cloned := out[landingIdx]
+		cloned.Name = finalName
+		cloned.UnderlyingProxy = dialer
+		cloned.UnderlyingDropped = false
+		cloned.UnderlyingAmbiguous = false
+		used[finalName] = struct{}{}
+		out = append(out, cloned)
 	}
 
 	if opts.Sort {

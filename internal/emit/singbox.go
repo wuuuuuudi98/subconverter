@@ -105,6 +105,25 @@ func ExportSingBoxResolved(nodes []model.Proxy, rt ResolvedTemplate) (string, re
 	return out, rep, nil
 }
 
+func ExportSingBoxWithModules(nodes []model.Proxy, rt ResolvedTemplate, mods TemplateModules) (string, report.Report, error) {
+	if mods.IsEmpty() {
+		return ExportSingBoxResolved(nodes, rt)
+	}
+	if !rt.Valid() || rt.target != "singbox" {
+		resolved, ok := ResolveTemplateFor("singbox", rt.name)
+		if !ok {
+			return ExportSingBoxWithTemplate(nodes, rt.name)
+		}
+		rt = resolved
+	}
+	outbounds, endpoints, names, rep := buildSingBoxNodes(nodes)
+	raw, err := renderSingBoxTemplateRaw(rt.entry.raw, outbounds, endpoints, names)
+	if err != nil {
+		return "", rep, err
+	}
+	return applySingBoxModules(raw, mods, names, &rep), rep, nil
+}
+
 func ExportSingBoxWithTemplate(nodes []model.Proxy, templateName string) (string, report.Report, error) {
 	outbounds, endpoints, names, rep := buildSingBoxNodes(nodes)
 	norm, ok := NormalizeTemplateFor("singbox", templateName)
@@ -166,6 +185,14 @@ func ExportSingBoxList(nodes []model.Proxy) (string, report.Report, error) {
 }
 
 func renderSingBoxTemplate(raw string, outbounds, endpoints []map[string]any, names []string, rep *report.Report) (string, error) {
+	return renderSingBoxTemplateOpt(raw, outbounds, endpoints, names, rep, true)
+}
+
+func renderSingBoxTemplateRaw(raw string, outbounds, endpoints []map[string]any, names []string) (string, error) {
+	return renderSingBoxTemplateOpt(raw, outbounds, endpoints, names, nil, false)
+}
+
+func renderSingBoxTemplateOpt(raw string, outbounds, endpoints []map[string]any, names []string, rep *report.Report, sanitize bool) (string, error) {
 	var doc any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return "", fmt.Errorf("invalid singbox template JSON: %w", err)
@@ -206,7 +233,9 @@ func renderSingBoxTemplate(raw string, outbounds, endpoints []map[string]any, na
 		} else if arr, isArr := ep.([]any); isArr && len(arr) == 0 {
 			delete(m, "endpoints")
 		}
-		cleanSingBoxChains(m, rep)
+		if sanitize {
+			cleanSingBoxChains(m, rep)
+		}
 	}
 	data, err := json.MarshalIndent(expanded, "", "  ")
 	if err != nil {

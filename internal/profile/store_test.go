@@ -822,3 +822,112 @@ func TestReviewRound2StoreGenRevokeAndLargeStaticNodes(t *testing.T) {
 		t.Fatalf("persisted big static_nodes mismatch: err=%v len=%d want=%d", err, len(got.StaticNodes), len(bigDoc))
 	}
 }
+
+func TestProfileModulesAndNamedChainPersistence(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "profiles")
+	cfg := baseTestConfig()
+	s := newTestStore(t, dir, &cfg)
+	sp, _, err := s.CreateSpace("mod-space", false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	in := ProfileInput{
+		Name:        "modular-plan",
+		StaticNodes: "ss://YWVzLTEyOC1nY206cGFzcw@1.2.3.4:8388#HK-1\nss://YWVzLTEyOC1nY206cGFzcw@5.6.7.8:8388#US-1",
+		Target:      "mihomo",
+		Template:    "balanced",
+		Chains: []ChainRuleSpec{
+			{Name: "美国住宅链", Match: "US-1", Dialer: "HK-1"},
+		},
+		Modules: &ProfileModules{
+			DNS: "enable: true\nnameserver:\n  - 1.1.1.1\n",
+			Groups: []ProxyGroupSpec{
+				{Name: "CustomRelay", Type: "select", Members: []string{"HK-1"}},
+				{Name: "Main", Type: "url-test", Members: []string{"CustomRelay", "美国住宅链", "{{ALL_NODES}}", "DIRECT"}, URL: "http://www.gstatic.com/generate_204", Interval: 300, Tolerance: 50},
+			},
+			Rules: []RoutingRuleSpec{
+				{Type: "DOMAIN-SUFFIX", Value: "openai.com", Policy: "Main"},
+				{Type: "IP-CIDR", Value: "10.0.0.0/8", Policy: "DIRECT", NoResolve: true},
+				{Type: "MATCH", Policy: "Main"},
+			},
+		},
+	}
+	saved, err := s.CreateProfile(sp.OwnerID, in)
+	if err != nil {
+		t.Fatalf("CreateProfile with Modules failed: %v", err)
+	}
+	if saved.Modules == nil || len(saved.Modules.Groups) != 2 || len(saved.Modules.Rules) != 3 || saved.Chains[0].Name != "美国住宅链" {
+		t.Fatalf("saved Modules/Chain mismatch: %+v", saved)
+	}
+
+	// Mutating caller returned copy must not affect stored profile.
+	saved.Modules.Groups[0].Members[0] = "MUTATED"
+	got, err := s.GetProfile(sp.OwnerID, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Modules == nil || got.Modules.Groups[0].Members[0] != "HK-1" {
+		t.Fatalf("clone isolation failed on Modules.Groups: %+v", got.Modules)
+	}
+
+	// Reload from disk and verify full Modules + named chain round-trip.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s2 := newTestStore(t, dir, &cfg)
+	reloaded, err := s2.GetProfile(sp.OwnerID, saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Modules == nil || reloaded.Modules.DNS != strings.TrimSpace(in.Modules.DNS) ||
+		len(reloaded.Modules.Groups) != 2 || len(reloaded.Modules.Rules) != 3 ||
+		reloaded.Chains[0].Name != "美国住宅链" {
+		t.Fatalf("reloaded Modules/Chain mismatch: %+v", reloaded)
+	}
+
+	// Validation rejections for bad Modules & ChainRuleSpec.Name.
+	badInputs := []ProfileInput{
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{DNS: strings.Repeat("a", MaxDNSBytes+1)},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Groups: []ProxyGroupSpec{{Name: "", Type: "select", Members: []string{"HK-1"}}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Groups: []ProxyGroupSpec{{Name: "Empty", Type: "select", Members: nil}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Groups: []ProxyGroupSpec{{Name: "BadType", Type: "relay", Members: []string{"HK-1"}}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Rules: []RoutingRuleSpec{{Type: "DOMAIN", Value: "a.com", Policy: ""}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Rules: []RoutingRuleSpec{{Type: "", Value: "a.com", Policy: "DIRECT"}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Chains: []ChainRuleSpec{{Name: "bad\nname", Match: "US-1", Dialer: "HK-1"}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Groups: []ProxyGroupSpec{{Name: "Bad,Group", Type: "select", Members: []string{"HK-1"}}}},
+		},
+		{
+			StaticNodes: in.StaticNodes, Target: "mihomo",
+			Modules: &ProfileModules{Rules: []RoutingRuleSpec{{Type: "DOMAIN-SUFFIX", Value: "a.com,DIRECT", Policy: "Proxy"}}},
+		},
+	}
+	for i, bad := range badInputs {
+		if _, err := s2.CreateProfile(sp.OwnerID, bad); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("bad module input[%d]: want ErrInvalidInput, got %v", i, err)
+		}
+	}
+}

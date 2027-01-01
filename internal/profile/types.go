@@ -19,6 +19,10 @@ const (
 	MaxRenames          = 50
 	MaxChains           = 50
 	MaxFilters          = 50
+	MaxGroups           = 50
+	MaxGroupMembers     = 500
+	MaxRules            = 2000
+	MaxDNSBytes         = 32 << 10
 	MaxCacheBytes       = 4 << 20
 )
 
@@ -35,8 +39,31 @@ var (
 )
 
 type ChainRuleSpec struct {
+	Name   string `json:"name,omitempty"`
 	Match  string `json:"match"`
 	Dialer string `json:"dialer"`
+}
+
+type ProxyGroupSpec struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Members   []string `json:"members"`
+	URL       string   `json:"url,omitempty"`
+	Interval  int      `json:"interval,omitempty"`
+	Tolerance int      `json:"tolerance,omitempty"`
+}
+
+type RoutingRuleSpec struct {
+	Type      string `json:"type"`
+	Value     string `json:"value,omitempty"`
+	Policy    string `json:"policy"`
+	NoResolve bool   `json:"no_resolve,omitempty"`
+}
+
+type ProfileModules struct {
+	DNS    string            `json:"dns,omitempty"`
+	Groups []ProxyGroupSpec  `json:"groups,omitempty"`
+	Rules  []RoutingRuleSpec `json:"rules,omitempty"`
 }
 
 type ProfileOptions struct {
@@ -70,6 +97,7 @@ type Profile struct {
 	SkipFailed    bool            `json:"skip_failed,omitempty"`
 	Options       ProfileOptions  `json:"options"`
 	Chains        []ChainRuleSpec `json:"chains,omitempty"`
+	Modules       *ProfileModules `json:"modules,omitempty"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 	LastFetchedAt time.Time       `json:"last_fetched_at,omitempty"`
@@ -89,6 +117,7 @@ type ProfileInput struct {
 	SkipFailed  bool            `json:"skip_failed,omitempty"`
 	Options     ProfileOptions  `json:"options"`
 	Chains      []ChainRuleSpec `json:"chains,omitempty"`
+	Modules     *ProfileModules `json:"modules,omitempty"`
 }
 
 type ProfileSummary struct {

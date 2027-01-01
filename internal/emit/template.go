@@ -265,6 +265,14 @@ func renderMihomoTemplate(tmplName string, cands []model.Proxy, names []string, 
 }
 
 func renderMihomoCompiled(ct compiledTmpl, cands []model.Proxy, names []string, rep *report.Report) string {
+	rendered, hasChain := renderMihomoRaw(ct, cands, names)
+	if hasChain {
+		return sanitizeMihomoYAMLChains(rendered, rep)
+	}
+	return rendered
+}
+
+func renderMihomoRaw(ct compiledTmpl, cands []model.Proxy, names []string) (string, bool) {
 	autoNodes := names
 	if len(autoNodes) == 0 {
 		autoNodes = []string{"DIRECT"}
@@ -347,11 +355,7 @@ func renderMihomoCompiled(ct compiledTmpl, cands []model.Proxy, names []string, 
 			}
 		}
 	}
-	rendered := b.String()
-	if hasChain {
-		return sanitizeMihomoYAMLChains(rendered, rep)
-	}
-	return rendered
+	return b.String(), hasChain
 }
 
 func yamlDeref(n *yaml.Node) *yaml.Node {

@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -85,6 +86,22 @@ func ExportMihomoResolved(nodes []model.Proxy, rt ResolvedTemplate) (string, rep
 	cands, names, rep := buildMihomoNodes(nodes)
 	ct := rt.entry.compiled
 	return renderMihomoCompiled(ct, cands, names, &rep), rep, nil
+}
+
+func ExportMihomoWithModules(nodes []model.Proxy, rt ResolvedTemplate, mods TemplateModules) (string, report.Report, error) {
+	if mods.IsEmpty() {
+		return ExportMihomoResolved(nodes, rt)
+	}
+	if !rt.Valid() || rt.target != "mihomo" {
+		resolved, ok := ResolveTemplateFor("mihomo", rt.name)
+		if !ok {
+			return "", report.New(), fmt.Errorf("mihomo template %q not found", rt.name)
+		}
+		rt = resolved
+	}
+	cands, names, rep := buildMihomoNodes(nodes)
+	raw, _ := renderMihomoRaw(rt.entry.compiled, cands, names)
+	return applyMihomoModules(raw, mods, names, &rep), rep, nil
 }
 
 func mihomoNodeInvalid(n model.Proxy) string {

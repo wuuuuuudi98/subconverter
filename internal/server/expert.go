@@ -386,6 +386,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		SkipFailed:  req.SkipFailed,
 		Options:     req.Options,
 		Chains:      req.Chains,
+		Modules:     req.Modules,
 	}
 	if len(draft.URLs) == 0 && strings.TrimSpace(draft.StaticNodes) == "" {
 		writeExpertErr(w, http.StatusBadRequest, "at least one subscription URL or static node is required")
@@ -753,7 +754,15 @@ func convertParamsFromProfile(prof profile.Profile, ua string, overrides url.Val
 		if rerr != nil {
 			return convertParams{}, errors.New("invalid chain match regex")
 		}
-		p.Chains = append(p.Chains, filter.ChainRule{Match: re, Dialer: strings.TrimSpace(ch.Dialer)})
+		p.Chains = append(p.Chains, filter.ChainRule{
+			Name:     strings.TrimSpace(ch.Name),
+			Match:    re,
+			RawMatch: strings.TrimSpace(ch.Match),
+			Dialer:   strings.TrimSpace(ch.Dialer),
+		})
+	}
+	if prof.Modules != nil {
+		p.Modules = toEmitModules(prof.Modules)
 	}
 	p.Emoji = prof.Options.Emoji
 	p.SCV = prof.Options.SCV
@@ -783,6 +792,38 @@ func convertParamsFromProfile(prof profile.Profile, ua string, overrides url.Val
 		p.ResolvedTemplate = rt
 	}
 	return p, nil
+}
+
+func toEmitModules(pm *profile.ProfileModules) emit.TemplateModules {
+	if pm == nil {
+		return emit.TemplateModules{}
+	}
+	out := emit.TemplateModules{DNS: pm.DNS}
+	if len(pm.Groups) > 0 {
+		out.Groups = make([]emit.ModuleGroup, len(pm.Groups))
+		for i, g := range pm.Groups {
+			out.Groups[i] = emit.ModuleGroup{
+				Name:      g.Name,
+				Type:      g.Type,
+				Members:   append([]string(nil), g.Members...),
+				URL:       g.URL,
+				Interval:  g.Interval,
+				Tolerance: g.Tolerance,
+			}
+		}
+	}
+	if len(pm.Rules) > 0 {
+		out.Rules = make([]emit.ModuleRule, len(pm.Rules))
+		for i, r := range pm.Rules {
+			out.Rules[i] = emit.ModuleRule{
+				Type:      r.Type,
+				Value:     r.Value,
+				Policy:    r.Policy,
+				NoResolve: r.NoResolve,
+			}
+		}
+	}
+	return out
 }
 
 func cleanURLsList(urls []string) []string {

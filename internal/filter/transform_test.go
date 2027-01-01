@@ -170,6 +170,35 @@ func TestApplyWithOptionsOverridesChainsAndSort(t *testing.T) {
 	}
 }
 
+func TestApplyWithOptionsChainLiteralMetaAndPostEmojiDialerRemap(t *testing.T) {
+	// 1. Exact node name containing regex metacharacters ([IEPL], (1.5x), +GPT) must match via RawMatch.
+	rawLanding := "🇺🇸 美国 01 [IEPL] (1.5x) +GPT"
+	rawDialer := "🇭🇰 香港-01 (2x)"
+	nodes := []model.Proxy{trSS(rawDialer), trSS(rawLanding)}
+	out := ApplyWithOptions(nodes, TransformOptions{
+		Chains: []ChainRule{
+			{Match: regexp.MustCompile(rawLanding), RawMatch: rawLanding, Dialer: rawDialer},
+		},
+	})
+	if out[1].UnderlyingProxy != rawDialer {
+		t.Fatalf("literal node name with regex metacharacters failed to match chain: got %q want %q", out[1].UnderlyingProxy, rawDialer)
+	}
+
+	// 2. When Emoji/AppendType transform node names, pre-transform RawMatch and Dialer still resolve cleanly.
+	emojiOn := true
+	nodes2 := []model.Proxy{trSS("HK-Front"), trSS("US-Exit")}
+	out2 := ApplyWithOptions(nodes2, TransformOptions{
+		Emoji:      &emojiOn,
+		AppendType: true,
+		Chains: []ChainRule{
+			{Match: regexp.MustCompile(`^US-Exit$`), RawMatch: "US-Exit", Dialer: "HK-Front"},
+		},
+	})
+	if out2[1].UnderlyingProxy != out2[0].Name {
+		t.Fatalf("dialer was not remapped after Emoji+AppendType: got %q want %q", out2[1].UnderlyingProxy, out2[0].Name)
+	}
+}
+
 func TestApplyWithOptionsEmojiTrueUnmatchedFlagStripped(t *testing.T) {
 	emojiOn := true
 	in := []model.Proxy{trSS("🇨🇭 中转A"), trSS("🇭🇰 香港")}
@@ -368,5 +397,46 @@ func TestRenameOutputSizeCapped(t *testing.T) {
 				t.Fatalf("replacement for %q with %q = %q, want %q", pat, repl, got, want)
 			}
 		}
+	}
+}
+
+func TestApplyWithOptionsNamedChainClonesNewNode(t *testing.T) {
+	front := trSS("HK-Front")
+	landing := trSS("US-Landing [IEPL] (1.5x)")
+	emojiOn := true
+
+	out := ApplyWithOptions([]model.Proxy{front, landing}, TransformOptions{
+		Emoji:      &emojiOn,
+		AppendType: true,
+		Chains: []ChainRule{
+			// 1. Named chain clones landing node into a brand-new node, leaving original landing untouched.
+			{Name: "美国住宅-经香港", Match: regexp.MustCompile("US-Landing"), RawMatch: "US-Landing [IEPL] (1.5x)", Dialer: "HK-Front"},
+			// 2. Duplicate requested name must deduplicate rather than collide.
+			{Name: "美国住宅-经香港", Match: regexp.MustCompile("US-Landing"), RawMatch: "US-Landing [IEPL] (1.5x)", Dialer: "HK-Front"},
+			// 3. Multi-hop chain using the previously created chain node as dialer.
+			{Name: "二级跳板-美国", Match: regexp.MustCompile("US-Landing"), RawMatch: "US-Landing [IEPL] (1.5x)", Dialer: "美国住宅-经香港"},
+			// 4. Self-dialer named chain must be skipped (never emit self-loop).
+			{Name: "自环测试", Match: regexp.MustCompile("HK-Front"), RawMatch: "HK-Front", Dialer: "自环测试"},
+		},
+	})
+
+	if len(out) != 5 {
+		t.Fatalf("expected 5 nodes (2 original + 3 new named chains), got %d: %v", len(out), namesOf(out))
+	}
+	// Original front and landing nodes must remain untouched without UnderlyingProxy.
+	if out[0].UnderlyingProxy != "" || out[1].UnderlyingProxy != "" {
+		t.Fatalf("original nodes must remain untouched: out[0]=%+v out[1]=%+v", out[0], out[1])
+	}
+	// First named chain node must have remapped dialer pointing to post-Emoji+AppendType HK-Front name.
+	if out[2].Name != "美国住宅-经香港" || out[2].UnderlyingProxy != out[0].Name {
+		t.Fatalf("first named chain node mismatch: name=%q dialer=%q wantDialer=%q", out[2].Name, out[2].UnderlyingProxy, out[0].Name)
+	}
+	// Second named chain with same requested name must be deduplicated cleanly.
+	if out[3].Name == out[2].Name || !strings.HasPrefix(out[3].Name, "美国住宅-经香港") || out[3].UnderlyingProxy != out[0].Name {
+		t.Fatalf("duplicate named chain dedup mismatch: name=%q dialer=%q", out[3].Name, out[3].UnderlyingProxy)
+	}
+	// Third named chain chains onto the first named chain node.
+	if out[4].Name != "二级跳板-美国" || out[4].UnderlyingProxy != "美国住宅-经香港" {
+		t.Fatalf("multi-hop named chain mismatch: name=%q dialer=%q", out[4].Name, out[4].UnderlyingProxy)
 	}
 }

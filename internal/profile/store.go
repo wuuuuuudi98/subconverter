@@ -986,6 +986,10 @@ func applyInput(p *Profile, in ProfileInput, cfg config.Config) error {
 	}
 	chains := make([]ChainRuleSpec, len(in.Chains))
 	for i, c := range in.Chains {
+		cname := strings.TrimSpace(c.Name)
+		if len(cname) > maxNameBytes || strings.ContainsAny(cname, "\r\n\t") {
+			return ErrInvalidInput
+		}
 		if strings.TrimSpace(c.Match) == "" || len(c.Match) > maxPatternBytes {
 			return ErrInvalidInput
 		}
@@ -996,7 +1000,15 @@ func applyInput(p *Profile, in ProfileInput, cfg config.Config) error {
 		if dialer == "" || len(dialer) > 512 {
 			return ErrInvalidInput
 		}
-		chains[i] = ChainRuleSpec{Match: c.Match, Dialer: dialer}
+		chains[i] = ChainRuleSpec{Name: cname, Match: c.Match, Dialer: dialer}
+	}
+	var mods *ProfileModules
+	if in.Modules != nil {
+		cleaned, merr := cleanProfileModules(in.Modules)
+		if merr != nil {
+			return merr
+		}
+		mods = cleaned
 	}
 	if in.Interval < 0 || in.Interval > maxIntervalSec {
 		return ErrInvalidInput
@@ -1046,7 +1058,132 @@ func applyInput(p *Profile, in ProfileInput, cfg config.Config) error {
 		Rename:     append([]string(nil), in.Options.Rename...),
 	}
 	p.Chains = chains
+	p.Modules = mods
 	return nil
+}
+
+func cleanProfileModules(in *ProfileModules) (*ProfileModules, error) {
+	if in == nil {
+		return nil, nil
+	}
+	dns := strings.TrimSpace(in.DNS)
+	if len(dns) > MaxDNSBytes {
+		return nil, ErrInvalidInput
+	}
+	if len(in.Groups) > MaxGroups || len(in.Rules) > MaxRules {
+		return nil, ErrInvalidInput
+	}
+	var groups []ProxyGroupSpec
+	if len(in.Groups) > 0 {
+		groups = make([]ProxyGroupSpec, 0, len(in.Groups))
+		for _, g := range in.Groups {
+			name := strings.TrimSpace(g.Name)
+			if name == "" || len(name) > maxNameBytes || strings.ContainsAny(name, "\r\n,") {
+				return nil, ErrInvalidInput
+			}
+			gtype := strings.ToLower(strings.TrimSpace(g.Type))
+			if gtype == "" {
+				gtype = "select"
+			}
+			switch gtype {
+			case "select", "url-test", "fallback", "load-balance":
+			default:
+				return nil, ErrInvalidInput
+			}
+			if len(g.Members) > MaxGroupMembers {
+				return nil, ErrInvalidInput
+			}
+			members := make([]string, 0, len(g.Members))
+			for _, m := range g.Members {
+				ms := strings.TrimSpace(m)
+				if ms == "" {
+					continue
+				}
+				if len(ms) > maxNameBytes || strings.ContainsAny(ms, "\r\n") {
+					return nil, ErrInvalidInput
+				}
+				members = append(members, ms)
+			}
+			if len(members) == 0 {
+				return nil, ErrInvalidInput
+			}
+			testURL := strings.TrimSpace(g.URL)
+			if len(testURL) > 1024 || strings.ContainsAny(testURL, "\r\n") {
+				return nil, ErrInvalidInput
+			}
+			interval := g.Interval
+			if interval < 0 || interval > 86400 {
+				return nil, ErrInvalidInput
+			}
+			tol := g.Tolerance
+			if tol < 0 || tol > 60000 {
+				return nil, ErrInvalidInput
+			}
+			groups = append(groups, ProxyGroupSpec{
+				Name:      name,
+				Type:      gtype,
+				Members:   members,
+				URL:       testURL,
+				Interval:  interval,
+				Tolerance: tol,
+			})
+		}
+	}
+	var rules []RoutingRuleSpec
+	if len(in.Rules) > 0 {
+		rules = make([]RoutingRuleSpec, 0, len(in.Rules))
+		for _, r := range in.Rules {
+			rt := strings.ToUpper(strings.TrimSpace(r.Type))
+			val := strings.TrimSpace(r.Value)
+			pol := strings.TrimSpace(r.Policy)
+			if rt == "" || len(rt) > 64 || strings.ContainsAny(rt, "\r\n,") {
+				return nil, ErrInvalidInput
+			}
+			if len(val) > 2048 || strings.ContainsAny(val, "\r\n") {
+				return nil, ErrInvalidInput
+			}
+			switch rt {
+			case "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "IP-CIDR", "IP-CIDR6", "GEOIP", "RULE-SET":
+				if strings.ContainsRune(val, ',') {
+					return nil, ErrInvalidInput
+				}
+			}
+			if pol == "" || len(pol) > maxNameBytes || strings.ContainsAny(pol, "\r\n,") {
+				return nil, ErrInvalidInput
+			}
+			if rt != "MATCH" && rt != "FINAL" && val == "" {
+				return nil, ErrInvalidInput
+			}
+			rules = append(rules, RoutingRuleSpec{
+				Type:      rt,
+				Value:     val,
+				Policy:    pol,
+				NoResolve: r.NoResolve,
+			})
+		}
+	}
+	if dns == "" && len(groups) == 0 && len(rules) == 0 {
+		return nil, nil
+	}
+	return &ProfileModules{DNS: dns, Groups: groups, Rules: rules}, nil
+}
+
+func cloneModules(m *ProfileModules) *ProfileModules {
+	if m == nil {
+		return nil
+	}
+	out := &ProfileModules{DNS: m.DNS}
+	if len(m.Groups) > 0 {
+		out.Groups = make([]ProxyGroupSpec, len(m.Groups))
+		for i, g := range m.Groups {
+			out.Groups[i] = g
+			out.Groups[i].Members = append([]string(nil), g.Members...)
+		}
+	}
+	if len(m.Rules) > 0 {
+		out.Rules = append([]RoutingRuleSpec(nil), m.Rules...)
+	}
+	return out
 }
 
 func cloneBoolPtr(v *bool) *bool {
@@ -1061,6 +1198,7 @@ func cloneProfile(p Profile) Profile {
 	out := p
 	out.URLs = append([]string(nil), p.URLs...)
 	out.Chains = append([]ChainRuleSpec(nil), p.Chains...)
+	out.Modules = cloneModules(p.Modules)
 	out.Options = p.Options
 	out.Options.Emoji = cloneBoolPtr(p.Options.Emoji)
 	out.Options.SCV = cloneBoolPtr(p.Options.SCV)

@@ -1059,4 +1059,191 @@ func TestExpertReviewRound1Regressions(t *testing.T) {
 	if r := env.do(http.MethodPost, "/api/expert/profiles", bigSaveBody, hdr); r.Code != http.StatusOK {
 		t.Fatalf("big static_nodes save failed: %d %s", r.Code, r.Body.String())
 	}
+
+	// 7. Real-world node names with regex metacharacters ([IEPL], (1.5x)) + Emoji enabled must still write dialer-proxy
+	metaLanding := "US 01 [IEPL] (1.5x)"
+	metaDialer := "HK 01 (2x)"
+	emojiTrue := true
+	metaProf := expertCreateProfile(t, env, key, profile.ProfileInput{
+		Name:        "meta-chain-plan",
+		StaticNodes: ssLink(metaDialer, "") + "\n" + ssLink(metaLanding, "") + "\n",
+		Target:      "mihomo",
+		Options:     profile.ProfileOptions{Emoji: &emojiTrue},
+		Chains:      []profile.ChainRuleSpec{{Match: metaLanding, Dialer: metaDialer}},
+	}, http.StatusOK)
+	metaRec := env.do(http.MethodGet, "/p/"+metaProf.SubToken, nil, nil)
+	if metaRec.Code != http.StatusOK || !strings.Contains(metaRec.Body.String(), "dialer-proxy:") || !strings.Contains(metaRec.Body.String(), "HK 01 (2x)") {
+		t.Fatalf("metachar node name + emoji chain was not written into subscription: code=%d deg=%q\n%s",
+			metaRec.Code, metaRec.Header().Get("X-Degraded-Params"), metaRec.Body.String())
+	}
+}
+
+func TestTemplateModulesAPIAndModularExpertProfileE2E(t *testing.T) {
+	env, _ := expertNewEnv(t, "SUBCONVERTER_EXPERT_IP_RATE_LIMIT=false\n")
+
+	// 1. GET /api/templates/modules returns default DNS, Groups, and Rules for supported targets.
+	for _, q := range []string{
+		"/api/templates/modules?target=mihomo&name=balanced",
+		"/api/templates/modules?target=mihomo&name=region",
+		"/api/templates/modules?target=singbox&name=balanced",
+		"/api/templates/modules?target=surge&name=balanced",
+		"/api/templates/modules?target=loon&name=balanced",
+	} {
+		rec := env.do(http.MethodGet, q, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status=%d: %s", q, rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Target   string `json:"target"`
+			Template string `json:"template"`
+			DNS      string `json:"dns"`
+			Groups   []struct {
+				Name    string   `json:"name"`
+				Members []string `json:"members"`
+			} `json:"groups"`
+			Rules []struct {
+				Type   string `json:"type"`
+				Policy string `json:"policy"`
+			} `json:"rules"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode %s: %v", q, err)
+		}
+		if len(resp.Groups) == 0 || len(resp.Rules) == 0 {
+			t.Fatalf("%s returned empty groups=%d or rules=%d", q, len(resp.Groups), len(resp.Rules))
+		}
+	}
+	if bad := env.do(http.MethodGet, "/api/templates/modules?target=mihomo&name=nonexistent-tmpl", nil, nil); bad.Code != http.StatusNotFound {
+		t.Fatalf("nonexistent template expected 404, got %d", bad.Code)
+	}
+	if badTarget := env.do(http.MethodGet, "/api/templates/modules?target=unknownclient&name=balanced", nil, nil); badTarget.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported target expected 400, got %d", badTarget.Code)
+	}
+
+	// 2. End-to-end modular Expert Profile: upstream subscription + merged static node +
+	// named proxy chain (adds NEW node, keeps original untouched) + custom DNS + custom Groups
+	// (nesting another group + newly created chain node + {{ALL_NODES}}) + custom Rules targeting that group.
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, ssLink("HK-Sub-01", "")+"\n")
+	}))
+	defer upstream.Close()
+
+	key, _ := expertCreateSpace(t, env, "modular-e2e", http.StatusOK)
+	hdr := map[string]string{"X-Space-Key": key, "Content-Type": "application/json"}
+
+	profIn := profile.ProfileInput{
+		Name:        "modular-chain-plan",
+		URLs:        []string{upstream.URL},
+		StaticNodes: "trojan://pw@us.example.com:443?sni=us.example.com#US-Home",
+		Target:      "mihomo",
+		Template:    "balanced",
+		Chains: []profile.ChainRuleSpec{
+			{Name: "美国住宅-经香港", Match: "US-Home", Dialer: "HK-Sub-01"},
+		},
+		Modules: &profile.ProfileModules{
+			DNS: "enable: true\nnameserver:\n  - 223.5.5.5\n",
+			Groups: []profile.ProxyGroupSpec{
+				{Name: "RelayGroup", Type: "select", Members: []string{"HK-Sub-01"}},
+				{Name: "MyMain", Type: "select", Members: []string{"RelayGroup", "美国住宅-经香港", "{{ALL_NODES}}", "DIRECT"}},
+			},
+			Rules: []profile.RoutingRuleSpec{
+				{Type: "DOMAIN-SUFFIX", Value: "claude.ai", Policy: "MyMain"},
+				{Type: "MATCH", Policy: "MyMain"},
+			},
+		},
+	}
+
+	// Sync preview returns original 2 nodes + newly created named chain node = 3 nodes.
+	prevBody, _ := json.Marshal(profIn)
+	prevRec := env.do(http.MethodPost, "/api/expert/preview", prevBody, hdr)
+	if prevRec.Code != http.StatusOK {
+		t.Fatalf("modular preview status=%d: %s", prevRec.Code, prevRec.Body.String())
+	}
+	var prevOut struct {
+		Nodes []struct {
+			Name            string `json:"name"`
+			UnderlyingProxy string `json:"underlying_proxy"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(prevRec.Body.Bytes(), &prevOut); err != nil {
+		t.Fatal(err)
+	}
+	if len(prevOut.Nodes) != 3 {
+		t.Fatalf("expected 3 nodes (HK-Sub-01, US-Home untouched, 美国住宅-经香港 new), got %+v", prevOut.Nodes)
+	}
+
+	created := expertCreateProfile(t, env, key, profIn, http.StatusOK)
+
+	// Verify /p/<token> for Mihomo: original US-Home untouched, new 美国住宅-经香港 has dialer-proxy=HK-Sub-01,
+	// custom DNS/Groups/Rules applied.
+	mRec := env.do(http.MethodGet, "/p/"+created.SubToken+"?target=mihomo", nil, nil)
+	if mRec.Code != http.StatusOK {
+		t.Fatalf("/p mihomo status=%d: %s", mRec.Code, mRec.Body.String())
+	}
+	mDoc := parseMihomoDoc(t, mRec.Body.String())
+	if len(mDoc.Proxies) != 3 {
+		t.Fatalf("mihomo expected 3 proxies, got %d", len(mDoc.Proxies))
+	}
+	origUS := findProxyMap(mDoc.Proxies, "US-Home")
+	chainUS := findProxyMap(mDoc.Proxies, "美国住宅-经香港")
+	if origUS == nil || origUS["dialer-proxy"] != nil {
+		t.Fatalf("original US-Home must remain untouched without dialer-proxy: %+v", origUS)
+	}
+	if chainUS == nil || chainUS["dialer-proxy"] != "HK-Sub-01" {
+		t.Fatalf("new chain node 美国住宅-经香港 missing dialer-proxy=HK-Sub-01: %+v", chainUS)
+	}
+	if !strings.Contains(mRec.Body.String(), "DOMAIN-SUFFIX,claude.ai,MyMain") || !strings.Contains(mRec.Body.String(), "223.5.5.5") {
+		t.Fatalf("mihomo missing custom rules or DNS:\n%s", mRec.Body.String())
+	}
+	foundMain := false
+	for _, g := range mDoc.Groups {
+		if g["name"] == "MyMain" {
+			foundMain = true
+			members, _ := g["proxies"].([]any)
+			for _, want := range []string{"RelayGroup", "美国住宅-经香港", "HK-Sub-01", "US-Home", "DIRECT"} {
+				if !hasMember(members, want) {
+					t.Fatalf("MyMain missing expected member %q: %v", want, members)
+				}
+			}
+		}
+	}
+	if !foundMain {
+		t.Fatalf("mihomo output missing custom MyMain group:\n%s", mRec.Body.String())
+	}
+
+	// Verify /p/<token>?target=singbox also renders custom groups, rules, and new chain node as valid JSON.
+	sbRec := env.do(http.MethodGet, "/p/"+created.SubToken+"?target=singbox", nil, nil)
+	if sbRec.Code != http.StatusOK || !json.Valid(sbRec.Body.Bytes()) {
+		t.Fatalf("/p singbox failed: code=%d body=%s", sbRec.Code, sbRec.Body.String())
+	}
+	if !strings.Contains(sbRec.Body.String(), "美国住宅-经香港") || !strings.Contains(sbRec.Body.String(), "claude.ai") || !strings.Contains(sbRec.Body.String(), `"MyMain"`) {
+		t.Fatalf("singbox missing modular chain/group/rule:\n%s", sbRec.Body.String())
+	}
+
+	// Verify /p/<token>?target=surge also renders custom groups, rules, and new chain node.
+	sgRec := env.do(http.MethodGet, "/p/"+created.SubToken+"?target=surge", nil, nil)
+	if sgRec.Code != http.StatusOK {
+		t.Fatalf("/p surge failed: code=%d body=%s", sgRec.Code, sgRec.Body.String())
+	}
+	if !strings.Contains(sgRec.Body.String(), "美国住宅-经香港 = ") || !strings.Contains(sgRec.Body.String(), "underlying-proxy=HK-Sub-01") || !strings.Contains(sgRec.Body.String(), "DOMAIN-SUFFIX,claude.ai,MyMain") {
+		t.Fatalf("surge missing modular chain/group/rule:\n%s", sgRec.Body.String())
+	}
+
+	// 3. Partial override: profile with nil/empty Modules.DNS & Modules.Groups falls back to template defaults.
+	partialProf := expertCreateProfile(t, env, key, profile.ProfileInput{
+		Name:        "partial-mod-plan",
+		StaticNodes: ssLink("HK-Sub-01", ""),
+		Target:      "mihomo",
+		Template:    "balanced",
+		Modules: &profile.ProfileModules{
+			Rules: []profile.RoutingRuleSpec{
+				{Type: "DOMAIN-SUFFIX", Value: "custom.example", Policy: "Proxy"},
+				{Type: "MATCH", Policy: "Proxy"},
+			},
+		},
+	}, http.StatusOK)
+	pRec := env.do(http.MethodGet, "/p/"+partialProf.SubToken, nil, nil)
+	if pRec.Code != http.StatusOK || !strings.Contains(pRec.Body.String(), "name: Proxy") || !strings.Contains(pRec.Body.String(), "DOMAIN-SUFFIX,custom.example,Proxy") {
+		t.Fatalf("partial module fallback failed: code=%d\n%s", pRec.Code, pRec.Body.String())
+	}
 }
