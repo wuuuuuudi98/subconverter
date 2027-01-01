@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>subconverter · Admin 管理后台</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script>
 (function () {
   var saved = null;
@@ -17,153 +17,329 @@
 <style>
 :root {
   color-scheme: light;
-  --bg: #f4f6f9; --surface: #ffffff; --surface-subtle: #f8fafc; --surface-hover: #f1f5f9; --border: #e2e8f0; --border-strong: #cbd5e1;
-  --text: #0f172a; --text-secondary: #334155; --muted: #526071; --accent: #2563eb; --accent-hover: #1d4ed8; --accent-soft: #eff6ff; --accent-border: #bfdbfe; --on-accent: #ffffff;
-  --success: #15803d; --success-soft: #f0fdf4; --success-border: #bbf7d0; --warn: #b45309; --warn-soft: #fffbeb; --warn-border: #fde68a;
-  --danger: #dc2626; --danger-soft: #fef2f2; --danger-border: #fecaca; --code-bg: #0f172a; --code-fg: #e2e8f0;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04); --shadow-md: 0 10px 32px rgba(15, 23, 42, 0.08); --radius: 12px; --radius-sm: 8px;
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --surface-hover: #eef2f6;
+  --border: #dce3ec;
+  --border-strong: #94a3b8;
+  --text: #0f172a;
+  --text-secondary: #334155;
+  --muted: #475569;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-text: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --success-soft: #f0fdf4;
+  --success-border: #bbf7d0;
+  --warn: #92400e;
+  --warn-soft: #fffbeb;
+  --warn-border: #fde68a;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-input: #dc2626;
+  --code-bg: #0f172a;
+  --code-fg: #e2e8f0;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.16);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-lg: 10px;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --control-h: 36px;
+  --control-h-sm: 32px;
+  --page-max: 1280px;
+  --topbar-h: 52px;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1120; --surface: #111827; --surface-subtle: #162032; --surface-hover: #1e293b; --border: #243044; --border-strong: #3b4b63;
-  --text: #f1f5f9; --text-secondary: #cbd5e1; --muted: #94a3b8; --accent: #3b82f6; --accent-hover: #2563eb; --accent-soft: #172554; --accent-border: #1e40af;
-  --success: #4ade80; --success-soft: #052e16; --success-border: #166534; --warn: #fbbf24; --warn-soft: #451a03; --warn-border: #92400e;
-  --danger: #f87171; --danger-soft: #450a0a; --danger-border: #991b1b; --code-bg: #0b1120; --code-fg: #e2e8f0;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25); --shadow-md: 0 14px 40px rgba(0, 0, 0, 0.45);
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-subtle: #162032;
+  --surface-hover: #1e293b;
+  --border: #243044;
+  --border-strong: #475569;
+  --text: #f8fafc;
+  --text-secondary: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-text: #93c5fd;
+  --accent-soft: #172554;
+  --accent-border: #1e40af;
+  --on-accent: #ffffff;
+  --success: #86efac;
+  --success-soft: #052e16;
+  --success-border: #166534;
+  --warn: #fcd34d;
+  --warn-soft: #3a2608;
+  --warn-border: #854d0e;
+  --danger: #fca5a5;
+  --danger-soft: #3f1212;
+  --danger-border: #7f1d1d;
+  --danger-input: #ef4444;
+  --code-bg: #080d18;
+  --code-fg: #e2e8f0;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 * { box-sizing: border-box; }
-html { font-size: 16px; -webkit-text-size-adjust: 100%; }
-body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.55; min-height: 100vh; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
-button:disabled { cursor: not-allowed; opacity: 0.6; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); font-weight: 500; font-size: 0.88rem; text-decoration: none; transition: background-color 0.15s ease, border-color 0.15s ease; }
-.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); text-decoration: none; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; max-width: 100%; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+input, select, textarea, button { scroll-margin-top: 84px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary);
+  font-weight: 600; font-size: 0.84rem; text-decoration: none; white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--muted); color: var(--text); text-decoration: none; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
 .btn-danger-outline { border-color: var(--danger-border); color: var(--danger); background: var(--surface); }
-.btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); } .btn-sm { min-height: 34px; padding: 5px 11px; font-size: 0.82rem; }
-.btn-block { width: 100%; min-height: 44px; font-size: 0.95rem; }
-.topbar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
-.topbar-inner { max-width: 1240px; margin: 0 auto; padding: 11px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-mark { width: 32px; height: 32px; border-radius: 8px; background: #2563eb; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
-.brand-title { font-weight: 700; font-size: 1.02rem; }
-.brand-badge { font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); margin-left: 6px; vertical-align: middle; }
-.session-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); } .session-meta strong { color: var(--text); font-weight: 600; }
-.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .container { max-width: 1240px; margin: 0 auto; padding: 22px 20px 48px; }
-.login-wrap { min-height: calc(100vh - 140px); display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-.login-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-md); padding: 28px 28px 24px; }
-.login-icon { width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
-.login-card h1 { margin: 0 0 20px; font-size: 1.35rem; letter-spacing: -0.01em; }
-.field-label { display: block; font-weight: 600; font-size: 0.86rem; margin-bottom: 6px; color: var(--text-secondary); } .field { margin-bottom: 16px; }
-input[type="text"], input[type="password"], input[type="number"], select, textarea { width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 0.9rem; line-height: 1.45; }
+.btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-hover); border-color: transparent; color: var(--text); }
+.btn-sm { min-height: var(--control-h-sm); padding: 0 10px; font-size: 0.8rem; }
+.btn-block { width: 100%; min-height: 40px; font-size: 0.9rem; }
+
+/* Unified App Shell Topbar */
+.topbar { position: sticky; top: 0; z-index: 40; background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar-inner { max-width: var(--page-max); margin: 0 auto; min-height: var(--topbar-h); padding: var(--space-2) var(--space-5); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.brand-mark { width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.brand-title { font-weight: 700; font-size: 1rem; letter-spacing: -0.02em; }
+.brand-badge { font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); margin-left: 6px; vertical-align: middle; }
+.session-meta { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.session-meta strong { color: var(--text); font-weight: 600; }
+.topbar-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.topbar-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+/* Container & Login */
+.container { max-width: var(--page-max); margin: 0 auto; padding: var(--space-5) var(--space-5) var(--space-6); }
+.login-wrap { min-height: calc(100vh - 80px); display: flex; align-items: center; justify-content: center; padding: var(--space-5) var(--space-4); }
+.login-card { width: 100%; max-width: 396px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: var(--space-6); }
+.login-icon { width: 38px; height: 38px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; margin-bottom: var(--space-3); }
+.login-card h1 { margin: 0 0 var(--space-4); font-size: 1.2rem; letter-spacing: -0.01em; }
+
+/* Inputs */
+.field { margin-bottom: var(--space-4); min-width: 0; }
+.field:last-child { margin-bottom: 0; }
+.field-label { display: block; font-weight: 600; font-size: 0.82rem; margin-bottom: 6px; color: var(--text-secondary); }
+input[type="text"], input[type="password"], input[type="number"], select, textarea {
+  width: 100%; min-width: 0; background: var(--surface-subtle); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  padding: 6px 10px; font-size: 0.88rem; line-height: 1.45; transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+input[type="text"], input[type="password"], input[type="number"], select { height: var(--control-h); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-border); }
 input[readonly] { color: var(--muted); }
-.tpl-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 18px; align-items: start; }
-.tpl-list { border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: 540px; overflow-y: auto; background: var(--surface-subtle); }
-.tpl-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: none; border-bottom: 1px solid var(--border); background: transparent; text-align: left; border-radius: 0; }
-.tpl-item:last-child { border-bottom: none; }
-.tpl-item:hover { background: var(--surface-hover); }
-.tpl-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.tpl-item-name { font-family: var(--font-mono); font-size: 0.85rem; word-break: break-all; min-width: 0; }
-.tpl-item-badges { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
-.badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
-.tpl-editor { min-width: 0; }
-.tpl-editor textarea { font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.55; min-height: 420px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto; }
-.ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
-.ph-tag { font-family: var(--font-mono); font-size: 0.76rem; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent); cursor: pointer; min-height: 28px; }
-.ph-tag:hover { border-color: var(--accent); }
-.tpl-meta-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.alert { display: none; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; word-break: break-word; } .alert.visible { display: block; }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: var(--space-4); overflow-x: auto; scrollbar-width: thin; }
+.tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 8px 14px; font-size: 0.88rem; font-weight: 500; color: var(--muted); white-space: nowrap; min-height: 40px; margin-bottom: -1px; }
+.tab:hover { color: var(--text); background: var(--surface-hover); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.tab[aria-selected="true"] { color: var(--accent-text); border-bottom-color: var(--accent-text); font-weight: 600; }
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); margin-bottom: var(--space-4); min-width: 0; }
+.card:last-child { margin-bottom: 0; }
+.card-danger { border-color: var(--danger-border); }
+.card-danger .card-head { background: var(--danger-soft); border-bottom-color: var(--danger-border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.card-danger .card-title { color: var(--danger); }
+.card-head { padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; min-height: 46px; }
+.card-title { font-size: 0.94rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.card-sub { font-size: 0.78rem; color: var(--muted); margin: 2px 0 0; }
+.card-body { padding: var(--space-4) var(--space-5); min-width: 0; }
+
+/* Alerts */
+.alert { display: none; padding: 10px var(--space-3); border-radius: var(--radius); font-size: 0.84rem; margin-bottom: var(--space-3); word-break: break-word; }
+.alert.visible { display: block; }
 .alert-error { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); }
 .alert-success { background: var(--success-soft); border: 1px solid var(--success-border); color: var(--success); }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto; scrollbar-width: thin; }
-.tab { background: transparent; border: none; border-bottom: 2px solid transparent; padding: 10px 16px; font-size: 0.92rem; font-weight: 500; color: var(--muted); white-space: nowrap; min-height: 44px; margin-bottom: -1px; }
-.tab:hover { color: var(--text); background: var(--surface-hover); border-radius: 8px 8px 0 0; }
-.tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); margin-bottom: 18px; }
-.card-head { padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.card-title { font-size: 0.98rem; font-weight: 600; margin: 0; } .card-sub { font-size: 0.8rem; color: var(--muted); margin: 2px 0 0; } .card-body { padding: 18px 20px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-.kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 16px; box-shadow: var(--shadow-sm); min-width: 0; }
-.kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
-.kpi-value { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; word-break: break-word; }
-.kpi-detail { font-size: 0.76rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
-.kpi-card.ok .kpi-value { color: var(--success); } .kpi-card.warn .kpi-value { color: var(--warn); } .kpi-card.err .kpi-value { color: var(--danger); }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .three-bars { display: grid; gap: 14px; }
-.bar-row-head { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 6px; }
-.bar-track { height: 8px; background: var(--surface-hover); border-radius: 999px; overflow: hidden; }
-.bar-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.25s ease; }
-.bar-row:nth-child(3n+2) .bar-fill { background: var(--success); } .bar-row:nth-child(3n) .bar-fill { background: var(--warn); } .table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.76rem; padding: 9px 10px; background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
-td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--text-secondary); vertical-align: top; }
-tr:last-child td { border-bottom: none; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono { font-family: var(--font-mono); }
-.key-cell { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text); word-break: break-all; } .empty-cell { color: var(--muted); text-align: center; padding: 22px 10px; }
-.def-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.def-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
-.def-term { font-size: 0.75rem; color: var(--muted); margin-bottom: 3px; font-family: var(--font-mono); }
-.def-val { font-size: 0.88rem; font-weight: 500; word-break: break-all; font-family: var(--font-mono); }
-.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.badge-ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
-.badge-off { background: var(--surface-hover); color: var(--muted); border: 1px solid var(--border-strong); }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-subtle); cursor: pointer; }
-.switch-text strong { display: block; font-size: 0.88rem; color: var(--text); font-weight: 600; }
-.switch-row input { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
-.form-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-.log-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.log-toolbar label { font-size: 0.82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.log-toolbar select { width: auto; min-width: 96px; padding: 6px 10px; font-size: 0.84rem; min-height: 36px; }
-.log-check { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; }
-.log-check input { accent-color: var(--accent); width: 15px; height: 15px; }
-.log-list { font-family: var(--font-mono); font-size: 0.8rem; background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius-sm); max-height: 640px; overflow: auto; }
-.log-row { padding: 8px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.13); display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; line-height: 1.5; }
-.log-row:last-child { border-bottom: none; }
-.log-time { color: #94a3b8; white-space: nowrap; font-size: 0.76rem; padding-top: 1px; }
-.log-level { font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; min-width: 48px; text-align: center; letter-spacing: 0.03em; flex-shrink: 0; }
-.lvl-debug { background: #334155; color: #e2e8f0; } .lvl-info { background: rgba(59, 130, 246, 0.24); color: #93c5fd; } .lvl-warn { background: rgba(245, 158, 11, 0.24); color: #fcd34d; } .lvl-error { background: rgba(239, 68, 68, 0.26); color: #fca5a5; } .lvl-other { background: #475569; color: #f8fafc; }
-.log-msg { color: #f1f5f9; font-weight: 500; word-break: break-word; min-width: 0; flex: 1 1 260px; }
-.log-fields { width: 100%; display: flex; flex-wrap: wrap; gap: 5px 12px; padding-left: 0; color: #cbd5e1; font-size: 0.76rem; }
-.log-kv { word-break: break-all; } .log-k { color: #7dd3fc; } .log-plain { color: #cbd5e1; word-break: break-all; white-space: pre-wrap; }
-.log-empty { padding: 28px 16px; text-align: center; color: #94a3b8; } .muted { color: var(--muted); font-size: 0.82rem; }
-@media (max-width: 960px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two-col { grid-template-columns: 1fr; } .def-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tpl-grid { grid-template-columns: 1fr; } .tpl-list { max-height: 280px; }
-}
-@media (max-width: 600px) {
-  .container { padding: 16px 12px 36px; } .topbar-inner { padding: 10px 12px; } .session-meta { gap: 8px; width: 100%; }
-  .card-head, .card-body { padding-left: 14px; padding-right: 14px; } .form-grid, .def-grid { grid-template-columns: 1fr; }
-  .kpi-grid { gap: 10px; } .kpi-card { padding: 12px; } .kpi-value { font-size: 1.3rem; } .btn { min-height: 42px; } .login-card { padding: 22px 20px 20px; }
-}
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
+/* Overview KPIs (Compact, Neutral Zero) */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-sm); min-width: 0; }
+.kpi-label { font-size: 0.76rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.kpi-value { font-size: 1.32rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.25; color: var(--text); word-break: break-word; }
+.kpi-detail { font-size: 0.74rem; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; word-break: break-word; }
+.kpi-card.is-ok .kpi-value { color: var(--success); }
+.kpi-card.is-warn .kpi-value { color: var(--warn); }
+.kpi-card.is-err .kpi-value { color: var(--danger); }
+
+/* Compact Target Client Distribution Grid */
+.target-dist-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px var(--space-5); }
+.bar-row { min-width: 0; }
+.bar-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); font-size: 0.82rem; margin-bottom: 4px; }
+.bar-name { color: var(--text-secondary); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-val { font-variant-numeric: tabular-nums; font-size: 0.8rem; font-weight: 600; color: var(--text); white-space: nowrap; }
+.bar-val.is-zero { color: var(--muted); font-weight: 500; }
+.bar-track { height: 5px; background: var(--surface-hover); border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.2s ease; }
+
+/* Tables */
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); }
+.two-col > .card { margin-bottom: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.74rem; padding: 8px 12px; background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--text-secondary); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+.key-cell { font-family: var(--font-mono); font-size: 0.8rem; color: var(--text); word-break: break-all; }
+.empty-cell { color: var(--muted); text-align: center; padding: 18px 10px; font-size: 0.82rem; }
+
+/* Compact Read-only Definition List */
+.kv-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--space-5); margin: 0; }
+.kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding: 7px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.kv-row dt { font-size: 0.76rem; font-family: var(--font-mono); color: var(--muted); margin: 0; flex-shrink: 0; }
+.kv-row dd { font-size: 0.82rem; font-family: var(--font-mono); font-weight: 500; color: var(--text); margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+
+/* Badges */
+.badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.badge-ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.badge-off { background: var(--surface-subtle); color: var(--muted); border: 1px solid var(--border); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+
+/* Forms & Switches (aligned to exact --control-h) */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: end; }
+.form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: end; }
+.switch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
+.switch-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  height: var(--control-h); padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-subtle); cursor: pointer; min-width: 0;
+}
+.switch-row:hover { border-color: var(--accent); }
+.switch-text { min-width: 0; }
+.switch-text strong { display: block; font-size: 0.84rem; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switch-row input { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; margin: 0; }
+.inline-form-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: end; }
+.issue-form-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) auto; gap: var(--space-3); align-items: end; }
+.form-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-4); }
+.section-sep { border: 0; border-top: 1px solid var(--border); margin: var(--space-4) 0; }
+
+/* Templates */
+.tpl-grid { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.tpl-list { border: 1px solid var(--border); border-radius: var(--radius); max-height: 520px; overflow-y: auto; background: var(--surface-subtle); }
+.tpl-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 8px 10px; border: none; border-bottom: 1px solid var(--border); background: transparent; text-align: left; border-radius: 0; min-height: 38px; }
+.tpl-item:last-child { border-bottom: none; }
+.tpl-item:hover { background: var(--surface-hover); }
+.tpl-item.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.tpl-item-name { font-family: var(--font-mono); font-size: 0.83rem; word-break: break-all; min-width: 0; }
+.tpl-item-badges { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
+.tpl-editor { min-width: 0; }
+.tpl-editor textarea { font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.5; min-height: 380px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto; }
+.ph-row { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 var(--space-3); }
+.ph-tag { font-family: var(--font-mono); font-size: 0.74rem; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent-text); cursor: pointer; min-height: 28px; }
+.ph-tag:hover { border-color: var(--accent); }
+.tpl-meta-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+
+/* Logs */
+.log-toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.log-toolbar label { font-size: 0.8rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.log-toolbar select { width: auto; min-width: 92px; height: var(--control-h-sm); padding: 2px 8px; font-size: 0.82rem; }
+.log-check { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; color: var(--text-secondary); cursor: pointer; min-height: var(--control-h-sm); }
+.log-check input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.log-list { font-family: var(--font-mono); font-size: 0.79rem; background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius); max-height: 580px; overflow: auto; }
+.log-row { padding: 7px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; line-height: 1.45; }
+.log-row:last-child { border-bottom: none; }
+.log-time { color: #94a3b8; white-space: nowrap; font-size: 0.75rem; padding-top: 1px; }
+.log-level { font-size: 0.69rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; min-width: 46px; text-align: center; letter-spacing: 0.03em; flex-shrink: 0; }
+.lvl-debug { background: #334155; color: #e2e8f0; }
+.lvl-info { background: rgba(59, 130, 246, 0.24); color: #93c5fd; }
+.lvl-warn { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
+.lvl-error { background: rgba(239, 68, 68, 0.26); color: #fca5a5; }
+.lvl-other { background: #475569; color: #f8fafc; }
+.log-msg { color: #f1f5f9; font-weight: 500; word-break: break-word; min-width: 0; flex: 1 1 240px; }
+.log-fields { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; color: #cbd5e1; font-size: 0.75rem; }
+.log-kv { word-break: break-all; }
+.log-k { color: #7dd3fc; }
+.log-plain { color: #cbd5e1; word-break: break-all; white-space: pre-wrap; }
+.log-empty { padding: 24px 16px; text-align: center; color: #94a3b8; }
+.muted { color: var(--muted); font-size: 0.8rem; }
+
+@media (max-width: 1024px) {
+  .kv-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .switch-grid, .form-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .target-dist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .tpl-grid { grid-template-columns: minmax(0, 1fr); }
+  .tpl-list { max-height: 240px; }
+}
+@media (max-width: 640px) {
+  :root { --control-h: 44px; --control-h-sm: 38px; }
+  .topbar { position: static; }
+  .container { padding: var(--space-3) var(--space-3) var(--space-6); }
+  .topbar-inner { padding: var(--space-2) var(--space-3); }
+  .session-meta { gap: var(--space-2); width: 100%; }
+  .topbar-sep { display: none; }
+  .card-head, .card-body { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .form-grid, .form-grid-3, .switch-grid, .kv-list, .inline-form-row, .issue-form-row { grid-template-columns: minmax(0, 1fr); }
+  .target-dist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--space-3); }
+  .kpi-grid { gap: var(--space-2); }
+  .kpi-card { padding: 10px var(--space-3); }
+  .kpi-value { font-size: 1.18rem; }
+  .tab { min-height: 44px; padding: 8px 12px; }
+  .tpl-item { min-height: 44px; }
+  .ph-tag { min-height: 36px; padding: 4px 10px; }
+  .log-toolbar select { height: var(--control-h); }
+  .login-card { padding: var(--space-5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 32 32" fill="none"><path d="M9 12h13l-3.5-3.5M23 20H10l3.5 3.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div><span class="brand-title">subconverter</span><span class="brand-badge">Admin</span></div>
     </div>
-    <div class="session-meta" id="sessionMeta" hidden><span>用户：<strong id="metaUser">-</strong></span><span>会话过期：<strong id="metaExpires">-</strong></span></div>
+    <div class="session-meta" id="sessionMeta" hidden><span>用户 <strong id="metaUser">-</strong></span><span>过期 <strong id="metaExpires">-</strong></span></div>
     <div class="topbar-actions" id="topbarActions">
-      <a class="btn btn-sm" href="/">返回转换页</a>
+      <a class="btn btn-sm btn-ghost" href="/">返回转换页</a>
       <button type="button" class="btn btn-sm" id="refreshBtn" hidden>手动刷新</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="themeBtn" aria-label="切换深浅色主题" aria-pressed="false" title="切换深浅色主题">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="themeLabel">深色</span>
+      </button>
+      <span class="topbar-sep" id="logoutSep" hidden aria-hidden="true"></span>
       <button type="button" class="btn btn-sm btn-danger-outline" id="logoutBtn" hidden>退出登录</button>
     </div>
   </div>
 </header>
+
 <div class="login-wrap" id="loginView" hidden>
   <form class="login-card" id="loginForm" novalidate>
-    <div class="login-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2"/></svg></div>
+    <div class="login-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2"/></svg></div>
     <h1>登录管理后台</h1>
     <div class="alert alert-error" id="loginError" role="alert"></div>
     <div class="field"><label class="field-label" for="usernameInput">用户名</label><input type="text" id="usernameInput" name="username" placeholder="请输入用户名" autocomplete="username" required spellcheck="false"></div>
@@ -171,11 +347,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     <button type="submit" class="btn btn-primary btn-block" id="loginBtn">登录</button>
   </form>
 </div>
+
 <main class="container" id="dashView" hidden>
   <div class="alert alert-success" id="pathOnceBanner" role="status">
     <div>后台路径首次登录提示（仅显示这一次，请手动保存，之后只能通过手动输入该路径进入后台）：</div>
-    <div class="form-actions" style="margin-top:8px;"><code id="pathOnceValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button><button type="button" class="btn btn-sm" id="dismissPathOnceBtn">知道了</button></div>
+    <div class="form-actions" style="margin-top:8px;"><code class="mono" id="pathOnceValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button><button type="button" class="btn btn-sm" id="dismissPathOnceBtn">知道了</button></div>
   </div>
+
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
     <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
     <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
@@ -183,112 +361,128 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     <button type="button" class="tab" role="tab" id="tab-templates" aria-controls="panel-templates" aria-selected="false" data-tab="templates" tabindex="-1">模板管理</button>
     <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">运行日志</button>
   </nav>
+
   <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
     <div class="alert alert-error" id="overviewError" role="alert"></div>
     <div class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">运行时长</div><div class="kpi-value" id="kpiUptime">-</div><div class="kpi-detail" id="kpiUptimeDetail">-</div></div>
       <div class="kpi-card"><div class="kpi-label">总请求</div><div class="kpi-value" id="kpiTotalReq">-</div><div class="kpi-detail" id="kpiMethodDetail">-</div></div>
-      <div class="kpi-card ok"><div class="kpi-label">HTTP 2xx</div><div class="kpi-value" id="kpi2xx">-</div><div class="kpi-detail" id="kpi2xxRate">-</div></div>
-      <div class="kpi-card warn"><div class="kpi-label">HTTP 4xx</div><div class="kpi-value" id="kpi4xx">-</div></div>
-      <div class="kpi-card err"><div class="kpi-label">HTTP 5xx</div><div class="kpi-value" id="kpi5xx">-</div></div>
-      <div class="kpi-card ok"><div class="kpi-label">导出节点</div><div class="kpi-value" id="kpiExported">-</div></div>
-      <div class="kpi-card warn"><div class="kpi-label">跳过节点</div><div class="kpi-value" id="kpiSkipped">-</div></div>
+      <div class="kpi-card" id="kpi2xxCard"><div class="kpi-label">HTTP 2xx</div><div class="kpi-value" id="kpi2xx">-</div><div class="kpi-detail" id="kpi2xxRate">-</div></div>
+      <div class="kpi-card" id="kpi4xxCard"><div class="kpi-label">HTTP 4xx</div><div class="kpi-value" id="kpi4xx">-</div></div>
+      <div class="kpi-card" id="kpi5xxCard"><div class="kpi-label">HTTP 5xx</div><div class="kpi-value" id="kpi5xx">-</div></div>
+      <div class="kpi-card" id="kpiExportedCard"><div class="kpi-label">导出节点</div><div class="kpi-value" id="kpiExported">-</div></div>
+      <div class="kpi-card" id="kpiSkippedCard"><div class="kpi-label">跳过节点</div><div class="kpi-value" id="kpiSkipped">-</div></div>
       <div class="kpi-card"><div class="kpi-label">降级参数</div><div class="kpi-value" id="kpiDegraded">-</div></div>
     </div>
     <div class="card">
-      <div class="card-head"><div><h2 class="card-title">目标客户端分布</h2><p class="card-sub" id="targetDistSub">-</p></div></div>
-      <div class="card-body three-bars" id="targetDistBars"></div>
+      <div class="card-head"><h2 class="card-title">目标客户端分布</h2><span class="muted" id="targetDistSub">-</span></div>
+      <div class="card-body"><div class="target-dist-grid" id="targetDistBars"></div></div>
     </div>
     <div class="two-col">
       <div class="card"><div class="card-head"><h2 class="card-title">跳过原因分布</h2><span class="muted" id="skippedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="skippedReasonsBody"></tbody></table></div></div>
       <div class="card"><div class="card-head"><h2 class="card-title">降级原因分布</h2><span class="muted" id="degradedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="degradedReasonsBody"></tbody></table></div></div>
     </div>
   </section>
+
   <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
     <div class="alert" id="configFeedback" role="status"></div>
-    <div class="card">
-      <div class="card-head"><h2 class="card-title">启动配置</h2><span class="badge badge-off" id="envBadge">未加载</span></div>
-      <div class="card-body"><div class="def-grid" id="readonlyGrid">
-        <div class="def-item"><div class="def-term">env_file</div><div class="def-val" id="roEnvFile">-</div></div>
-        <div class="def-item"><div class="def-term">last_reloaded_at</div><div class="def-val" id="roLastReloaded">-</div></div>
-        <div class="def-item"><div class="def-term">addr</div><div class="def-val" id="roAddr">-</div></div>
-        <div class="def-item"><div class="def-term">log_dir</div><div class="def-val" id="roLogDir">-</div></div>
-        <div class="def-item"><div class="def-term">template_dir</div><div class="def-val" id="roTemplateDir">-</div></div>
-        <div class="def-item"><div class="def-term">profile_dir</div><div class="def-val" id="roProfileDir">-</div></div>
-        <div class="def-item"><div class="def-term">default_template</div><div class="def-val" id="roDefaultTemplate">-</div></div>
-        <div class="def-item"><div class="def-term">admin_enabled</div><div class="def-val" id="roAdminEnabled">-</div></div>
-        <div class="def-item"><div class="def-term">admin_path</div><div class="def-val" id="roAdminPath">-</div></div>
-        <div class="def-item"><div class="def-term">admin_user</div><div class="def-val" id="roAdminUser">-</div></div>
-        <div class="def-item"><div class="def-term">admin_session_ttl</div><div class="def-val" id="roSessionTtl">-</div></div>
-      </div></div>
-    </div>
     <div class="card">
       <div class="card-head"><h2 class="card-title">运行策略</h2></div>
       <div class="card-body"><form id="configForm" novalidate>
         <div class="form-grid">
           <div><label class="field-label" for="cfgLogLevel">日志级别</label><select id="cfgLogLevel"><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></select></div>
-          <div><div class="field-label">允许 GET 拉取</div><label class="switch-row" for="cfgAllowGet"><div class="switch-text"><strong id="allowGetText">开启</strong></div><input type="checkbox" id="cfgAllowGet"></label></div>
+          <div><span class="field-label">允许 GET 拉取</span><label class="switch-row" for="cfgAllowGet"><div class="switch-text"><strong id="allowGetText">开启</strong></div><input type="checkbox" id="cfgAllowGet" aria-label="允许 GET 拉取"></label></div>
           <div><label class="field-label" for="cfgMaxBody">最大请求体积 (MB)</label><input type="number" id="cfgMaxBody" min="1" max="100" step="1" required></div>
           <div><label class="field-label" for="cfgFetchTimeout">上游拉取超时 (秒)</label><input type="number" id="cfgFetchTimeout" min="1" max="120" step="1" required></div>
         </div>
         <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveConfigBtn">保存策略</button><button type="button" class="btn" id="reloadEnvBtn">重新加载 .env</button></div>
       </form></div>
     </div>
+
     <div class="card">
-      <div class="card-head"><h2 class="card-title">后台入口与凭证</h2></div>
+      <div class="card-head"><h2 class="card-title">后台入口路径</h2></div>
       <div class="card-body">
         <form id="adminPathForm" novalidate>
-          <div class="field"><label class="field-label" for="adminPathInput">修改后台路径（立即生效，并尝试写入 .env 固定）</label><input type="text" id="adminPathInput" placeholder="/例如 my-secret-entry" required spellcheck="false" autocomplete="off"></div>
-          <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button></div>
+          <label class="field-label" for="adminPathInput">自定义入口路径（立即生效，并尝试写入 .env 固定）</label>
+          <div class="inline-form-row">
+            <input type="text" id="adminPathInput" class="mono" placeholder="/例如 my-secret-entry" required spellcheck="false" autocomplete="off">
+            <button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button>
+          </div>
         </form>
-        <hr style="border:0;border-top:1px solid var(--border);margin:18px 0;">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2 class="card-title">启动配置（只读）</h2><span class="badge badge-off" id="envBadge">未加载</span></div>
+      <div class="card-body">
+        <dl class="kv-list" id="readonlyGrid">
+          <div class="kv-row"><dt>env_file</dt><dd id="roEnvFile">-</dd></div>
+          <div class="kv-row"><dt>last_reloaded_at</dt><dd id="roLastReloaded">-</dd></div>
+          <div class="kv-row"><dt>addr</dt><dd id="roAddr">-</dd></div>
+          <div class="kv-row"><dt>log_dir</dt><dd id="roLogDir">-</dd></div>
+          <div class="kv-row"><dt>template_dir</dt><dd id="roTemplateDir">-</dd></div>
+          <div class="kv-row"><dt>profile_dir</dt><dd id="roProfileDir">-</dd></div>
+          <div class="kv-row"><dt>default_template</dt><dd id="roDefaultTemplate">-</dd></div>
+          <div class="kv-row"><dt>admin_enabled</dt><dd id="roAdminEnabled">-</dd></div>
+          <div class="kv-row"><dt>admin_path</dt><dd id="roAdminPath">-</dd></div>
+          <div class="kv-row"><dt>admin_user</dt><dd id="roAdminUser">-</dd></div>
+          <div class="kv-row"><dt>admin_session_ttl</dt><dd id="roSessionTtl">-</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="card card-danger">
+      <div class="card-head"><h2 class="card-title">危险操作</h2></div>
+      <div class="card-body">
         <p class="muted" style="margin:0 0 12px;">后台密码仅保存在内存中且不可回查。重置后旧密码与当前所有会话立即失效，新密码仅显示这一次。</p>
         <button type="button" class="btn btn-danger-outline" id="resetPasswordBtn">重置后台密码</button>
-        <div class="alert alert-success" id="resetPassBox" role="status" style="margin-top:14px;">
+        <div class="alert alert-success" id="resetPassBox" role="status" style="margin-top:12px;margin-bottom:0;">
           <div>新后台密码（仅此一次显示，关闭后不再出现，请立即复制保存）：</div>
-          <div class="form-actions" style="margin-top:8px;"><code id="resetPassValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button></div>
+          <div class="form-actions" style="margin-top:8px;"><code class="mono" id="resetPassValue" style="user-select:all;"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button></div>
         </div>
       </div>
     </div>
   </section>
+
   <section id="panel-expert" role="tabpanel" aria-labelledby="tab-expert" hidden>
     <div class="alert" id="expertFeedback" role="status"></div>
     <div class="card">
       <div class="card-head"><h2 class="card-title">权限与治理开关</h2><span class="badge badge-off" id="expertCapBadge">未加载</span></div>
       <div class="card-body"><form id="expertConfigForm" novalidate>
-        <div class="form-grid" style="margin-bottom:16px;">
+        <div class="switch-grid">
           <label class="switch-row" for="cfgExpertEnabled"><div class="switch-text"><strong>专家模式总开关</strong></div><input type="checkbox" id="cfgExpertEnabled"></label>
-          <label class="switch-row" for="cfgExpertSelfRegister"><div class="switch-text"><strong>允许普通用户自助领取口令</strong></div><input type="checkbox" id="cfgExpertSelfRegister"></label>
+          <label class="switch-row" for="cfgExpertSelfRegister"><div class="switch-text"><strong>允许用户自助领口令</strong></div><input type="checkbox" id="cfgExpertSelfRegister"></label>
           <label class="switch-row" for="cfgExpertIPRateLimit"><div class="switch-text"><strong>按 IP 限流开关</strong></div><input type="checkbox" id="cfgExpertIPRateLimit"></label>
-          <label class="switch-row" for="cfgExpertAllowStaticNodes"><div class="switch-text"><strong>允许保存静态节点文档</strong></div><input type="checkbox" id="cfgExpertAllowStaticNodes"></label>
-          <label class="switch-row" for="cfgExpertExpireEnabled"><div class="switch-text"><strong>僵尸空间自动清理开关</strong></div><input type="checkbox" id="cfgExpertExpireEnabled"></label>
+          <label class="switch-row" for="cfgExpertAllowStaticNodes"><div class="switch-text"><strong>允许保存静态节点</strong></div><input type="checkbox" id="cfgExpertAllowStaticNodes"></label>
+          <label class="switch-row" for="cfgExpertExpireEnabled"><div class="switch-text"><strong>僵尸空间自动清理</strong></div><input type="checkbox" id="cfgExpertExpireEnabled"></label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid-3">
           <div><label class="field-label" for="cfgExpertMaxProfiles">单空间方案上限</label><input type="number" id="cfgExpertMaxProfiles" min="1" max="100" step="1" required></div>
           <div><label class="field-label" for="cfgExpertMaxSpaces">全局空间总数上限</label><input type="number" id="cfgExpertMaxSpaces" min="1" max="10000" step="1" required></div>
           <div><label class="field-label" for="cfgExpertExpireDays">僵尸空间清理天数</label><input type="number" id="cfgExpertExpireDays" min="1" max="3650" step="1" required></div>
           <div><label class="field-label" for="cfgExpertCacheMode">缓存模式</label><select id="cfgExpertCacheMode"><option value="memory" selected>仅内存</option><option value="disk">磁盘缓存</option><option value="off">关闭</option></select></div>
-          <div><label class="field-label" for="cfgExpertCacheTtl">缓存有效期秒数</label><input type="number" id="cfgExpertCacheTtl" min="30" max="86400" step="1" required></div>
+          <div><label class="field-label" for="cfgExpertCacheTtl">缓存有效期（秒）</label><input type="number" id="cfgExpertCacheTtl" min="30" max="86400" step="1" required></div>
         </div>
         <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveExpertConfigBtn">保存权限配置</button></div>
       </form></div>
     </div>
+
     <div class="card">
       <div class="card-head">
         <div><h2 class="card-title">空间治理列表</h2><p class="card-sub" id="spaceSummary">尚未加载</p></div>
-        <div class="topbar-actions"><button type="button" class="btn btn-sm" id="reloadSpacesBtn">刷新列表</button><button type="button" class="btn btn-sm" id="cleanupSpacesBtn">清理僵尸空间</button></div>
+        <div class="topbar-actions"><button type="button" class="btn btn-sm" id="reloadSpacesBtn">刷新列表</button><button type="button" class="btn btn-sm btn-danger-outline" id="cleanupSpacesBtn">清理僵尸空间</button></div>
       </div>
       <div class="card-body">
         <div class="alert alert-success" id="issuedKeyBanner" role="status">
           <div>新签发的口令仅完整显示这一次，请立即复制保存：</div>
-          <div class="form-actions" style="margin-top:8px;"><code id="issuedKeyValue" style="user-select:all;word-break:break-all;"></code><button type="button" class="btn btn-sm" id="copyIssuedKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-primary" id="dismissIssuedKeyBtn">关闭</button></div>
+          <div class="form-actions" style="margin-top:8px;"><code class="mono" id="issuedKeyValue" style="user-select:all;word-break:break-all;"></code><button type="button" class="btn btn-sm" id="copyIssuedKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-primary" id="dismissIssuedKeyBtn">关闭</button></div>
         </div>
         <form id="issueSpaceForm" novalidate>
-          <div class="form-grid">
+          <div class="issue-form-row">
             <div><label class="field-label" for="issueNoteInput">备注</label><input type="text" id="issueNoteInput" placeholder="选填备注" maxlength="120" autocomplete="off" spellcheck="false"></div>
             <div><label class="field-label" for="issueQuotaInput">单空间配额</label><input type="number" id="issueQuotaInput" min="1" max="100" step="1" placeholder="默认配额"></div>
+            <button type="submit" class="btn btn-primary" id="issueSpaceBtn">签发口令</button>
           </div>
-          <div class="form-actions" style="margin-top:12px;"><button type="submit" class="btn btn-primary" id="issueSpaceBtn">签发口令</button></div>
         </form>
         <div class="table-wrap" style="margin-top:16px;">
           <table><thead><tr><th>空间标识</th><th>备注</th><th>来源</th><th>方案数</th><th>最后活跃时间</th><th>操作</th></tr></thead><tbody id="spacesTableBody"></tbody></table>
@@ -296,12 +490,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
       </div>
     </div>
   </section>
+
   <section id="panel-templates" role="tabpanel" aria-labelledby="tab-templates" hidden>
     <div class="alert" id="tplFeedback" role="status"></div>
     <div class="card">
       <div class="card-head">
         <div class="log-toolbar">
-          <select id="tplTargetSelect" aria-label="客户端" style="width:auto;min-width:150px;">
+          <select id="tplTargetSelect" aria-label="客户端" style="width:auto;min-width:144px;">
             <option value="mihomo" selected>mihomo</option><option value="singbox">sing-box</option><option value="surge">surge</option>
             <option value="loon">loon</option><option value="quanx">quanx</option><option value="surfboard">surfboard</option>
           </select>
@@ -327,6 +522,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
       </div>
     </div>
   </section>
+
   <section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
     <div class="card">
       <div class="card-head">
@@ -349,7 +545,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   var loginError = document.getElementById('loginError'), usernameInput = document.getElementById('usernameInput');
   var passwordInput = document.getElementById('passwordInput'), sessionMeta = document.getElementById('sessionMeta');
   var metaUser = document.getElementById('metaUser'), metaExpires = document.getElementById('metaExpires');
-  var refreshBtn = document.getElementById('refreshBtn'), logoutBtn = document.getElementById('logoutBtn');
+  var refreshBtn = document.getElementById('refreshBtn'), logoutBtn = document.getElementById('logoutBtn'), logoutSep = document.getElementById('logoutSep');
+  var themeBtn = document.getElementById('themeBtn'), themeLabel = document.getElementById('themeLabel');
   var currentTab = 'overview', authEpoch = 0, currentConfig = null, logTimer = null, overviewTimer = null; var tabKeys = ['overview', 'config', 'expert', 'templates', 'logs'];
   var expertConfigDirty = false;
   var tplItems = [], tplDefaultName = '', tplSelectedName = null, tplLoadedTarget = '', tplCreating = false, tplLoading = false, tplReqSeq = 0, tplListSeq = 0, targetBarRefs = [];
@@ -362,6 +559,20 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   function el(tag, className, text) {
     var node = document.createElement(tag); if (className) node.className = className;
     if (text !== undefined && text !== null) node.textContent = String(text); return node; }
+  function initTheme() {
+    function syncLabel() {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      themeBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      themeLabel.textContent = dark ? '浅色' : '深色';
+    }
+    syncLabel();
+    themeBtn.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('subconverter-theme', next); } catch (e) {}
+      syncLabel();
+    });
+  }
   function fmtNum(n) {
     if (n === undefined || n === null || n === '' || Number.isNaN(Number(n))) return '0'; return Number(n).toLocaleString('zh-CN'); }
   function fmtTime(value) {
@@ -399,14 +610,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
     if (overviewTimer) { clearInterval(overviewTimer); overviewTimer = null; }
   }
   function setLoggedOut(message) {
-    authEpoch++; stopTimers(); dashView.hidden = true; sessionMeta.hidden = true; refreshBtn.hidden = true; logoutBtn.hidden = true;
+    authEpoch++; stopTimers(); dashView.hidden = true; sessionMeta.hidden = true; refreshBtn.hidden = true; logoutBtn.hidden = true; logoutSep.hidden = true;
     loginView.hidden = false; passwordInput.value = ''; setBanner('pathOnceBanner', false, 'pathOnceValue', ''); setBanner('resetPassBox', false, 'resetPassValue', '');
     setBanner('issuedKeyBanner', false, 'issuedKeyValue', ''); expertConfigDirty = false;
     if (message) showAlert(loginError, message, 'error'); else hideAlert(loginError);
     setTimeout(function () { passwordInput.focus(); }, 50);
   }
   function setLoggedIn(info) {
-    loginView.hidden = true; dashView.hidden = false; sessionMeta.hidden = false; refreshBtn.hidden = false; logoutBtn.hidden = false;
+    loginView.hidden = true; dashView.hidden = false; sessionMeta.hidden = false; refreshBtn.hidden = false; logoutBtn.hidden = false; logoutSep.hidden = false;
     hideAlert(loginError); metaUser.textContent = (info && info.user) || usernameInput.value || 'admin';
     metaExpires.textContent = (info && info.expires_at) ? fmtTime(info.expires_at) : '—'; applyTab(getInitialTab(), true); }
   function getInitialTab() {
@@ -486,18 +697,35 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
       var row = el('tr'); row.appendChild(el('td', 'key-cell', item.key)); row.appendChild(el('td', 'num', fmtNum(item.val)));
       row.appendChild(el('td', 'num', total > 0 ? (item.val * 100 / total).toFixed(1) + '%' : '—')); frag.appendChild(row); });
     tbody.appendChild(frag); }
+  function setKpiTone(cardId, toneClass, active) {
+    var card = $(cardId);
+    if (!card) return;
+    card.classList.remove('is-ok', 'is-warn', 'is-err');
+    if (active && toneClass) card.classList.add(toneClass);
+  }
   function renderOverview(data) {
-    var m = (data && data.metrics) || {}, total = Number(m.total_requests) || 0, ok = Number(m.status_2xx) || 0; $('kpiUptime').textContent = fmtDuration(m.uptime_seconds);
-    $('kpiUptimeDetail').textContent = '启动于 ' + fmtTime(m.started_at) + (m.go_version ? ' · ' + m.go_version : ''); $('kpiTotalReq').textContent = fmtNum(total);
+    var m = (data && data.metrics) || {}, total = Number(m.total_requests) || 0, ok = Number(m.status_2xx) || 0;
+    var s4 = Number(m.status_4xx) || 0, s5 = Number(m.status_5xx) || 0, exported = Number(m.exported_nodes) || 0, skipped = Number(m.skipped_nodes) || 0;
+    $('kpiUptime').textContent = fmtDuration(m.uptime_seconds);
+    $('kpiUptimeDetail').textContent = '启动于 ' + fmtTime(m.started_at) + (m.go_version ? ' · ' + m.go_version : '');
+    $('kpiTotalReq').textContent = fmtNum(total);
     $('kpiMethodDetail').textContent = 'POST ' + fmtNum(m.post_requests) + ' · GET ' + fmtNum(m.get_requests) + ' · HEAD ' + fmtNum(m.head_requests);
     $('kpi2xx').textContent = fmtNum(ok); $('kpi2xxRate').textContent = '占总请求 ' + (total ? (ok * 100 / total).toFixed(1) : '0.0') + '%';
-    $('kpi4xx').textContent = fmtNum(m.status_4xx); $('kpi5xx').textContent = fmtNum(m.status_5xx);
-    $('kpiExported').textContent = fmtNum(m.exported_nodes); $('kpiSkipped').textContent = fmtNum(m.skipped_nodes); $('kpiDegraded').textContent = fmtNum(m.degraded_params);
-    var tSum = TARGET_BAR_DEFS.reduce(function (sum, def) { return sum + (Number(m[def[0]]) || 0); }, 0); $('targetDistSub').textContent = '共 ' + fmtNum(tSum) + ' 次';
+    $('kpi4xx').textContent = fmtNum(s4); $('kpi5xx').textContent = fmtNum(s5);
+    $('kpiExported').textContent = fmtNum(exported); $('kpiSkipped').textContent = fmtNum(skipped); $('kpiDegraded').textContent = fmtNum(m.degraded_params);
+    setKpiTone('kpi2xxCard', 'is-ok', ok > 0);
+    setKpiTone('kpi4xxCard', 'is-warn', s4 > 0);
+    setKpiTone('kpi5xxCard', 'is-err', s5 > 0);
+    setKpiTone('kpiExportedCard', 'is-ok', exported > 0);
+    setKpiTone('kpiSkippedCard', 'is-warn', skipped > 0);
+    var tSum = TARGET_BAR_DEFS.reduce(function (sum, def) { return sum + (Number(m[def[0]]) || 0); }, 0);
+    $('targetDistSub').textContent = '共 ' + fmtNum(tSum) + ' 次';
     targetBarRefs.forEach(function (ref) {
       var val = Number(m[ref.key]) || 0;
       ref.labelEl.textContent = fmtNum(val) + (tSum ? ' (' + (val * 100 / tSum).toFixed(1) + '%)' : '');
-      ref.fillEl.style.width = (tSum ? val * 100 / tSum : 0) + '%'; }); renderReasonTable($('skippedReasonsBody'), $('skippedTotalLabel'), m.skipped_reasons);
+      ref.labelEl.classList.toggle('is-zero', val === 0);
+      ref.fillEl.style.width = (tSum ? val * 100 / tSum : 0) + '%'; });
+    renderReasonTable($('skippedReasonsBody'), $('skippedTotalLabel'), m.skipped_reasons);
     renderReasonTable($('degradedReasonsBody'), $('degradedTotalLabel'), m.degraded_reasons);
     if (data && data.config) renderConfig(data.config); }
   async function loadOverview(silent) {
@@ -659,7 +887,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   function initTargetBars() {
     var wrap = $('targetDistBars');
     TARGET_BAR_DEFS.forEach(function (def) {
-      var row = el('div', 'bar-row'), head = el('div', 'bar-row-head'), label = el('span', '', def[1]), strong = el('strong', '', '0');
+      var row = el('div', 'bar-row'), head = el('div', 'bar-row-head'), label = el('span', 'bar-name', def[1]), strong = el('span', 'bar-val is-zero', '0');
       var track = el('div', 'bar-track'), fill = el('div', 'bar-fill');
       fill.style.width = '0%'; head.appendChild(label); head.appendChild(strong); track.appendChild(fill);
       row.appendChild(head); row.appendChild(track); wrap.appendChild(row);
@@ -943,6 +1171,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } .mono 
   $('reloadSpacesBtn').addEventListener('click', function () { loadExpertSpaces(); });
   $('copyIssuedKeyBtn').addEventListener('click', function () { copyToClipboard($('issuedKeyValue').textContent, this, '复制口令'); });
   $('dismissIssuedKeyBtn').addEventListener('click', function () { setBanner('issuedKeyBanner', false, 'issuedKeyValue', ''); });
+  initTheme();
   initTargetBars();
   checkSession(); })(); </script>
 </body>
