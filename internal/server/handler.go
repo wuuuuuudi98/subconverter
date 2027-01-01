@@ -37,6 +37,7 @@ func NewRouter(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *me
 	})
 	convert := func(w http.ResponseWriter, r *http.Request) { handleConvert(w, r, cfgMgr, logMgr, metricsStore) }
 	mux.HandleFunc("/api/convert", convert)
+	mux.HandleFunc("/api/templates", serveTemplatesMeta)
 	mux.HandleFunc("/sub", convert)
 	mux.HandleFunc("/", serveIndex)
 	if !cfgMgr.Snapshot().AdminEnabled {
@@ -66,6 +67,24 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(indexHTML)
+	}
+}
+
+func serveTemplatesMeta(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeConvertError(w, r, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	targets := make(map[string][]emit.TemplateInfo)
+	for _, k := range emit.TemplateTargets() {
+		targets[k] = emit.ListTemplates(k)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_ = json.NewEncoder(w).Encode(map[string]any{"default": emit.DefaultTemplateName(), "targets": targets})
 	}
 }
 
@@ -165,7 +184,7 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 	var out string
 	var err error
 	managed := ""
-	if p.Target == model.TargetSurge && r.Method != http.MethodPost && !p.List && p.IntervalSec > 0 {
+	if (p.Target == model.TargetSurge || p.Target == model.TargetSurfboard) && r.Method != http.MethodPost && !p.List && p.IntervalSec > 0 {
 		scheme := "http"
 		if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
 			scheme = "https"
@@ -177,7 +196,7 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 		if p.List {
 			out, st.rep, err = emit.ExportMihomoList(st.nodes)
 		} else {
-			out, st.rep, err = emit.ExportMihomoWithTemplate(st.nodes, p.Template)
+			out, st.rep, err = emit.ExportMihomoResolved(st.nodes, p.ResolvedTemplate)
 		}
 		if err != nil {
 			return writeConvertError(w, r, http.StatusInternalServerError, "failed to export mihomo configuration")
@@ -186,8 +205,37 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 		if p.List {
 			out, st.rep = emit.ExportSurgeList(st.nodes, p.Ver)
 		} else {
-			out, st.rep = emit.ExportSurgeWithTemplate(st.nodes, p.Ver, managed, p.Template)
+			out, st.rep = emit.ExportSurgeResolved(st.nodes, p.Ver, managed, p.ResolvedTemplate)
 		}
+	case model.TargetLoon:
+		if p.List {
+			out, st.rep = emit.ExportLoonList(st.nodes)
+		} else {
+			out, st.rep = emit.ExportLoonResolved(st.nodes, managed, p.ResolvedTemplate)
+		}
+	case model.TargetQuanX:
+		if p.List {
+			out, st.rep = emit.ExportQuanXList(st.nodes)
+		} else {
+			out, st.rep = emit.ExportQuanXResolved(st.nodes, managed, p.ResolvedTemplate)
+		}
+	case model.TargetSurfboard:
+		if p.List {
+			out, st.rep = emit.ExportSurfboardList(st.nodes)
+		} else {
+			out, st.rep = emit.ExportSurfboardResolved(st.nodes, managed, p.ResolvedTemplate)
+		}
+	case model.TargetSingBox:
+		if p.List {
+			out, st.rep, err = emit.ExportSingBoxList(st.nodes)
+		} else {
+			out, st.rep, err = emit.ExportSingBoxResolved(st.nodes, p.ResolvedTemplate)
+		}
+		if err != nil {
+			return writeConvertError(w, r, http.StatusInternalServerError, "failed to export sing-box configuration")
+		}
+	case model.TargetShadowrocket:
+		out, st.rep = emit.ExportShadowrocket(st.nodes, p.List, p.Filename)
 	case model.TargetMixed:
 		out, st.rep = emit.ExportMixed(st.nodes, p.List)
 	}
@@ -196,11 +244,14 @@ func writeExport(w http.ResponseWriter, r *http.Request, st *convRun) int {
 	}
 	h := w.Header()
 	setHeaderMap(h, map[string]string{"X-Converted-Nodes": strconv.Itoa(st.rep.ExportedNodes), "X-Skipped-Nodes": strconv.Itoa(st.rep.SkippedNodes), "X-Degraded-Params": strconv.Itoa(st.rep.DegradedParams), "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8"})
-	if p.Target == model.TargetMihomo {
+	switch p.Target {
+	case model.TargetMihomo:
 		h.Set("Content-Type", "text/yaml; charset=utf-8")
-		if r.Method != http.MethodPost && p.IntervalSec > 0 {
-			h.Set("profile-update-interval", strconv.Itoa(max(1, (p.IntervalSec+3599)/3600)))
-		}
+	case model.TargetSingBox:
+		h.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	if (p.Target == model.TargetMihomo || p.Target == model.TargetShadowrocket || p.Target == model.TargetSingBox || p.Target == model.TargetLoon) && r.Method != http.MethodPost && p.IntervalSec > 0 {
+		h.Set("profile-update-interval", strconv.Itoa(max(1, (p.IntervalSec+3599)/3600)))
 	}
 	if p.Filename != "" {
 		h.Set("Content-Disposition", contentDisposition(p.Filename))

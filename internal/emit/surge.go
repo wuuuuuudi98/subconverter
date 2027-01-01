@@ -169,12 +169,20 @@ func ExportSurgeList(nodes []model.Proxy, ver model.SurgeVer) (string, report.Re
 }
 
 func ExportSurge(nodes []model.Proxy, ver model.SurgeVer, managedLine string) (string, report.Report) {
-	return ExportSurgeWithTemplate(nodes, ver, managedLine, DefaultTemplate)
+	return ExportSurgeWithTemplate(nodes, ver, managedLine, EffectiveDefaultTemplateFor("surge"))
 }
 
 func ExportSurgeWithTemplate(nodes []model.Proxy, ver model.SurgeVer, managedLine, templateName string) (string, report.Report) {
 	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), false)
 	return renderSurgeTemplate(templateName, nb, managedLine), rep
+}
+
+func ExportSurgeResolved(nodes []model.Proxy, ver model.SurgeVer, managedLine string, rt ResolvedTemplate) (string, report.Report) {
+	if !rt.Valid() || rt.target != "surge" {
+		return ExportSurgeWithTemplate(nodes, ver, managedLine, rt.name)
+	}
+	nb, rep := buildSurgeNodes(nodes, surgePolicyFor(ver), false)
+	return renderSurgeCompiled(rt.entry.compiled, nb, managedLine), rep
 }
 
 func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
@@ -277,7 +285,7 @@ func buildSurgeNode(p surgePolicy, n model.Proxy) (surgeNodeResult, string) {
 			return res, reason
 		}
 		res.args = make([]string, 0, 12)
-		res.raw("snell", server, portStr).param("psk", cfg.PSK).raw("version=" + strconv.Itoa(ver)).optParam("obfs", obfs)
+		res.raw("snell", server, portStr).param("psk", cfg.PSK).raw("version="+strconv.Itoa(ver)).optParam("obfs", obfs)
 		if obfs != "" {
 			res.optParam("obfs-host", cfg.ObfsHost)
 		}
@@ -499,7 +507,7 @@ func (s *sArgs) appendShadowTLS(st *model.ShadowTLSConfig, fallbackSNI string) b
 	if ver == 3 && strings.TrimSpace(sni) == "" {
 		return false
 	}
-	s.raw("shadow-tls-version=" + strconv.Itoa(ver)).optParam("shadow-tls-password", st.Password)
+	s.raw("shadow-tls-version="+strconv.Itoa(ver)).optParam("shadow-tls-password", st.Password)
 	if ver == 3 {
 		s.param("shadow-tls-sni", sni)
 	}

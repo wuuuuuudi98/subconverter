@@ -9,9 +9,14 @@ import (
 type Target string
 
 const (
-	TargetMihomo Target = "mihomo"
-	TargetSurge  Target = "surge"
-	TargetMixed  Target = "mixed"
+	TargetMihomo       Target = "mihomo"
+	TargetSurge        Target = "surge"
+	TargetMixed        Target = "mixed"
+	TargetLoon         Target = "loon"
+	TargetQuanX        Target = "quanx"
+	TargetShadowrocket Target = "shadowrocket"
+	TargetSingBox      Target = "singbox"
+	TargetSurfboard    Target = "surfboard"
 )
 
 type SurgeVer int

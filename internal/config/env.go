@@ -24,6 +24,8 @@ const DefaultAdminEnabled = true
 const DefaultAdminPath = "/admin"
 const DefaultAdminUser = "admin"
 const DefaultAdminSessionTTL = 12 * time.Hour
+const DefaultTemplateDir = "./templates"
+const DefaultTemplateName = "balanced"
 
 type Config struct {
 	EnvFile           string        `json:"env_file"`
@@ -31,6 +33,8 @@ type Config struct {
 	Addr              string        `json:"addr"`
 	LogDir            string        `json:"log_dir"`
 	LogLevel          string        `json:"log_level"`
+	TemplateDir       string        `json:"template_dir"`
+	DefaultTemplate   string        `json:"default_template"`
 	AllowGetFetch     bool          `json:"allow_get_fetch"`
 	AllowPrivateFetch bool          `json:"allow_private_fetch"`
 	MaxBodyMB         int           `json:"max_body_mb"`
@@ -50,7 +54,7 @@ type RuntimePatch struct {
 	FetchTimeoutSec *int    `json:"fetch_timeout_sec,omitempty"`
 }
 
-type Overrides struct{ EnvFile, Addr, LogDir, LogLevel string }
+type Overrides struct{ EnvFile, Addr, LogDir, LogLevel, TemplateDir string }
 
 type Manager struct {
 	mu                  sync.RWMutex
@@ -164,6 +168,9 @@ func (m *Manager) commitLocked(next Config) (Config, error) {
 	return next, nil
 }
 func (m *Manager) ReloadEnv() (Config, error) {
+	return m.ReloadEnvWithHooks(nil, nil)
+}
+func (m *Manager) ReloadEnvWithHooks(prepare func(Config) error, commit func()) (Config, error) {
 	m.envWriteMu.Lock()
 	defer m.envWriteMu.Unlock()
 	m.mu.RLock()
@@ -176,8 +183,30 @@ func (m *Manager) ReloadEnv() (Config, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	prev := m.cfg
-	fresh.Addr, fresh.LogDir, fresh.AdminEnabled, fresh.AdminPath = prev.Addr, prev.LogDir, prev.AdminEnabled, prev.AdminPath
-	return m.commitLocked(fresh)
+	fresh.Addr, fresh.LogDir, fresh.TemplateDir, fresh.AdminEnabled, fresh.AdminPath = prev.Addr, prev.LogDir, prev.TemplateDir, prev.AdminEnabled, prev.AdminPath
+	if prepare != nil {
+		if err := prepare(fresh); err != nil {
+			return Config{}, err
+		}
+	}
+	updated, err := m.commitLocked(fresh)
+	if err != nil {
+		return Config{}, err
+	}
+	if commit != nil {
+		commit()
+	}
+	return updated, nil
+}
+func (m *Manager) UpdateDefaultTemplate(name string) (Config, bool) {
+	m.envWriteMu.Lock()
+	defer m.envWriteMu.Unlock()
+	m.mu.Lock()
+	m.cfg.DefaultTemplate = name
+	snap, envFile := m.cfg, m.overrides.EnvFile
+	m.mu.Unlock()
+	ok := UpsertEnvValue(envFile, "SUBCONVERTER_DEFAULT_TEMPLATE", name) == nil
+	return snap, ok
 }
 func GenerateRandomPassword(length int) (string, error) {
 	if length < 16 {
@@ -247,8 +276,10 @@ func buildConfig(ov Overrides) (Config, bool, error) {
 	cfg := Config{
 		EnvFile: ov.EnvFile, EnvFileLoaded: loaded, LastReloadedAt: time.Now().UTC(),
 		Addr: orStr(ov.Addr, get("SUBCONVERTER_ADDR", DefaultAddr)), LogDir: orStr(ov.LogDir, get("SUBCONVERTER_LOG_DIR", DefaultLogDir)),
-		LogLevel:      strings.ToLower(orStr(ov.LogLevel, get("SUBCONVERTER_LOG_LEVEL", DefaultLogLevel))),
-		AllowGetFetch: DefaultAllowGetFetch, MaxBodyMB: DefaultMaxBodyMB, FetchTimeoutSec: DefaultFetchTimeoutSec,
+		LogLevel:        strings.ToLower(orStr(ov.LogLevel, get("SUBCONVERTER_LOG_LEVEL", DefaultLogLevel))),
+		TemplateDir:     orStr(ov.TemplateDir, get("SUBCONVERTER_TEMPLATE_DIR", DefaultTemplateDir)),
+		DefaultTemplate: strings.ToLower(get("SUBCONVERTER_DEFAULT_TEMPLATE", DefaultTemplateName)),
+		AllowGetFetch:   DefaultAllowGetFetch, MaxBodyMB: DefaultMaxBodyMB, FetchTimeoutSec: DefaultFetchTimeoutSec,
 		AdminEnabled: DefaultAdminEnabled, AdminPath: adminPath, AdminUser: get("SUBCONVERTER_ADMIN_USER", DefaultAdminUser),
 	}
 	if !isValidLogLevel(cfg.LogLevel) {

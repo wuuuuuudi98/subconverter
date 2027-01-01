@@ -137,7 +137,7 @@ input.is-invalid { border-color: var(--danger); }
       <div class="form-row center">
         <label class="form-label" for="targetSelect">客户端</label>
         <div class="form-control"><select id="targetSelect">
-          <option value="mihomo" selected>mihomo / Clash</option><option value="surge6">Surge 6</option><option value="surge5">Surge 5</option><option value="mixed">Base64 订阅</option><option value="auto">自动识别</option>
+          <option value="mihomo" selected>mihomo / Clash</option><option value="singbox">sing-box</option><option value="surge6">Surge 6</option><option value="surge5">Surge 5</option><option value="loon">Loon</option><option value="quanx">Quantumult X</option><option value="shadowrocket">Shadowrocket</option><option value="surfboard">Surfboard</option><option value="mixed">Base64 订阅</option><option value="auto">自动识别</option>
         </select></div>
       </div>
       <div class="form-row center" id="templateRow">
@@ -187,8 +187,13 @@ input.is-invalid { border-color: var(--danger); }
         <span class="form-label" aria-hidden="true"></span>
         <div class="form-control"><div class="actions-grid">
           <button type="button" class="btn btn-outline" id="testPreviewBtn"><span>测试并预览</span></button>
-          <button type="button" class="btn" id="importClashBtn" disabled>导入 Clash</button>
-          <button type="button" class="btn" id="importSurgeBtn" disabled>导入 Surge</button>
+          <button type="button" class="btn" id="importClashBtn" disabled hidden>导入 Clash</button>
+          <button type="button" class="btn" id="importSurgeBtn" disabled hidden>导入 Surge</button>
+          <button type="button" class="btn" id="importSingboxBtn" disabled hidden>导入 sing-box</button>
+          <button type="button" class="btn" id="importLoonBtn" disabled hidden>导入 Loon</button>
+          <button type="button" class="btn" id="importQuanxBtn" disabled hidden>导入 Quantumult X</button>
+          <button type="button" class="btn" id="importShadowrocketBtn" disabled hidden>导入 Shadowrocket</button>
+          <button type="button" class="btn" id="importSurfboardBtn" disabled hidden>导入 Surfboard</button>
         </div></div>
       </div>
     </div>
@@ -215,10 +220,15 @@ input.is-invalid { border-color: var(--danger); }
   'use strict';
   var linkInput = document.getElementById('linkInput'), targetSelect = document.getElementById('targetSelect'), templateRow = document.getElementById('templateRow'), templateSelect = document.getElementById('templateSelect'), advancedFields = document.getElementById('advancedFields'), baseInput = document.getElementById('baseInput'), baseError = document.getElementById('baseError'), intervalInput = document.getElementById('intervalInput'),
     filenameInput = document.getElementById('filenameInput'), includeInput = document.getElementById('includeInput'), excludeInput = document.getElementById('excludeInput'), skipFailedInput = document.getElementById('skipFailedInput'), strictInput = document.getElementById('strictInput'), strictWrap = document.getElementById('strictWrap'), linkCount = document.getElementById('linkCount'), clearLinkBtn = document.getElementById('clearLinkBtn'),
-    subUrlOutput = document.getElementById('subUrlOutput'), copyLinkBtn = document.getElementById('copyLinkBtn'), importClashBtn = document.getElementById('importClashBtn'), importSurgeBtn = document.getElementById('importSurgeBtn'), testPreviewBtn = document.getElementById('testPreviewBtn'), errorBox = document.getElementById('errorBox'), errorTitle = document.getElementById('errorTitle'), errorDetail = document.getElementById('errorDetail'),
+    subUrlOutput = document.getElementById('subUrlOutput'), copyLinkBtn = document.getElementById('copyLinkBtn'), testPreviewBtn = document.getElementById('testPreviewBtn'), errorBox = document.getElementById('errorBox'), errorTitle = document.getElementById('errorTitle'), errorDetail = document.getElementById('errorDetail'),
+    importClashBtn = document.getElementById('importClashBtn'), importSurgeBtn = document.getElementById('importSurgeBtn'), importSingboxBtn = document.getElementById('importSingboxBtn'), importLoonBtn = document.getElementById('importLoonBtn'),
+    importQuanxBtn = document.getElementById('importQuanxBtn'), importShadowrocketBtn = document.getElementById('importShadowrocketBtn'), importSurfboardBtn = document.getElementById('importSurfboardBtn'),
     resultCard = document.getElementById('resultCard'), resultMeta = document.getElementById('resultMeta'), statConverted = document.getElementById('statConverted'), statSkipped = document.getElementById('statSkipped'), statDegraded = document.getElementById('statDegraded'), userInfoBox = document.getElementById('userInfoBox'), fileNameLabel = document.getElementById('fileNameLabel'), previewCode = document.getElementById('previewCode'),
     copyBtn = document.getElementById('copyBtn'), downloadBtn = document.getElementById('downloadBtn'), themeBtn = document.getElementById('themeBtn');
   var currentSubUrl = '', currentConfig = '', currentFilename = 'mihomo.yaml', inFlight = false;
+  var TEMPLATE_LABELS = { balanced: '精简分流', region: '地区分组', whitelist: '纯净白名单', minimal: '极简零依赖' };
+  var FALLBACK_TEMPLATES = [{ name: 'balanced', is_default: true }, { name: 'region' }, { name: 'whitelist' }, { name: 'minimal' }];
+  var templateGroups = null, apiDefaultTemplate = 'balanced', currentDefaultTemplate = 'balanced';
   var copyTimers = typeof WeakMap === 'function' ? new WeakMap() : null;
   function initTheme() {
     themeBtn.addEventListener('click', function () {
@@ -233,9 +243,7 @@ input.is-invalid { border-color: var(--danger); }
     var val = targetSelect.value;
     if (val === 'surge6') return { target: 'surge', ver: '6' };
     if (val === 'surge5') return { target: 'surge', ver: '5' };
-    if (val === 'mixed') return { target: 'mixed', ver: '' };
-    if (val === 'auto') return { target: 'auto', ver: '' };
-    return { target: 'mihomo', ver: '' };
+    return { target: val, ver: '' };
   }
   function isListMode() {
     var checked = document.querySelector('input[name="outputMode"]:checked');
@@ -243,11 +251,57 @@ input.is-invalid { border-color: var(--danger); }
   }
   function defaultFilename(spec) {
     if (filenameInput.value.trim()) return filenameInput.value.trim();
+    var listMode = isListMode();
     if (spec.target === 'surge') {
-      return isListMode() ? (spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list') : (spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf');
+      return listMode ? (spec.ver === '5' ? 'surge-v5.list' : 'surge-v6.list') : (spec.ver === '5' ? 'surge-v5.conf' : 'surge-v6.conf');
     }
+    if (spec.target === 'singbox') return 'sing-box.json';
+    if (spec.target === 'loon') return listMode ? 'loon.list' : 'loon.conf';
+    if (spec.target === 'quanx') return listMode ? 'quanx.list' : 'quanx.conf';
+    if (spec.target === 'surfboard') return listMode ? 'surfboard.list' : 'surfboard.conf';
+    if (spec.target === 'shadowrocket') return 'shadowrocket.txt';
     if (spec.target === 'mixed') return 'sub.txt';
-    return isListMode() ? 'mihomo-proxies.yaml' : 'mihomo.yaml';
+    return listMode ? 'mihomo-proxies.yaml' : 'mihomo.yaml';
+  }
+  function templateGroupKey(target) {
+    if (target === 'surge') return 'surge';
+    if (target === 'auto') return 'mihomo';
+    return target;
+  }
+  function renderTemplates(list, preferredDefault) {
+    var names = [];
+    list.forEach(function (item) { if (item && item.name && names.indexOf(item.name) < 0) names.push(item.name); });
+    if (!names.length) names = FALLBACK_TEMPLATES.map(function (t) { return t.name; });
+    var def = names.indexOf(preferredDefault) >= 0 ? preferredDefault : '';
+    if (!def) {
+      var flagged = list.filter(function (item) { return item && item.is_default && names.indexOf(item.name) >= 0; })[0];
+      def = flagged ? flagged.name : names[0];
+    }
+    currentDefaultTemplate = def;
+    templateSelect.textContent = '';
+    names.forEach(function (name) {
+      var opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = TEMPLATE_LABELS[name] || name;
+      if (name === def) opt.selected = true;
+      templateSelect.appendChild(opt);
+    });
+  }
+  function refreshTemplates() {
+    var key = templateGroupKey(getTargetSpec().target), list = templateGroups && templateGroups[key];
+    renderTemplates(Array.isArray(list) && list.length ? list : FALLBACK_TEMPLATES, apiDefaultTemplate);
+  }
+  async function loadTemplates() {
+    try {
+      var resp = await fetch('/api/templates', { credentials: 'same-origin', cache: 'no-store' });
+      if (!resp.ok) return;
+      var data = await resp.json();
+      if (!data || typeof data !== 'object') return;
+      if (data.targets && typeof data.targets === 'object') templateGroups = data.targets;
+      if (data.default) apiDefaultTemplate = String(data.default);
+      refreshTemplates();
+      updateSubUrl();
+    } catch (e) {}
   }
   function validateBase(rawBase) {
     var trimmed = rawBase.trim();
@@ -266,7 +320,7 @@ input.is-invalid { border-color: var(--danger); }
     if (spec.ver) params.append('ver', spec.ver);
     urls.forEach(function (u) { params.append('url', u); });
     if (isListMode()) params.append('list', 'true');
-    if (!isListMode() && spec.target !== 'mixed' && templateSelect.value && templateSelect.value !== 'balanced') params.append('template', templateSelect.value);
+    if (!templateRow.hidden && templateSelect.value && templateSelect.value !== currentDefaultTemplate) params.append('template', templateSelect.value);
     if (intervalInput.value !== '0') params.append('interval', intervalInput.value);
     if (spec.target === 'surge' && !isListMode() && !strictInput.checked) params.append('strict', 'false');
     if (filenameInput.value.trim()) params.append('filename', filenameInput.value.trim());
@@ -275,10 +329,34 @@ input.is-invalid { border-color: var(--danger); }
     if (skipFailedInput.checked) params.append('skip_failed', 'true');
     return params;
   }
+  function buildImportUrl(kind, subUrl, filename, listMode) {
+    var enc = encodeURIComponent(subUrl);
+    if (kind === 'clash') return 'clash://install-config?url=' + enc;
+    if (kind === 'surge') return 'surge:///install-config?url=' + enc;
+    if (kind === 'singbox') return 'sing-box://import-remote-profile?url=' + enc + '#' + encodeURIComponent(filename || 'subconverter');
+    if (kind === 'surfboard') return 'surfboard:///install-config?url=' + enc;
+    if (kind === 'loon') return 'loon://import?' + (listMode ? 'nodelist=' : 'sub=') + enc;
+    if (kind === 'shadowrocket') {
+      var link = 'shadowrocket://add/sub://' + btoa(unescape(encodeURIComponent(subUrl)));
+      var remark = filenameInput.value.trim();
+      return remark ? link + '?remark=' + encodeURIComponent(remark) : link;
+    }
+    if (kind === 'quanx') {
+      var resUrl = /[?&]list=true(?:&|$)/.test(subUrl) ? subUrl : subUrl + (subUrl.indexOf('?') >= 0 ? '&' : '?') + 'list=true';
+      var qxTag = String(filename || 'subconverter').replace(/[,\r\n]+/g, ' ').trim() || 'subconverter';
+      var payload = { server_remote: [resUrl + ', tag=' + qxTag] };
+      return 'quantumult-x:///add-resource?remote-resource=' + encodeURIComponent(JSON.stringify(payload));
+    }
+    return '';
+  }
+  var importButtons = [
+    ['importClashBtn', 'clash'], ['importSurgeBtn', 'surge'], ['importSingboxBtn', 'singbox'],
+    ['importLoonBtn', 'loon'], ['importQuanxBtn', 'quanx'], ['importShadowrocketBtn', 'shadowrocket'], ['importSurfboardBtn', 'surfboard']
+  ];
   function updateSubUrl() {
     var urls = parseSourceUrls(linkInput.value), spec = getTargetSpec(), listMode = isListMode(), baseCheck = validateBase(baseInput.value);
     linkCount.textContent = urls.length + ' 个链接';
-    templateRow.hidden = listMode || spec.target === 'mixed';
+    templateRow.hidden = listMode || spec.target === 'mixed' || spec.target === 'shadowrocket';
     strictWrap.hidden = spec.target !== 'surge' || listMode;
     baseInput.classList.toggle('is-invalid', !baseCheck.ok);
     baseError.hidden = baseCheck.ok;
@@ -286,13 +364,18 @@ input.is-invalid { border-color: var(--danger); }
     var canUse = urls.length > 0 && baseCheck.ok;
     currentSubUrl = canUse ? baseCheck.base + '/sub?' + buildLinkParams(urls, spec).toString() : '';
     subUrlOutput.value = currentSubUrl;
-    var canClash = canUse && !listMode && (spec.target === 'mihomo' || spec.target === 'auto');
-    var canSurge = canUse && !listMode && (spec.target === 'surge' || spec.target === 'auto');
     copyLinkBtn.disabled = !canUse;
-    importClashBtn.disabled = !canClash;
-    importSurgeBtn.disabled = !canSurge;
-    importClashBtn.classList.toggle('btn-outline', canClash);
-    importSurgeBtn.classList.toggle('btn-outline', canSurge);
+    var importKindMap = { mihomo: 'clash', surge: 'surge', singbox: 'singbox', loon: 'loon', quanx: 'quanx', shadowrocket: 'shadowrocket', surfboard: 'surfboard' };
+    var visibleKinds = spec.target === 'auto' ? ['clash', 'surge'] : (importKindMap[spec.target] ? [importKindMap[spec.target]] : []);
+    var fullOnly = ['clash', 'surge', 'singbox', 'surfboard'];
+    importButtons.forEach(function (pair) {
+      var btn = document.getElementById(pair[0]), kind = pair[1];
+      var show = visibleKinds.indexOf(kind) >= 0;
+      var enabled = canUse && (!listMode || fullOnly.indexOf(kind) < 0);
+      btn.hidden = !show;
+      btn.disabled = !enabled;
+      btn.classList.toggle('btn-outline', show && enabled);
+    });
   }
   function showError(title, detail) {
     errorTitle.textContent = title;
@@ -410,13 +493,20 @@ input.is-invalid { border-color: var(--danger); }
     radio.addEventListener('change', function () { advancedFields.hidden = radio.value !== 'advanced'; });
   });
   [linkInput, baseInput, filenameInput, includeInput, excludeInput].forEach(function (n) { n.addEventListener('input', updateSubUrl); });
-  [targetSelect, templateSelect, intervalInput, skipFailedInput, strictInput].forEach(function (n) { n.addEventListener('change', updateSubUrl); });
+  targetSelect.addEventListener('change', function () { refreshTemplates(); updateSubUrl(); });
+  [templateSelect, intervalInput, skipFailedInput, strictInput].forEach(function (n) { n.addEventListener('change', updateSubUrl); });
   document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) { radio.addEventListener('change', updateSubUrl); });
   clearLinkBtn.addEventListener('click', function () { linkInput.value = ''; updateSubUrl(); clearError(); linkInput.focus(); });
   subUrlOutput.addEventListener('click', function () { subUrlOutput.select(); });
   copyLinkBtn.addEventListener('click', function () { copyText(currentSubUrl, copyLinkBtn, copyLinkBtn.querySelector('span'), '复制'); });
-  importClashBtn.addEventListener('click', function () { if (currentSubUrl && !importClashBtn.disabled) window.location.href = 'clash://install-config?url=' + encodeURIComponent(currentSubUrl); });
-  importSurgeBtn.addEventListener('click', function () { if (currentSubUrl && !importSurgeBtn.disabled) window.location.href = 'surge:///install-config?url=' + encodeURIComponent(currentSubUrl); });
+  importButtons.forEach(function (pair) {
+    var btn = document.getElementById(pair[0]);
+    btn.addEventListener('click', function () {
+      if (!currentSubUrl || btn.disabled) return;
+      var link = buildImportUrl(pair[1], currentSubUrl, defaultFilename(getTargetSpec()), isListMode());
+      if (link) window.location.href = link;
+    });
+  });
   testPreviewBtn.addEventListener('click', testAndPreview);
   copyBtn.addEventListener('click', function () { copyText(currentConfig, copyBtn, copyBtn, '复制配置'); });
   downloadBtn.addEventListener('click', downloadConfig);
@@ -425,6 +515,7 @@ input.is-invalid { border-color: var(--danger); }
   });
   initTheme();
   updateSubUrl();
+  loadTemplates();
 })();
 </script>
 </body>

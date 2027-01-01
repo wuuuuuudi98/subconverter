@@ -1,0 +1,36 @@
+{
+  "log": { "level": "warn" },
+  "dns": {
+    "servers": [
+      { "tag": "local", "type": "udp", "server": "223.5.5.5" },
+      { "tag": "remote", "type": "https", "server": "1.1.1.1" }
+    ],
+    "final": "remote"
+  },
+  "inbounds": [
+    { "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": 1080 }
+  ],
+  "endpoints": ["{{ENDPOINTS}}"],
+  "outbounds": [
+    { "type": "selector", "tag": "Proxy", "outbounds": ["Auto", "{{ALL_NODES}}", "direct"], "default": "Auto" },
+    { "type": "urltest", "tag": "Auto", "outbounds": ["{{AUTO_NODES}}"], "url": "http://www.gstatic.com/generate_204", "interval": "5m", "tolerance": 50 },
+    { "type": "direct", "tag": "direct" },
+    "{{OUTBOUNDS}}"
+  ],
+  "route": {
+    "rules": [
+      { "action": "sniff" },
+      { "protocol": "dns", "action": "hijack-dns" },
+      { "ip_is_private": true, "action": "route", "outbound": "direct" },
+      { "rule_set": "geosite-cn", "action": "route", "outbound": "direct" },
+      { "rule_set": "cn_ip", "action": "route", "outbound": "direct" }
+    ],
+    "rule_set": [
+      { "tag": "geosite-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs", "download_detour": "direct", "update_interval": "24h" },
+      { "tag": "cn_ip", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs", "download_detour": "direct", "update_interval": "24h" }
+    ],
+    "final": "Proxy",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "local"
+  }
+}

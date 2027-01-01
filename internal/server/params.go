@@ -25,6 +25,7 @@ type convertParams struct {
 	SkipFailed, List, Strict bool
 	IntervalSec              int
 	Filename, Template       string
+	ResolvedTemplate         emit.ResolvedTemplate
 }
 
 var defaultConvertParams = convertParams{
@@ -43,15 +44,25 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 
 	if q.Has("target") {
 		switch strings.ToLower(first("target")) {
-		case "mihomo", "clash", "clashr":
+		case "mihomo", "clash", "clashr", "clash-verge", "flclash", "clash-party", "stash":
 			p.Target = model.TargetMihomo
 		case "surge":
 			p.Target = model.TargetSurge
+		case "loon":
+			p.Target = model.TargetLoon
+		case "quanx", "qx", "quantumult-x":
+			p.Target = model.TargetQuanX
+		case "shadowrocket", "sr":
+			p.Target = model.TargetShadowrocket
+		case "singbox", "sing-box", "hiddify":
+			p.Target = model.TargetSingBox
+		case "surfboard":
+			p.Target = model.TargetSurfboard
 		case "mixed", "v2ray", "base64":
 			p.Target = model.TargetMixed
 		case "auto":
 		default:
-			return convertParams{}, errors.New("invalid target: must be mihomo, clash, surge, mixed, v2ray, base64 or auto")
+			return convertParams{}, errors.New("invalid target: must be mihomo, singbox, surge, loon, quanx, shadowrocket, surfboard, mixed or auto")
 		}
 	}
 	if q.Has("ver") {
@@ -86,12 +97,27 @@ func parseConvertParams(r *http.Request) (convertParams, error) {
 		}
 		return r
 	}, first("filename"))
-	if q.Has("template") {
-		tmpl, ok := emit.NormalizeTemplate(first("template"))
-		if !ok {
-			return convertParams{}, errors.New("invalid template: must be balanced, region, whitelist or minimal")
+	if p.Target == model.TargetMixed || p.Target == model.TargetShadowrocket {
+		if q.Has("template") {
+			tmpl, ok := emit.NormalizeTemplate(first("template"))
+			if !ok {
+				return convertParams{}, errors.New("invalid template for selected target")
+			}
+			p.Template = tmpl
+		} else {
+			p.Template = emit.DefaultTemplateName()
 		}
-		p.Template = tmpl
+	} else {
+		rawTmpl := ""
+		if q.Has("template") {
+			rawTmpl = first("template")
+		}
+		rt, ok := emit.ResolveTemplateFor(string(p.Target), rawTmpl)
+		if !ok {
+			return convertParams{}, errors.New("invalid template for selected target")
+		}
+		p.Template = rt.Name()
+		p.ResolvedTemplate = rt
 	}
 	return p, nil
 }
@@ -146,13 +172,24 @@ func parseRegexAndBool(q url.Values, p *convertParams) error {
 }
 func targetFromUA(ua string) model.Target {
 	lower := strings.ToLower(ua)
-	if strings.Contains(lower, "surge") {
+	switch {
+	case strings.Contains(lower, "quantumult%20x") || strings.Contains(lower, "quantumult x"):
+		return model.TargetQuanX
+	case strings.Contains(lower, "loon") || strings.Contains(lower, "decar"):
+		return model.TargetLoon
+	case strings.Contains(lower, "surfboard"):
+		return model.TargetSurfboard
+	case strings.Contains(lower, "shadowrocket"):
+		return model.TargetShadowrocket
+	case strings.Contains(lower, "hiddify") || strings.Contains(lower, "sing-box") || strings.Contains(lower, "singbox"):
+		return model.TargetSingBox
+	case strings.Contains(lower, "stash") || strings.Contains(lower, "clash") || strings.Contains(lower, "mihomo") || strings.Contains(lower, "flclash") || strings.Contains(lower, "meta"):
+		return model.TargetMihomo
+	case strings.Contains(lower, "surge"):
 		return model.TargetSurge
+	case strings.Contains(lower, "v2ray") || strings.Contains(lower, "quantumult") || strings.Contains(lower, "nekobox"):
+		return model.TargetMixed
+	default:
+		return model.TargetMihomo
 	}
-	for _, k := range []string{"shadowrocket", "v2ray", "quantumult", "nekobox"} {
-		if strings.Contains(lower, k) {
-			return model.TargetMixed
-		}
-	}
-	return model.TargetMihomo
 }

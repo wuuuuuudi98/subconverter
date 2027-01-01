@@ -1,0 +1,50 @@
+{
+  "log": { "level": "info" },
+  "dns": {
+    "servers": [
+      { "tag": "local", "type": "udp", "server": "223.5.5.5" },
+      { "tag": "remote", "type": "https", "server": "1.1.1.1" }
+    ],
+    "rules": [
+      { "rule_set": "geosite-cn", "server": "local" }
+    ],
+    "final": "remote"
+  },
+  "inbounds": [
+    { "type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": 1080 }
+  ],
+  "endpoints": ["{{ENDPOINTS}}"],
+  "outbounds": [
+    { "type": "selector", "tag": "Proxy", "outbounds": ["Auto", "{{ALL_NODES}}", "direct"], "default": "Auto" },
+    { "type": "urltest", "tag": "Auto", "outbounds": ["{{AUTO_NODES}}"], "url": "http://www.gstatic.com/generate_204", "interval": "5m", "tolerance": 50, "idle_timeout": "30m" },
+    { "type": "selector", "tag": "Direct", "outbounds": ["direct", "Proxy"], "default": "direct" },
+    { "type": "direct", "tag": "direct" },
+    "{{OUTBOUNDS}}"
+  ],
+  "route": {
+    "rules": [
+      { "action": "sniff" },
+      { "protocol": "dns", "action": "hijack-dns" },
+      { "rule_set": "private_domain", "action": "route", "outbound": "direct" },
+      { "rule_set": "ads", "action": "reject" },
+      { "rule_set": "apple_cn", "action": "route", "outbound": "Direct" },
+      { "rule_set": "geosite-cn", "action": "route", "outbound": "Direct" },
+      { "rule_set": "cn_ip", "action": "route", "outbound": "Direct" },
+      { "rule_set": "telegram_ip", "action": "route", "outbound": "Proxy" }
+    ],
+    "rule_set": [
+      { "tag": "private_domain", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/private.srs", "download_detour": "Proxy", "update_interval": "24h" },
+      { "tag": "ads", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ads-all.srs", "download_detour": "Proxy", "update_interval": "24h" },
+      { "tag": "apple_cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/apple-cn.srs", "download_detour": "Proxy", "update_interval": "24h" },
+      { "tag": "geosite-cn", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/cn.srs", "download_detour": "Proxy", "update_interval": "24h" },
+      { "tag": "cn_ip", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geoip/cn.srs", "download_detour": "Proxy", "update_interval": "24h" },
+      { "tag": "telegram_ip", "type": "remote", "format": "binary", "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo-lite/geoip/telegram.srs", "download_detour": "Proxy", "update_interval": "24h" }
+    ],
+    "final": "Proxy",
+    "auto_detect_interface": true,
+    "default_domain_resolver": "local"
+  },
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}

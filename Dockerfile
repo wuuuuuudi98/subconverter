@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
@@ -21,7 +21,7 @@ FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -g 10001 -S subconverter \
     && adduser -u 10001 -S -G subconverter -h /app -s /sbin/nologin subconverter \
-    && mkdir -p /app/logs \
+    && mkdir -p /app/logs /app/templates \
     && chown -R 10001:10001 /app
 
 WORKDIR /app
@@ -30,7 +30,8 @@ COPY --from=builder --chown=10001:10001 /out/subconverter /app/subconverter
 
 ENV TZ=Asia/Shanghai \
     SUBCONVERTER_ADDR=:8080 \
-    SUBCONVERTER_LOG_DIR=/app/logs
+    SUBCONVERTER_LOG_DIR=/app/logs \
+    SUBCONVERTER_TEMPLATE_DIR=/app/templates
 
 EXPOSE 8080
 

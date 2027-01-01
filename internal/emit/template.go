@@ -8,7 +8,7 @@ import (
 	"subconverter/internal/model"
 )
 
-//go:embed templates/mihomo/*.yaml templates/surge/*.conf
+//go:embed templates/mihomo/*.yaml templates/surge/*.conf templates/loon/*.conf templates/quanx/*.conf templates/surfboard/*.conf
 var templateFS embed.FS
 
 const (
@@ -63,35 +63,13 @@ type regionSpec struct {
 }
 
 var (
-	regionSpecs = []regionSpec{
-		{name: "HK", ascii: []string{"hk", "hongkong", "hong kong"}, utf8: []string{"港", "🇭🇰"}},
-		{name: "TW", forAI: true, ascii: []string{"tw", "taiwan"}, utf8: []string{"台", "新北", "彰化", "🇹🇼"}},
-		{name: "JP", forAI: true, ascii: []string{"jp", "japan"}, utf8: []string{"日", "东京", "大阪", "🇯🇵"}},
-		{name: "SG", forAI: true, ascii: []string{"sg", "singapore"}, utf8: []string{"新", "坡", "狮城", "🇸🇬"}},
-		{name: "US", forAI: true, ascii: []string{"us", "united states", "unitedstates", "america"}, utf8: []string{"美", "洛杉矶", "硅谷", "圣何塞", "🇺🇸"}},
-	}
 	aiExcludeASCII = []string{"hk", "hongkong", "hong kong", "mo", "macau"}
-	aiExcludeUTF8  = []string{"港", "🇭🇰", "澳"}
-	precompiled    = map[string]compiledTmpl{}
+	aiExcludeUTF8  = []string{"\u6e2f", "\U0001f1ed\U0001f1f0", "\u6fb3"}
+	regionSpecs    = defaultRegionSpecs()
 )
 
 func init() {
-	for _, name := range []string{TemplateBalanced, TemplateRegion, TemplateWhitelist, TemplateMinimal} {
-		precompiled["mihomo/"+name] = compileTemplate(mustReadTemplate("mihomo", name), true)
-		precompiled["surge/"+name] = compileTemplate(mustReadTemplate("surge", name), false)
-	}
-}
-
-func mustReadTemplate(kind, name string) string {
-	ext := ".yaml"
-	if kind == "surge" {
-		ext = ".conf"
-	}
-	raw, err := templateFS.ReadFile("templates/" + kind + "/" + name + ext)
-	if err != nil {
-		panic(err)
-	}
-	return strings.ReplaceAll(string(raw), "\r\n", "\n")
+	initTemplateSystem()
 }
 
 func compileTemplate(raw string, isMihomo bool) compiledTmpl {
@@ -171,17 +149,6 @@ func writeInlineParts(b *strings.Builder, parts []tmplPart, vals *[10]string) {
 		b.WriteString(s)
 	}
 	b.WriteByte('\n')
-}
-
-func NormalizeTemplate(raw string) (string, bool) {
-	switch k := strings.ToLower(strings.TrimSpace(raw)); k {
-	case "", "default", TemplateBalanced:
-		return TemplateBalanced, true
-	case TemplateRegion, TemplateWhitelist, TemplateMinimal:
-		return k, true
-	default:
-		return "", false
-	}
 }
 
 func containsASCIIFold(s, sub string) bool {
@@ -282,11 +249,18 @@ func writeYAMLCSV(items []string) string {
 }
 
 func renderMihomoTemplate(tmplName string, cands []model.Proxy, names []string) (string, error) {
-	norm, ok := NormalizeTemplate(tmplName)
+	norm, ok := NormalizeTemplateFor("mihomo", tmplName)
 	if !ok {
 		return "", fmt.Errorf("unknown template %q", tmplName)
 	}
-	ct := precompiled["mihomo/"+norm]
+	ct, ok := getCompiledTemplate("mihomo", norm)
+	if !ok {
+		return "", fmt.Errorf("unknown template %q", tmplName)
+	}
+	return renderMihomoCompiled(ct, cands, names), nil
+}
+
+func renderMihomoCompiled(ct compiledTmpl, cands []model.Proxy, names []string) string {
 	autoNodes := names
 	if len(autoNodes) == 0 {
 		autoNodes = []string{"DIRECT"}
@@ -361,7 +335,7 @@ func renderMihomoTemplate(tmplName string, cands []model.Proxy, names []string) 
 			}
 		}
 	}
-	return b.String(), nil
+	return b.String()
 }
 
 func writeSurgeCSV(items []string) string {
@@ -379,21 +353,76 @@ func writeSurgeCSV(items []string) string {
 	return b.String()
 }
 
+func defaultRegionSpecs() []regionSpec {
+	return []regionSpec{
+		{name: "HK", ascii: []string{"hk", "hongkong", "hong kong"}, utf8: []string{"\u6e2f", "\U0001f1ed\U0001f1f0"}},
+		{name: "TW", forAI: true, ascii: []string{"tw", "taiwan"}, utf8: []string{"\u53f0", "\u65b0\u5317", "\u5f70\u5316", "\U0001f1f9\U0001f1fc"}},
+		{name: "JP", forAI: true, ascii: []string{"jp", "japan"}, utf8: []string{"\u65e5", "\u4e1c\u4eac", "\u5927\u962a", "\U0001f1ef\U0001f1f5"}},
+		{name: "SG", forAI: true, ascii: []string{"sg", "singapore"}, utf8: []string{"\u65b0", "\u5761", "\u72ee\u57ce", "\U0001f1f8\U0001f1ec"}},
+		{name: "US", forAI: true, ascii: []string{"us", "united states", "unitedstates", "america"}, utf8: []string{"\u7f8e", "\u6d1b\u6749\u77f6", "\u7845\u8c37", "\u5723\u4f55\u585e", "\U0001f1fa\U0001f1f8"}},
+	}
+}
+
+type confRenderOpts struct {
+	csv           func([]string) string
+	regionLn      func(name string, members []string) string
+	auxBlocks     func(*strings.Builder, surgeNodesBuild)
+	emptyFallback string
+}
+
+func writeConfGroupCSV(items []string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(items) * 20)
+	for i, item := range items {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(surgePolicyName(item))
+	}
+	return b.String()
+}
+
 func renderSurgeTemplate(tmplName string, nb surgeNodesBuild, managedLine string) string {
-	norm, ok := NormalizeTemplate(tmplName)
+	norm, ok := NormalizeTemplateFor("surge", tmplName)
+	if !ok {
+		norm = DefaultTemplateName()
+	}
+	ct, ok := getCompiledTemplate("surge", norm)
 	if !ok {
 		norm = DefaultTemplate
+		ct, _ = getCompiledTemplate("surge", norm)
 	}
-	ct := precompiled["surge/"+norm]
+	return renderSurgeCompiled(ct, nb, managedLine)
+}
+
+func renderSurgeCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string) string {
+	surgeOpts := confRenderOpts{
+		csv: writeSurgeCSV,
+		regionLn: func(name string, members []string) string {
+			return name + " = url-test, " + writeSurgeCSV(members) + ", url=http://www.gstatic.com/generate_204, interval=300, tolerance=50"
+		},
+		auxBlocks: writeSurgeAuxSections,
+	}
+	return renderConfCompiled(ct, nb, managedLine, surgeOpts)
+}
+
+func renderConfCompiled(ct compiledTmpl, nb surgeNodesBuild, managedLine string, opts confRenderOpts) string {
 	autoNodes := nb.exportedNames
 	if len(autoNodes) == 0 {
-		autoNodes = []string{"DIRECT"}
+		fb := opts.emptyFallback
+		if fb == "" {
+			fb = "DIRECT"
+		}
+		autoNodes = []string{fb}
 	}
-	var vals [10]string
-	vals[phAllNodes] = writeSurgeCSV(nb.exportedNames)
-	vals[phAutoNodes] = writeSurgeCSV(autoNodes)
+	vals := [10]string{}
+	vals[phAllNodes] = opts.csv(nb.exportedNames)
+	vals[phAutoNodes] = opts.csv(autoNodes)
 	if ct.usedPH&(1<<phAINodes) != 0 {
-		vals[phAINodes] = writeSurgeCSV(filterAINodes(nb.exportedNames))
+		vals[phAINodes] = opts.csv(filterAINodes(nb.exportedNames))
 	}
 	var regionNames []string
 	var grouped [][]string
@@ -423,15 +452,18 @@ func renderSurgeTemplate(tmplName string, nb surgeNodesBuild, managedLine string
 				b.WriteString(l)
 				b.WriteByte('\n')
 			}
+		case phAllNodes, phAutoNodes, phAINodes, phRegionGroupNames, phAIRegionGroupNames:
+			b.WriteString(vals[seg.ph])
+			b.WriteByte('\n')
 		case phRegionGroups:
 			for i, rname := range regionNames {
-				b.WriteString(rname)
-				b.WriteString(" = url-test, ")
-				b.WriteString(writeSurgeCSV(grouped[i]))
-				b.WriteString(", url=http://www.gstatic.com/generate_204, interval=300, tolerance=50\n")
+				b.WriteString(opts.regionLn(rname, grouped[i]))
+				b.WriteByte('\n')
 			}
 		case phAuxSections:
-			writeSurgeAuxSections(&b, nb)
+			if opts.auxBlocks != nil {
+				opts.auxBlocks(&b, nb)
+			}
 		}
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"

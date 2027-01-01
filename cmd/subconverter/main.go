@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"subconverter/internal/config"
+	"subconverter/internal/emit"
 	"subconverter/internal/logging"
 	"subconverter/internal/metrics"
 	"subconverter/internal/server"
@@ -24,6 +25,7 @@ func main() {
 	flag.StringVar(&overrides.Addr, "addr", "", "HTTP listen address override")
 	flag.StringVar(&overrides.LogDir, "log-dir", "", "log directory override")
 	flag.StringVar(&overrides.LogLevel, "log-level", "", "log level: debug|info|warn|error")
+	flag.StringVar(&overrides.TemplateDir, "template-dir", "", "template directory override")
 	flag.Parse()
 	cfgMgr, password, err := config.Load(overrides)
 	if err != nil {
@@ -31,6 +33,10 @@ func main() {
 		os.Exit(1)
 	}
 	cfg := cfgMgr.Snapshot()
+	if err := emit.InitTemplateStore(cfg.TemplateDir, cfg.DefaultTemplate); err != nil {
+		fmt.Fprintf(os.Stderr, "subconverter: failed to init template store: %v\n", err)
+		os.Exit(1)
+	}
 	logMgr, err := logging.New(logging.Options{Dir: cfg.LogDir, Level: cfg.LogLevel, AlsoStderr: true})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "subconverter: failed to init logging: %v\n", err)

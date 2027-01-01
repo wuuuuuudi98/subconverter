@@ -12,14 +12,18 @@ services:
       # 固定容器内部监听与日志目录，宿主机映射端口请通过 HOST_PORT 调整
       SUBCONVERTER_ADDR: ":8080"
       SUBCONVERTER_LOG_DIR: "/app/logs"
+      SUBCONVERTER_TEMPLATE_DIR: "/app/templates"
       TZ: "${TZ:-Asia/Shanghai}"
-    # 只读根文件系统；仅挂载点 /app/logs 与下方 rw 绑定的 .env 文件可写入
+    # 只读根文件系统；仅挂载点 /app/logs、/app/templates 与下方 rw 绑定的 .env 文件可写入
     read_only: true
     volumes:
       # 可写挂载 .env：支持宿主机修改后热重载，也允许首次登录后将随机后台路径写入 .env 固定
       # 注意：宿主机 .env 需对容器运行用户（uid 10001）可写，如 chown 10001:10001 .env
       - ./.env:/app/.env:rw
       - subconverter_logs:/app/logs
+      - subconverter_templates:/app/templates
+      # 如需挂载宿主机模板目录以手动维护，请替换上一行并先执行: mkdir -p ./templates && chown -R 10001:10001 ./templates
+      # - ./templates:/app/templates
       # 如需挂载宿主机日志目录，请替换上一行并先执行: mkdir -p ./logs && chown -R 10001:10001 ./logs
       # - ./logs:/app/logs
     cap_drop:
@@ -29,3 +33,4 @@ services:
 
 volumes:
   subconverter_logs:
+  subconverter_templates:

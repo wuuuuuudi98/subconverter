@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"subconverter/internal/config"
+	"subconverter/internal/emit"
 	"subconverter/internal/logging"
 	"subconverter/internal/metrics"
 )
@@ -52,20 +53,26 @@ type adminRoute struct {
 }
 
 var adminRoutes = map[string]adminRoute{
-	"/api/admin/session":        {method: http.MethodGet, fn: routeSession},
-	"/api/admin/login":          {method: http.MethodPost, jsonBody: true, fn: routeLogin},
-	"/api/admin/path":           {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routePath},
-	"/api/admin/password-reset": {method: http.MethodPost, needAuth: true, fn: routePasswordReset},
-	"/api/admin/logout":         {method: http.MethodPost, fn: routeLogout},
-	"/api/admin/overview":       {method: http.MethodGet, needAuth: true, fn: routeOverview},
-	"/api/admin/config":         {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routeConfig},
-	"/api/admin/reload-env":     {method: http.MethodPost, needAuth: true, fn: routeReloadEnv},
-	"/api/admin/logs":           {method: http.MethodGet, needAuth: true, fn: routeLogs},
+	"/api/admin/session":          {method: http.MethodGet, fn: routeSession},
+	"/api/admin/login":            {method: http.MethodPost, jsonBody: true, fn: routeLogin},
+	"/api/admin/path":             {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routePath},
+	"/api/admin/password-reset":   {method: http.MethodPost, needAuth: true, fn: routePasswordReset},
+	"/api/admin/logout":           {method: http.MethodPost, fn: routeLogout},
+	"/api/admin/overview":         {method: http.MethodGet, needAuth: true, fn: routeOverview},
+	"/api/admin/config":           {method: http.MethodPost, needAuth: true, jsonBody: true, fn: routeConfig},
+	"/api/admin/reload-env":       {method: http.MethodPost, needAuth: true, fn: routeReloadEnv},
+	"/api/admin/logs":             {method: http.MethodGet, needAuth: true, fn: routeLogs},
+	"/api/admin/templates":        {method: http.MethodGet, needAuth: true, fn: routeTemplatesList},
+	"/api/admin/templates/reload": {method: http.MethodPost, needAuth: true, fn: routeTemplatesReload},
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p := h.cfgMgr.Snapshot().AdminPath; r.URL.Path == p || r.URL.Path == p+"/" {
 		h.serveAdminPage(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/admin/templates/") && r.URL.Path != "/api/admin/templates/reload" {
+		h.routeTemplateItem(w, r)
 		return
 	}
 	rt, ok := adminRoutes[r.URL.Path]
@@ -197,8 +204,127 @@ func routeConfig(h *Handler, w http.ResponseWriter, r *http.Request) {
 		"allow_get_fetch", updated.AllowGetFetch, "max_body_mb", updated.MaxBodyMB, "fetch_timeout_sec", updated.FetchTimeoutSec)
 }
 func routeReloadEnv(h *Handler, w http.ResponseWriter, r *http.Request) {
-	updated, err := h.cfgMgr.ReloadEnv()
+	var plan *emit.TemplateReloadPlan
+	updated, err := h.cfgMgr.ReloadEnvWithHooks(
+		func(candidate config.Config) error {
+			var perr error
+			plan, perr = emit.PrepareReloadTemplates(candidate.DefaultTemplate)
+			if perr != nil {
+				h.log(slog.LevelWarn, "prepare template reload during reload-env failed", "error", perr.Error())
+			}
+			return perr
+		},
+		func() {
+			if plan != nil {
+				plan.Commit()
+			}
+		},
+	)
 	h.writeConfigUpdate(w, updated, err, "admin env reloaded", "env_file_loaded", updated.EnvFileLoaded, "log_level", updated.LogLevel)
+}
+
+func routeTemplatesList(h *Handler, w http.ResponseWriter, r *http.Request) {
+	target := strings.TrimSpace(r.URL.Query().Get("target"))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"default_template": emit.DefaultTemplateName(),
+		"template_dir":     emit.TemplateDir(),
+		"targets":          emit.TemplateTargets(),
+		"templates":        emit.ListTemplates(target),
+	})
+}
+
+func routeTemplatesReload(h *Handler, w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DefaultTemplate string `json:"default_template"`
+	}
+	if r.Body != nil {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64*1024))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		if len(strings.TrimSpace(string(body))) > 0 {
+			if err := json.Unmarshal(body, &req); err != nil {
+				writeError(w, http.StatusBadRequest, "invalid JSON body")
+				return
+			}
+		}
+	}
+	reqDef := strings.TrimSpace(req.DefaultTemplate)
+	if err := emit.ReloadTemplatesWithDefault(reqDef); err != nil {
+		status := http.StatusInternalServerError
+		if reqDef != "" && (strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "invalid template name")) {
+			status = http.StatusBadRequest
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	if reqDef != "" {
+		h.cfgMgr.UpdateDefaultTemplate(emit.DefaultTemplateName())
+	}
+	all := emit.ListTemplates("")
+	h.log(slog.LevelInfo, "admin templates reloaded", "default_template", emit.DefaultTemplateName(), "count", len(all))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"status":           "ok",
+		"default_template": emit.DefaultTemplateName(),
+		"count":            len(all),
+	})
+}
+
+func (h *Handler) routeTemplateItem(w http.ResponseWriter, r *http.Request) {
+	if _, _, ok := h.auth.Validate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/api/admin/templates/")
+	parts := strings.Split(rest, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	target, name := parts[0], parts[1]
+	switch r.Method {
+	case http.MethodGet:
+		detail, ok := emit.GetTemplate(target, name)
+		if !ok {
+			writeError(w, http.StatusNotFound, "template not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, detail)
+	case http.MethodPut:
+		if !verifyAdminPostSecurity(w, r, true) {
+			return
+		}
+		var req struct {
+			Content string `json:"content"`
+		}
+		if !readJSONBody(w, r, (2<<20)+16*1024, &req) {
+			return
+		}
+		if err := emit.SaveTemplate(target, name, req.Content); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		detail, _ := emit.GetTemplate(target, name)
+		h.log(slog.LevelInfo, "admin template saved", "target", target, "name", name)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "ok", "template": detail.TemplateInfo})
+	case http.MethodDelete:
+		if !verifyAdminPostSecurity(w, r, false) {
+			return
+		}
+		restored, err := emit.DeleteTemplate(target, name)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		h.cfgMgr.UpdateDefaultTemplate(emit.DefaultTemplateName())
+		h.log(slog.LevelInfo, "admin template deleted", "target", target, "name", name, "restored_builtin", restored)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": "ok", "restored_builtin": restored, "default_template": emit.DefaultTemplateName()})
+	default:
+		w.Header().Set("Allow", "GET, PUT, DELETE")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
 }
 func (h *Handler) writeConfigUpdate(w http.ResponseWriter, updated config.Config, err error, event string, attrs ...any) {
 	if err != nil {

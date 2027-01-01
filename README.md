@@ -6,7 +6,7 @@
 
 - **核心定位——订阅链接进，订阅链接出**：输入一个或多个原始订阅 URL，服务端拉取并解析其中的代理配置（Clash/mihomo YAML、Surge 配置/裸节点列表、SIP008 JSON、`ssd://`、Base64 订阅、分享链接），实时转换为目标代理软件专属格式（mihomo/Clash、Surge 5/6、通用 Base64/Mixed），输出可直接填入 mihomo / Clash、Surge 等客户端实现自动刷新的 `/sub?...` 订阅链接。
 - **双模式转换**：`GET / HEAD /sub`（及同构兼容的 `/api/convert`）由服务端托管拉取上游订阅；同时保留 `POST /api/convert`（也支持 `POST /sub`）纯文本转换，将订阅原文直接作为请求 body 提交，服务端不发起任何出站订阅请求。
-- **轻量无状态**：不依赖数据库或外部存储，节点解析、过滤与导出均在内存中完成；依赖仅为 Go 标准库与 `gopkg.in/yaml.v3`（Go 1.21+）。
+- **轻量无状态**：不依赖数据库或外部存储，节点解析、过滤与导出均在内存中完成；依赖仅为 Go 标准库与 `gopkg.in/yaml.v3`（Go 1.25+）。
 - **零业务落盘**：不保存订阅内容、转换结果或会话文件；程序自身在磁盘写入的是 `SUBCONVERTER_LOG_DIR` 下的轮转脱敏运行日志（默认 `./logs/subconverter.log`），以及按需向 `.env` 写入/更新的 `SUBCONVERTER_ADMIN_PATH` 一项（密码永不写入 `.env`）。
 - **脱敏与可观测**：结构化 JSON 日志（`log/slog`），URL 仅记录脱敏摘要；响应头返回导出 / 跳过 / 降级计数，按需透传上游 `Subscription-UserInfo` 流量信息；Admin 后台提供内存指标、近期日志查看与运行时热调参。
 - **单二进制内嵌 Web UI 与 Admin 后台**：转换页（`/`）与 Admin 页面（默认随机生成路径，首次登录后固定并写入 `.env`）通过 `go:embed` 内嵌进二进制，无需额外静态资源目录；首页不展示后台入口按钮，只能手动输入后台路径访问。
@@ -31,13 +31,13 @@ docker compose logs subconverter
 
 > **提示**：
 > - `docker-compose.yml` 通过 `./.env:/app/.env:rw` 可写挂载配置（便于首次登录后把随机后台路径写入 `.env` 固定），在宿主机修改 `.env` 后可在后台点击「重新加载 .env」热生效（无需重启容器，且运行时密码保持不变）；请先执行 `cp .env.example .env` 并确保容器运行用户（uid 10001）对 `.env` 可写（如 `chown 10001:10001 .env`）。若写入 `.env` 因权限失败，新路径仍会在当前进程内生效并在日志给出警告，重启后恢复。
-> - 容器内部固定监听 `:8080` 且日志写入 `/app/logs`（配合 `/healthz` 健康检查），调整外部访问端口请通过 `HOST_PORT` 映射（例如 `HOST_PORT=18080 docker compose up -d`）。
+> - 容器内部固定监听 `:8080`，日志写入 `/app/logs`，自定义模板目录为 `/app/templates`（通过命名卷或宿主机目录可写挂载，请仅授予运行用户可写权限），调整外部访问端口请通过 `HOST_PORT` 映射（例如 `HOST_PORT=18080 docker compose up -d`）。
 > - 默认使用命名卷 `subconverter_logs` 挂载 `/app/logs`，避免宿主机目录权限问题；如改为宿主机绑定挂载 `./logs:/app/logs`，请先执行 `mkdir -p ./logs && chown -R 10001:10001 ./logs`。
 > - 每次重启容器会重新生成新的 24 位随机 Admin 密码并仅打印一次到 `docker compose logs`，绝不写入磁盘日志文件。
 
 ### 直接源码构建（Linux）
 
-需要 Go 1.21 或更高版本：
+需要 Go 1.25 或更高版本：
 
 ```bash
 # Linux 本机构建
@@ -332,6 +332,7 @@ VLESS 在 Surge 6（及策略表中传输规则）下的组合约束（不满足
 - **「原文转换」（辅助 Tab）**：
   - 直接粘贴 Clash YAML、Surge 配置、Base64 订阅或多行分享链接原文（**已移除本地文件上传入口**，也不在浏览器本地拉取订阅 URL）。
   - 点击「开始转换」或按 `Ctrl / ⌘ + Enter`，页面发起 `fetch('/api/convert?...', { method: 'POST', body: 原文 })` 调用纯文本转换，同样展示转换统计、流量信息（POST 模式服务端不透传上游 `Subscription-UserInfo`）、结果预览与下载；选项区共享目标、输出模式与 `include` / `exclude` 过滤（不展示链接模式专属的间隔、`skip_failed` 与订阅链接生成卡片）。
+
 
 ### 5.2 Admin 管理后台（随机入口路径）
 
