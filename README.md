@@ -54,6 +54,8 @@ docker compose logs subconverter
 
 首页**不显示管理后台按钮**，后台只能通过手动输入后台地址进入。
 
+网页与管理后台使用统一的线性图标（线宽 1.75，`currentColor`），独立 SVG 与交互预览页见 [`assets/icons/line/`](assets/icons/line/README.md)。
+
 ## 3. API 常规用法
 
 `/sub` 和 `/api/convert` 功能完全等价。

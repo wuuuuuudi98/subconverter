@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,16 +24,69 @@ import (
 )
 
 type Handler struct {
-	cfgMgr       *config.Manager
-	logMgr       *logging.Manager
-	metricsStore *metrics.Store
-	profileStore *profile.Store
-	auth         *Authenticator
-	adminHTML    []byte
+	cfgMgr        *config.Manager
+	logMgr        *logging.Manager
+	metricsStore  *metrics.Store
+	profileStore  *profile.Store
+	auth          *Authenticator
+	adminHTML     []byte
+	adminHTMLGzip []byte
 }
 
 func NewHandler(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, adminHTML []byte) *Handler {
-	return &Handler{cfgMgr: cfgMgr, logMgr: logMgr, metricsStore: metricsStore, auth: NewAuthenticator(cfgMgr), adminHTML: adminHTML}
+	return &Handler{
+		cfgMgr:        cfgMgr,
+		logMgr:        logMgr,
+		metricsStore:  metricsStore,
+		auth:          NewAuthenticator(cfgMgr),
+		adminHTML:     adminHTML,
+		adminHTMLGzip: precompressAdminGzip(adminHTML),
+	}
+}
+
+func precompressAdminGzip(raw []byte) []byte {
+	if len(raw) == 0 {
+		return nil
+	}
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return nil
+	}
+	if _, err := zw.Write(raw); err != nil {
+		return nil
+	}
+	if err := zw.Close(); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func adminAcceptsGzip(r *http.Request) bool {
+	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		enc := strings.TrimSpace(part)
+		if enc == "" {
+			continue
+		}
+		name, params, _ := strings.Cut(enc, ";")
+		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			continue
+		}
+		if params == "" {
+			return true
+		}
+		q := 1.0
+		for _, p := range strings.Split(params, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(p), "=")
+			if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
+				if parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		return q > 0
+	}
+	return false
 }
 
 func (h *Handler) SetProfileStore(ps *profile.Store) {
@@ -132,11 +187,19 @@ func (h *Handler) serveAdminPage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	header := w.Header()
+	header.Set("Content-Type", "text/html; charset=utf-8")
+	header.Set("Cache-Control", "no-store")
+	header.Add("Vary", "Accept-Encoding")
+	body := h.adminHTML
+	if len(h.adminHTMLGzip) > 0 && len(h.adminHTMLGzip) < len(h.adminHTML) && adminAcceptsGzip(r) {
+		header.Set("Content-Encoding", "gzip")
+		body = h.adminHTMLGzip
+	}
+	header.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(h.adminHTML)
+		_, _ = w.Write(body)
 	}
 }
 func readJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64, dst any) bool {
