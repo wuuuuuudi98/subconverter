@@ -101,7 +101,8 @@ func ExportMihomoWithModules(nodes []model.Proxy, rt ResolvedTemplate, mods Temp
 	}
 	cands, names, rep := buildMihomoNodes(nodes)
 	raw, _ := renderMihomoRaw(rt.entry.compiled, cands, names)
-	return applyMihomoModules(raw, mods, names, &rep), rep, nil
+	out, err := applyMihomoModulesStrict(raw, mods, names, &rep)
+	return out, rep, err
 }
 
 func mihomoNodeInvalid(n model.Proxy) string {

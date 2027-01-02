@@ -118,12 +118,16 @@ func addSingBoxRuleSet(route map[string]any, r ModuleRule) (string, bool) {
 }
 
 func yamlUseBlockStyle(n *yaml.Node) {
-	if n == nil {
+	yamlUseBlockStyleDepth(n, 0)
+}
+
+func yamlUseBlockStyleDepth(n *yaml.Node, depth int) {
+	if n == nil || depth > 128 {
 		return
 	}
 	n.Style &^= yaml.FlowStyle
 	for _, c := range n.Content {
-		yamlUseBlockStyle(c)
+		yamlUseBlockStyleDepth(c, depth+1)
 	}
 }
 
@@ -146,7 +150,7 @@ func FormatInlineYAML(text string) string {
 		return text
 	}
 	var doc yaml.Node
-	if yaml.Unmarshal([]byte(t), &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+	if yaml.Unmarshal([]byte(t), &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode || yamlPrecheck(&doc) != nil {
 		return text
 	}
 	if out := encodeYAMLBlock(doc.Content[0]); out != "" {

@@ -366,6 +366,10 @@ func yamlDeref(n *yaml.Node) *yaml.Node {
 }
 
 func yamlCloneNode(n *yaml.Node) *yaml.Node {
+	return yamlCloneNodeDepth(n, 0)
+}
+
+func yamlCloneNodeDepth(n *yaml.Node, depth int) *yaml.Node {
 	n = yamlDeref(n)
 	if n == nil {
 		return nil
@@ -373,22 +377,43 @@ func yamlCloneNode(n *yaml.Node) *yaml.Node {
 	cp := *n
 	cp.Anchor = ""
 	cp.Alias = nil
+	if depth > 128 {
+		cp.Content = nil
+		return &cp
+	}
 	if len(n.Content) > 0 {
 		cp.Content = make([]*yaml.Node, len(n.Content))
 		for i, ch := range n.Content {
-			cp.Content[i] = yamlCloneNode(ch)
+			cp.Content[i] = yamlCloneNodeDepth(ch, depth+1)
 		}
 	}
 	return &cp
 }
 
 func yamlExpandMerges(m *yaml.Node) {
-	if m == nil || m.Kind != yaml.MappingNode {
+	yamlExpandMergesVisit(m, 0, map[*yaml.Node]bool{}, map[*yaml.Node]bool{})
+}
+
+// isYAMLMergeKey 只有未加引号的 <<（Tag 为 !!merge）才是合并键，带引号的 '<<' 是普通字符串键。
+func isYAMLMergeKey(k *yaml.Node) bool {
+	if k == nil || k.Kind != yaml.ScalarNode {
+		return false
+	}
+	return k.Tag == "!!merge" || (k.Value == "<<" && k.Tag != "!!str")
+}
+
+// yamlExpandMergesVisit 带环检测与记忆化展开 << 合并，避免合并环死循环或菱形合并指数膨胀。
+func yamlExpandMergesVisit(m *yaml.Node, depth int, done, visiting map[*yaml.Node]bool) {
+	m = yamlDeref(m)
+	if m == nil || m.Kind != yaml.MappingNode || depth > maxYAMLPrecheckDepth || done[m] || visiting[m] {
 		return
 	}
+	visiting[m] = true
+	defer delete(visiting, m)
+	defer func() { done[m] = true }()
 	hasMerge := false
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == "<<" {
+		if isYAMLMergeKey(m.Content[i]) {
 			hasMerge = true
 			break
 		}
@@ -399,20 +424,25 @@ func yamlExpandMerges(m *yaml.Node) {
 	explicit := make(map[string]bool)
 	out := make([]*yaml.Node, 0, len(m.Content))
 	var mergeSources []*yaml.Node
+	seenSrc := make(map[*yaml.Node]bool)
+	addSrc := func(src *yaml.Node) {
+		if src != nil && !seenSrc[src] {
+			seenSrc[src] = true
+			mergeSources = append(mergeSources, src)
+		}
+	}
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		k, v := m.Content[i], m.Content[i+1]
-		if k.Value == "<<" {
+		if isYAMLMergeKey(k) {
 			dv := yamlDeref(v)
 			if dv == nil {
 				continue
 			}
 			if dv.Kind == yaml.MappingNode {
-				mergeSources = append(mergeSources, dv)
+				addSrc(dv)
 			} else if dv.Kind == yaml.SequenceNode {
 				for _, elem := range dv.Content {
-					if dm := yamlDeref(elem); dm != nil && dm.Kind == yaml.MappingNode {
-						mergeSources = append(mergeSources, dm)
-					}
+					addSrc(yamlDeref(elem))
 				}
 			}
 			continue
@@ -421,10 +451,10 @@ func yamlExpandMerges(m *yaml.Node) {
 		out = append(out, k, v)
 	}
 	for _, src := range mergeSources {
-		yamlExpandMerges(src)
+		yamlExpandMergesVisit(src, depth+1, done, visiting)
 		for i := 0; i+1 < len(src.Content); i += 2 {
 			k, v := src.Content[i], src.Content[i+1]
-			if k.Value == "<<" || explicit[k.Value] {
+			if isYAMLMergeKey(k) || explicit[k.Value] {
 				continue
 			}
 			explicit[k.Value] = true
@@ -463,10 +493,14 @@ func yamlMapDelete(m *yaml.Node, key string) bool {
 const maxMaterializeYAMLNodes = 200000
 
 func yamlMaterializeNode(n *yaml.Node, visiting map[*yaml.Node]bool, budget *int) (*yaml.Node, bool) {
+	return yamlMaterializeNodeDepth(n, visiting, budget, 0)
+}
+
+func yamlMaterializeNodeDepth(n *yaml.Node, visiting map[*yaml.Node]bool, budget *int, depth int) (*yaml.Node, bool) {
 	if n == nil {
 		return nil, true
 	}
-	if *budget <= 0 {
+	if *budget <= 0 || depth > maxYAMLPrecheckDepth+16 {
 		return n, false
 	}
 	*budget--
@@ -477,7 +511,7 @@ func yamlMaterializeNode(n *yaml.Node, visiting map[*yaml.Node]bool, budget *int
 		}
 		visiting[target] = true
 		cloned := yamlCloneNode(target)
-		res, ok := yamlMaterializeNode(cloned, visiting, budget)
+		res, ok := yamlMaterializeNodeDepth(cloned, visiting, budget, depth+1)
 		delete(visiting, target)
 		return res, ok
 	}
@@ -485,7 +519,7 @@ func yamlMaterializeNode(n *yaml.Node, visiting map[*yaml.Node]bool, budget *int
 		yamlExpandMerges(n)
 	}
 	for i, ch := range n.Content {
-		next, ok := yamlMaterializeNode(ch, visiting, budget)
+		next, ok := yamlMaterializeNodeDepth(ch, visiting, budget, depth+1)
 		if !ok {
 			return n, false
 		}
@@ -495,14 +529,18 @@ func yamlMaterializeNode(n *yaml.Node, visiting map[*yaml.Node]bool, budget *int
 }
 
 func yamlCollectAnchors(n *yaml.Node, out map[*yaml.Node]bool) {
-	if n == nil {
+	yamlCollectAnchorsDepth(n, out, 0)
+}
+
+func yamlCollectAnchorsDepth(n *yaml.Node, out map[*yaml.Node]bool, depth int) {
+	if n == nil || depth > 128 {
 		return
 	}
 	if n.Anchor != "" {
 		out[n] = true
 	}
 	for _, ch := range n.Content {
-		yamlCollectAnchors(ch, out)
+		yamlCollectAnchorsDepth(ch, out, depth+1)
 	}
 }
 
@@ -513,8 +551,21 @@ func yamlMaterializeTargetingAnchors(n *yaml.Node, targets map[*yaml.Node]bool, 
 	if n.Kind == yaml.AliasNode && n.Alias != nil && targets[n.Alias] {
 		return yamlMaterializeNode(n, visiting, budget)
 	}
+	return yamlMaterializeTargetingAnchorsDepth(n, targets, visiting, budget, 0)
+}
+
+func yamlMaterializeTargetingAnchorsDepth(n *yaml.Node, targets map[*yaml.Node]bool, visiting map[*yaml.Node]bool, budget *int, depth int) (*yaml.Node, bool) {
+	if n == nil || len(targets) == 0 {
+		return n, true
+	}
+	if depth > maxYAMLPrecheckDepth+16 {
+		return n, false
+	}
+	if n.Kind == yaml.AliasNode && n.Alias != nil && targets[n.Alias] {
+		return yamlMaterializeNode(n, visiting, budget)
+	}
 	for i, ch := range n.Content {
-		next, ok := yamlMaterializeTargetingAnchors(ch, targets, visiting, budget)
+		next, ok := yamlMaterializeTargetingAnchorsDepth(ch, targets, visiting, budget, depth+1)
 		if !ok {
 			return n, false
 		}
@@ -524,12 +575,16 @@ func yamlMaterializeTargetingAnchors(n *yaml.Node, targets map[*yaml.Node]bool, 
 }
 
 func yamlClearAnchors(n *yaml.Node) {
-	if n == nil {
+	yamlClearAnchorsDepth(n, 0)
+}
+
+func yamlClearAnchorsDepth(n *yaml.Node, depth int) {
+	if n == nil || depth > 128 {
 		return
 	}
 	n.Anchor = ""
 	for _, ch := range n.Content {
-		yamlClearAnchors(ch)
+		yamlClearAnchorsDepth(ch, depth+1)
 	}
 }
 
@@ -582,7 +637,7 @@ func yamlRestoreReferencedAnchors(root *yaml.Node, reserved map[string]bool) {
 
 func yamlStripAllDialerProxies(root *yaml.Node, rep *report.Report) bool {
 	root = yamlDeref(root)
-	if root == nil || root.Kind != yaml.MappingNode {
+	if root == nil || root.Kind != yaml.MappingNode || yamlPrecheck(root) != nil {
 		return false
 	}
 	originalAnchors := make(map[*yaml.Node]bool)
@@ -626,7 +681,7 @@ func sanitizeMihomoYAMLChains(rendered string, rep *report.Report) string {
 		return rendered
 	}
 	root := yamlDeref(doc.Content[0])
-	if root == nil || root.Kind != yaml.MappingNode {
+	if root == nil || root.Kind != yaml.MappingNode || yamlPrecheck(&doc) != nil {
 		return rendered
 	}
 	yamlExpandMerges(root)

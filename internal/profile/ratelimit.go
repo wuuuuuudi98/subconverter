@@ -19,6 +19,7 @@ var rateBucketSpecs = map[string]rateBucketSpec{
 	"create_space":  {limit: 3, window: 10 * time.Minute},
 	"write_profile": {limit: 20, window: time.Minute},
 	"preview":       {limit: 20, window: time.Minute},
+	"import":        {limit: 10, window: time.Minute},
 	"auth_fail":     {limit: 10, window: 10 * time.Minute},
 }
 

@@ -126,6 +126,7 @@ Docker Compose 默认挂载的是 Docker 命名卷 `subconverter_templates`（`/
 
 - **专属口令空间**：首页切换至「专家模式」可自助领取或输入管理员签发的专属个人口令（`SC-...`，通过 `X-Space-Key` 鉴权，服务端仅存哈希并按目录隔离），管理名下全部专家方案。
 - **混合源与可视化代理链**：每个方案支持上游订阅 URL 与静态节点文档（如自建落地节点）混合输入，并可可视化配置代理链（落地节点匹配正则 → 前置节点或策略组），自动按目标客户端原生语法输出（mihomo `dialer-proxy`、sing-box `detour`、Surge/Surfboard `underlying-proxy`、Loon `[Proxy Chain]`；含组介导防环检测）。
+- **用自己的完整配置做模板**：支持 mihomo、sing-box、Surge、Surfboard、Loon、Quantumult X 的完整配置，可在「基础设置」上传配置文件，或从已填的订阅来源同步节点后选用识别出的完整配置；内置模板仍可正常选用。导入后节点组、分流规则、DNS 和其他设置都会载入对应编辑页供修改，并与其他来源的节点合并；节点组可用 `{{FILTER:正则}}`、`{{EXCLUDE:正则}}` 按名称动态选节点。原文件不落盘，拆分结果只在服务器内存暂存，TTL 为 30 分钟、每个空间最多保留 3 份（超出按最旧挤出），保存方案或放弃时立即删除，到期或超份也会自动清除；保存后方案只保留生成订阅所需的内容。换客户端输出（`?target=` 或按客户端 UA 自动识别）时不再适用导入的原模板，会改用目标客户端的内置模板，不兼容的 DNS、JSON 规则等也会被替换或丢弃并给出提示。自建节点文档上限为 512 KiB，上传配置带出的节点或自建节点超过该上限时会在导入、预览或保存时给出明确提示，建议改用订阅链接添加节点。
 - **分流规则支持远程订阅**：在「分流规则」点「添加远程规则」填写规则集 URL 并选择目标策略，输出时自动写入对应客户端的声明（mihomo `rule-providers`、sing-box `route.rule_set`、Loon `[Remote Rule]`、Quantumult X `[filter_remote]`、Surge/Surfboard `RULE-SET`）。规则集由客户端自行下载，文件格式需与目标客户端匹配；sing-box 仅支持 `.srs` / `.json`。
 - **固定短链订阅**：保存后生成只读固定短链 `/p/<sub_token>`（支持 `?target=` / `?ver=` / `?list=` 跨客户端复用），修改方案后客户端下次自动刷新即生效，并支持一键重置作废旧短链。
 - **缓存与数据目录**：默认存放在 `./profiles`（`SUBCONVERTER_PROFILE_DIR` / `-profile-dir`）。原生二进制运行且仅使用无状态 `/sub` 时，会在首次创建专家空间时才惰性创建 `./profiles`；Docker 镜像则在构建期预建 `/app/profiles` 并通过 Compose 挂载可写命名卷以适配只读根文件系统。

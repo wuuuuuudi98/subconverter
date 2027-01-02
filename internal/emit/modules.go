@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -21,6 +22,15 @@ type ModuleGroup struct {
 	URL       string   `json:"url,omitempty"`
 	Interval  int      `json:"interval,omitempty"`
 	Tolerance int      `json:"tolerance,omitempty"`
+	// Extra 是组附加参数文本；sing-box 为 JSON 对象。
+	Extra string `json:"extra,omitempty"`
+	// 以下字段仅供导入阶段内部传递，不对外序列化。
+	includeRefs      []string
+	includeFilters   []string
+	includeFilterKey []string
+	pullMembers      []string
+	pullFilterWarned bool
+	noCollapse       bool
 }
 
 type ModuleRule struct {
@@ -31,6 +41,8 @@ type ModuleRule struct {
 	// 仅用于值为 HTTP(S) URL 的 RULE-SET；留空按扩展名推断。
 	Behavior string `json:"behavior,omitempty"`
 	Format   string `json:"format,omitempty"`
+	// Options 保留 no-resolve 之外的附加参数，如 extended-matching、dns-failed。
+	Options string `json:"options,omitempty"`
 }
 
 type TemplateModules struct {
@@ -39,6 +51,8 @@ type TemplateModules struct {
 	DNS      string        `json:"dns"`
 	Groups   []ModuleGroup `json:"groups"`
 	Rules    []ModuleRule  `json:"rules"`
+	// PruneRefs 为真时移除指向不存在节点的引用，仅用于导入的配置。
+	PruneRefs bool `json:"-"`
 }
 
 func (m TemplateModules) IsEmpty() bool {
@@ -143,6 +157,10 @@ func extractMihomoModules(raw string, out *TemplateModules) {
 			hasRegionGroups = true
 			continue
 		}
+		if sent, ok := modSentinelMap[trim]; ok {
+			sanitizedLines = append(sanitizedLines, ln[:len(ln)-len(strings.TrimLeft(ln, " \t"))]+`- "`+sent+`"`)
+			continue
+		}
 		s := modPlaceholderRe.ReplaceAllStringFunc(ln, func(ph string) string {
 			if sent, ok := modSentinelMap[ph]; ok {
 				return `"` + sent + `"`
@@ -152,7 +170,7 @@ func extractMihomoModules(raw string, out *TemplateModules) {
 		sanitizedLines = append(sanitizedLines, s)
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(strings.Join(sanitizedLines, "\n")), &doc); err != nil || len(doc.Content) == 0 {
+	if err := yaml.Unmarshal([]byte(strings.Join(sanitizedLines, "\n")), &doc); err != nil || len(doc.Content) == 0 || yamlPrecheck(&doc) != nil {
 		return
 	}
 	root := yamlDeref(doc.Content[0])
@@ -230,13 +248,17 @@ func parseModuleRuleLine(line string) (ModuleRule, bool) {
 	if s == "" || strings.HasPrefix(s, "#") || strings.HasPrefix(s, ";") || strings.HasPrefix(s, "//") {
 		return ModuleRule{}, false
 	}
-	parts := splitCSVFields(s)
+	// 逻辑规则（AND / OR / NOT）的条件自带逗号，必须按括号层级切分。
+	parts, ok := splitRuleTopLevelCSV(s)
+	if !ok {
+		parts = splitCSVFields(s)
+	}
 	if len(parts) < 2 {
 		return ModuleRule{}, false
 	}
 	rt := strings.ToUpper(strings.TrimSpace(parts[0]))
 	if rt == "MATCH" || rt == "FINAL" {
-		return ModuleRule{Type: rt, Policy: strings.TrimSpace(parts[1])}, true
+		return ModuleRule{Type: rt, Policy: unquoteScalarToken(strings.TrimSpace(parts[1])), Options: strings.Join(parts[2:], ",")}, true
 	}
 	if len(parts) < 3 {
 		return ModuleRule{}, false
@@ -244,13 +266,17 @@ func parseModuleRuleLine(line string) (ModuleRule, bool) {
 	r := ModuleRule{
 		Type:   rt,
 		Value:  strings.TrimSpace(parts[1]),
-		Policy: strings.TrimSpace(parts[2]),
+		Policy: unquoteScalarToken(strings.TrimSpace(parts[2])),
 	}
+	var options []string
 	for _, extra := range parts[3:] {
 		if strings.EqualFold(strings.TrimSpace(extra), "no-resolve") {
 			r.NoResolve = true
+		} else if extra != "" {
+			options = append(options, extra)
 		}
 	}
+	r.Options = strings.Join(options, ",")
 	return normalizeModuleRule(r), true
 }
 
@@ -390,8 +416,7 @@ func extractINIModules(raw string, isLoon bool, out *TemplateModules) {
 		}
 		switch section {
 		case "[general]":
-			low := strings.ToLower(trim)
-			if strings.HasPrefix(low, "dns-server") || strings.HasPrefix(low, "encrypted-dns-server") || strings.HasPrefix(low, "doh-server") || strings.HasPrefix(low, "doh-follow-outbound-mode") {
+			if isINIDNSKey(trim) {
 				dnsLines = append(dnsLines, trim)
 			}
 		case "[proxy group]":
@@ -451,9 +476,14 @@ func extractINIModules(raw string, isLoon bool, out *TemplateModules) {
 			if isLoon {
 				parts := splitCSVFields(trim)
 				if len(parts) >= 2 {
-					pol := iniParamValue(parts[1:], "policy")
+					pol := iniParamValue(parts[1:], "policy", "force-policy")
+					optFields := parts[1:]
+					if pol == "" && !strings.Contains(parts[1], "=") {
+						pol = unquoteScalarToken(strings.TrimSpace(parts[1]))
+						optFields = parts[2:]
+					}
 					if pol != "" {
-						out.Rules = append(out.Rules, ModuleRule{Type: "RULE-SET", Value: parts[0], Policy: pol})
+						out.Rules = append(out.Rules, ModuleRule{Type: "RULE-SET", Value: parts[0], Policy: pol, Options: remoteRuleOptions(optFields)})
 					}
 				}
 			}
@@ -498,7 +528,16 @@ func extractQuanXModules(raw string, out *TemplateModules) {
 			g := ModuleGroup{Name: strings.TrimSpace(parts[0]), Type: gtype, Members: []string{}}
 			for _, tok := range parts[1:] {
 				t := strings.TrimSpace(tok)
-				if t == "" || strings.Contains(t, "=") {
+				if k, v, ok := strings.Cut(t, "="); ok {
+					switch strings.ToLower(strings.TrimSpace(k)) {
+					case "check-interval":
+						g.Interval = clampInt(v, 86400)
+					case "tolerance":
+						g.Tolerance = clampInt(v, 60000)
+					}
+					continue
+				}
+				if t == "" {
 					continue
 				}
 				g.Members = append(g.Members, t)
@@ -513,7 +552,7 @@ func extractQuanXModules(raw string, out *TemplateModules) {
 			if len(parts) >= 2 {
 				pol := iniParamValue(parts[1:], "force-policy", "policy")
 				if pol != "" {
-					out.Rules = append(out.Rules, ModuleRule{Type: "RULE-SET", Value: parts[0], Policy: pol})
+					out.Rules = append(out.Rules, ModuleRule{Type: "RULE-SET", Value: parts[0], Policy: pol, Options: remoteRuleOptions(parts[1:])})
 				}
 			}
 		}
@@ -523,6 +562,20 @@ func extractQuanXModules(raw string, out *TemplateModules) {
 }
 
 func expandModuleMembers(members []string, exportedNames []string, directPolicy string) []string {
+	out, _ := expandModuleMembersResult(members, exportedNames, directPolicy)
+	return out
+}
+
+// expandModuleMembersResult 返回展开后的成员；fellBack 为真表示没有匹配到任何成员而回退到了 DIRECT。
+func expandModuleMembersResult(members []string, exportedNames []string, directPolicy string) (out []string, fellBack bool) {
+	out = expandModuleMembersInner(members, exportedNames, directPolicy)
+	if len(out) == 0 {
+		return []string{directPolicy}, true
+	}
+	return out, false
+}
+
+func expandModuleMembersInner(members []string, exportedNames []string, directPolicy string) []string {
 	autoNodes := exportedNames
 	if len(autoNodes) == 0 {
 		autoNodes = []string{directPolicy}
@@ -545,6 +598,31 @@ func expandModuleMembers(members []string, exportedNames []string, directPolicy 
 		}
 		seen[s] = true
 		out = append(out, s)
+	}
+	var excludes []*regexp.Regexp
+	for _, m := range members {
+		if strings.HasPrefix(m, memberExcludePrefix) {
+			if pat, ok := IsRegexMember(m); ok {
+				if re, err := regexp.Compile(pat); err == nil {
+					excludes = append(excludes, re)
+				}
+			}
+		}
+	}
+	if len(excludes) > 0 {
+		// 与 mihomo exclude-filter 一致：先展开成员列表，再按成员名（含手写成员、成员组名与 DIRECT）过滤。
+		base := expandModuleMembersInner(dropExcludeMembers(members), exportedNames, directPolicy)
+		filtered := make([]string, 0, len(base))
+	nextMember:
+		for _, m := range base {
+			for _, re := range excludes {
+				if re.MatchString(m) {
+					continue nextMember
+				}
+			}
+			filtered = append(filtered, m)
+		}
+		return filtered
 	}
 	for _, m := range members {
 		t := strings.TrimSpace(m)
@@ -569,6 +647,18 @@ func expandModuleMembers(members []string, exportedNames []string, directPolicy 
 			for _, rn := range aiRegionNames {
 				push(rn)
 			}
+		case strings.HasPrefix(t, memberFilterPrefix) && strings.HasSuffix(t, "}}"):
+			pat, ok := extractFilterExpr(t)
+			if !ok {
+				continue
+			}
+			if matcher := compileModuleFilter(pat); matcher != nil {
+				for _, n := range exportedNames {
+					if matcher.MatchString(n) {
+						push(n)
+					}
+				}
+			}
 		case strings.HasPrefix(t, "{{REGION_NODES:") && strings.HasSuffix(t, "}}"):
 			rkey := strings.TrimSuffix(strings.TrimPrefix(t, "{{REGION_NODES:"), "}}")
 			for _, n := range regionByName[rkey] {
@@ -578,8 +668,22 @@ func expandModuleMembers(members []string, exportedNames []string, directPolicy 
 			push(t)
 		}
 	}
-	if len(out) == 0 {
-		out = append(out, directPolicy)
+	return out
+}
+
+func extractFilterExpr(m string) (string, bool) {
+	if strings.HasPrefix(m, memberFilterPrefix) && strings.HasSuffix(m, "}}") {
+		return m[len(memberFilterPrefix) : len(m)-2], true
+	}
+	return "", false
+}
+
+func dropExcludeMembers(members []string) []string {
+	out := make([]string, 0, len(members))
+	for _, m := range members {
+		if !strings.HasPrefix(m, memberExcludePrefix) {
+			out = append(out, m)
+		}
 	}
 	return out
 }
@@ -596,7 +700,7 @@ func ApplyTemplateModules(target model.Target, baseRendered string, mods Templat
 	case model.TargetSurge, model.TargetSurfboard, model.TargetLoon:
 		return applyINIModules(target, baseRendered, mods, exportedNames, rep)
 	case model.TargetQuanX:
-		return applyQuanXModules(baseRendered, mods, exportedNames)
+		return applyQuanXModules(baseRendered, mods, exportedNames, rep)
 	default:
 		return baseRendered
 	}
@@ -616,33 +720,62 @@ func yamlSetOrAppend(m *yaml.Node, key string, val *yaml.Node) {
 }
 
 func applyMihomoModules(rendered string, mods TemplateModules, exportedNames []string, rep *report.Report) string {
+	out, _ := applyMihomoModulesStrict(rendered, mods, exportedNames, rep)
+	return out
+}
+
+// applyMihomoModulesStrict 无法写入节点模块时返回明确错误并计入 modules_apply_failed 降级，
+// 不静默返回丢失用户模块的原渲染结果。DNS 本身无效单独计 dns_invalid 降级并继续写入组与规则。
+func applyMihomoModulesStrict(rendered string, mods TemplateModules, exportedNames []string, rep *report.Report) (string, error) {
+	fail := func(msg string) (string, error) {
+		if rep != nil {
+			rep.AddDegrade("modules_apply_failed")
+		}
+		return rendered, errors.New(msg)
+	}
+	mods = pruneModuleRefs(mods, exportedNames, rep)
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(rendered), &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
-		return rendered
+		return fail("模板渲染结果不是有效的 YAML，无法应用节点模块")
+	}
+	if yamlPrecheck(&doc) != nil {
+		return fail("模板渲染结果的 YAML 结构超出安全限制，无法应用节点模块")
 	}
 	root := yamlDeref(doc.Content[0])
 	if root == nil || root.Kind != yaml.MappingNode {
-		return rendered
+		return fail("模板渲染结果不是 YAML 映射，无法应用节点模块")
 	}
 
 	if dnsText := strings.TrimSpace(mods.DNS); dnsText != "" {
+		var dnsNode *yaml.Node
 		var dnsDoc yaml.Node
-		if err := yaml.Unmarshal([]byte(dnsText), &dnsDoc); err == nil && len(dnsDoc.Content) > 0 {
-			dn := dnsDoc.Content[0]
-			if dn.Kind == yaml.MappingNode {
-				if inner := yamlMapGet(dn, "dns"); inner != nil && inner.Kind == yaml.MappingNode {
-					dn = inner
+		if err := yaml.Unmarshal([]byte(dnsText), &dnsDoc); err == nil && len(dnsDoc.Content) > 0 && yamlPrecheck(&dnsDoc) == nil {
+			budget := materializeBudgetAfterPrecheck
+			if mat, ok := yamlMaterializeNode(dnsDoc.Content[0], map[*yaml.Node]bool{}, &budget); ok {
+				if dn := yamlDeref(mat); dn != nil && dn.Kind == yaml.MappingNode {
+					yamlClearAnchors(dn)
+					if inner := yamlMapGet(dn, "dns"); inner != nil && inner.Kind == yaml.MappingNode {
+						dn = inner
+					}
+					dnsNode = dn
 				}
-				yamlUseBlockStyle(dn)
-				yamlSetOrAppend(root, "dns", dn)
 			}
+		}
+		if dnsNode != nil {
+			yamlUseBlockStyle(dnsNode)
+			yamlSetOrAppend(root, "dns", dnsNode)
+		} else if rep != nil {
+			rep.AddDegrade("dns_invalid")
 		}
 	}
 
 	if len(mods.Groups) > 0 {
 		pgSeq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		for _, g := range mods.Groups {
-			members := expandModuleMembers(g.Members, exportedNames, "DIRECT")
+			members, fellBack := expandModuleMembersResult(g.Members, exportedNames, "DIRECT")
+			if fellBack && rep != nil {
+				rep.AddDegrade("group_empty_direct")
+			}
 			gm := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 			yamlSetOrAppend(gm, "name", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: g.Name})
 			gtype := g.Type
@@ -664,6 +797,28 @@ func applyMihomoModules(rendered string, mods TemplateModules, exportedNames []s
 				if gtype == "url-test" && g.Tolerance > 0 {
 					yamlSetOrAppend(gm, "tolerance", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(g.Tolerance)})
 				}
+			} else if gtype == "select" {
+				// mihomo select 显式设置 url/interval 时同样启用手动测速/定期健康检查；未设置时不补默认 300s。
+				if strings.TrimSpace(g.URL) != "" {
+					yamlSetOrAppend(gm, "url", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: g.URL})
+				}
+				if g.Interval > 0 {
+					yamlSetOrAppend(gm, "interval", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(g.Interval)})
+				}
+			}
+			if cleanExtra, err := CleanGroupExtra("mihomo", g.Extra); err == nil && cleanExtra != "" {
+				var exDoc yaml.Node
+				if yaml.Unmarshal([]byte(cleanExtra), &exDoc) == nil && len(exDoc.Content) > 0 {
+					if exRoot := yamlDeref(exDoc.Content[0]); exRoot != nil && exRoot.Kind == yaml.MappingNode {
+						for i := 0; i+1 < len(exRoot.Content); i += 2 {
+							if !isMihomoGroupManagedKey(exRoot.Content[i].Value) {
+								gm.Content = append(gm.Content, yamlCloneNode(exRoot.Content[i]), yamlCloneNode(exRoot.Content[i+1]))
+							}
+						}
+					}
+				}
+			} else if err != nil && rep != nil {
+				rep.AddDegrade("group_extra_invalid")
 			}
 			mSeq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 			for _, mb := range members {
@@ -692,19 +847,23 @@ func applyMihomoModules(rendered string, mods TemplateModules, exportedNames []s
 					line += ",no-resolve"
 				}
 			}
+			if r.Options != "" {
+				line += "," + r.Options
+			}
 			rSeq.Content = append(rSeq.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: line})
 		}
 		yamlSetOrAppend(root, "rules", rSeq)
 	}
 
+	yamlUseBlockStyle(root)
 	var out strings.Builder
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
 	if err := enc.Encode(&doc); err != nil {
-		return rendered
+		return fail("节点模块编码为 YAML 失败")
 	}
 	_ = enc.Close()
-	return sanitizeMihomoYAMLChains(out.String(), rep)
+	return sanitizeMihomoYAMLChains(out.String(), rep), nil
 }
 
 func applySingBoxModules(rendered string, mods TemplateModules, exportedNames []string, rep *report.Report) string {
@@ -712,13 +871,14 @@ func applySingBoxModules(rendered string, mods TemplateModules, exportedNames []
 	if err := json.Unmarshal([]byte(rendered), &doc); err != nil || doc == nil {
 		return rendered
 	}
+	if mods.PruneRefs {
+		return applyImportedSingBoxModules(rendered, doc, mods, exportedNames, rep)
+	}
 	if dnsText := strings.TrimSpace(mods.DNS); dnsText != "" {
-		var dnsObj map[string]any
-		if err := json.Unmarshal([]byte(dnsText), &dnsObj); err == nil && dnsObj != nil {
-			if inner, ok := dnsObj["dns"].(map[string]any); ok {
-				dnsObj = inner
-			}
+		if dnsObj, ok := singBoxModuleDNSValue(dnsText); ok {
 			doc["dns"] = dnsObj
+		} else if rep != nil {
+			rep.AddDegrade("dns_invalid")
 		}
 	}
 	if len(mods.Groups) > 0 {
@@ -790,11 +950,22 @@ func applySingBoxModules(rendered string, mods TemplateModules, exportedNames []
 				pol = "direct"
 			}
 			if rt == "MATCH" || rt == "FINAL" {
+				hasRejectGroup := false
+				for _, g := range mods.Groups {
+					if g.Name == "REJECT" {
+						hasRejectGroup = true
+						break
+					}
+				}
+				if pol == "REJECT" && !hasRejectGroup {
+					rules = append(rules, map[string]any{"action": "reject"})
+					continue
+				}
 				routeObj["final"] = pol
 				continue
 			}
 			entry := map[string]any{}
-			if strings.EqualFold(pol, "REJECT") {
+			if pol == "REJECT" {
 				entry["action"] = "reject"
 			} else {
 				entry["action"] = "route"
@@ -871,10 +1042,61 @@ func replaceINISection(rendered, sectionHeader string, newLines []string) string
 
 func sanitizeINIDNSLine(raw string) string {
 	s := strings.TrimSpace(raw)
-	if s == "" || strings.HasPrefix(s, "[") {
+	if s == "" || strings.HasPrefix(s, "[") || hasBadInlineChars(s) {
 		return ""
 	}
 	return s
+}
+
+func iniNetworkGroupKnown(exportedNames []string, groups []ModuleGroup, extraMaps ...map[string]bool) func(string) bool {
+	known := make(map[string]bool, len(exportedNames)+len(groups))
+	for _, n := range exportedNames {
+		known[n] = true
+	}
+	for _, g := range groups {
+		known[g.Name] = true
+	}
+	extra := make(map[string]bool)
+	for _, m := range extraMaps {
+		for k, v := range m {
+			if v {
+				extra[k] = true
+			}
+		}
+	}
+	return func(s string) bool { return known[s] || extra[s] || isDynamicMember(s) || isBuiltinPolicy(s) }
+}
+
+func cleanNetworkConditionText(raw string) string {
+	t := strings.TrimSpace(raw)
+	if t == "" || hasBadInlineChars(t) {
+		return ""
+	}
+	return t
+}
+
+func iniExtraSuffix(target, extra string, rep *report.Report) string {
+	clean, err := CleanGroupExtra(target, extra)
+	if err != nil {
+		if rep != nil {
+			rep.AddDegrade("group_extra_invalid")
+		}
+		return ""
+	}
+	if clean == "" {
+		return ""
+	}
+	var parts []string
+	for _, ln := range strings.Split(clean, "\n") {
+		k, v, ok := strings.Cut(ln, "=")
+		if ok {
+			parts = append(parts, k+"="+surgeValue(v))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(parts, ", ")
 }
 
 func sanitizeQuanXToken(raw string) string {
@@ -1001,6 +1223,7 @@ func stripINIProxyUnderlying(rendered string, stripNodes map[string]bool) string
 }
 
 func applyINIModules(target model.Target, rendered string, mods TemplateModules, exportedNames []string, rep *report.Report) string {
+	mods = pruneModuleRefs(mods, exportedNames, rep)
 	out := rendered
 	if dnsText := strings.TrimSpace(mods.DNS); dnsText != "" {
 		lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
@@ -1023,8 +1246,7 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 				continue
 			}
 			if inGen {
-				low := strings.ToLower(trim)
-				if strings.HasPrefix(low, "dns-server") || strings.HasPrefix(low, "encrypted-dns-server") || strings.HasPrefix(low, "doh-server") || strings.HasPrefix(low, "doh-follow-outbound-mode") {
+				if isINIDNSKey(trim) {
 					continue
 				}
 			}
@@ -1045,7 +1267,15 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 		expandedMembers := make([][]string, len(mods.Groups))
 		for i, g := range mods.Groups {
 			knownGroups[g.Name] = true
-			expandedMembers[i] = expandModuleMembers(g.Members, exportedNames, "DIRECT")
+			if isNetworkGroupTypeName(g.Type) {
+				expandedMembers[i] = g.Members
+				continue
+			}
+			members, fellBack := expandModuleMembersResult(g.Members, exportedNames, "DIRECT")
+			if fellBack && rep != nil {
+				rep.AddDegrade("group_empty_direct")
+			}
+			expandedMembers[i] = members
 		}
 
 		// Re-run dangling dialer & cycle validation against the final custom [Proxy Group] graph.
@@ -1112,13 +1342,46 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 			}
 		}
 
+		knownPolicy := iniNetworkGroupKnown(exportedNames, mods.Groups)
 		pgLines := make([]string, 0, len(mods.Groups))
 		for i, g := range mods.Groups {
-			members := expandedMembers[i]
 			gtype := g.Type
 			if gtype == "" {
 				gtype = "select"
 			}
+			if isNetworkGroupTypeName(gtype) {
+				var conds []string
+				for _, rawCond := range g.Members {
+					cond := cleanNetworkConditionText(rawCond)
+					if cond == "" {
+						continue
+					}
+					if eq := strings.LastIndex(cond, "="); eq >= 0 {
+						rhs := unquoteScalarToken(strings.TrimSpace(cond[eq+1:]))
+						if !knownPolicy(rhs) {
+							sep := ""
+							if strings.HasPrefix(cond[eq+1:], " ") || strings.HasPrefix(cond[eq+1:], "\t") {
+								sep = " "
+							}
+							cond = cond[:eq+1] + sep + "DIRECT"
+							if rep != nil {
+								rep.AddDegrade("group_member_missing")
+							}
+						}
+					}
+					conds = append(conds, cond)
+				}
+				if len(conds) == 0 {
+					conds = []string{networkGroupEmptyFallback(gtype, string(target))}
+					if rep != nil {
+						rep.AddDegrade("group_empty_direct")
+					}
+				}
+				line := surgePolicyName(g.Name) + " = " + gtype + ", " + strings.Join(conds, ", ")
+				pgLines = append(pgLines, line+iniExtraSuffix(string(target), g.Extra, rep))
+				continue
+			}
+			members := expandedMembers[i]
 			var csv string
 			if target == model.TargetSurge {
 				csv = writeSurgeCSV(members)
@@ -1140,7 +1403,7 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 					line += ", tolerance=" + strconv.Itoa(g.Tolerance)
 				}
 			}
-			pgLines = append(pgLines, line)
+			pgLines = append(pgLines, line+iniExtraSuffix(string(target), g.Extra, rep))
 		}
 		out = replaceINISection(out, "[Proxy Group]", pgLines)
 	}
@@ -1152,11 +1415,11 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 			r = normalizeModuleRule(r)
 			rt := r.Type
 			if rt == "MATCH" || rt == "FINAL" {
-				ruleLines = append(ruleLines, "FINAL,"+r.Policy)
+				ruleLines = append(ruleLines, "FINAL,"+r.Policy+optionSuffix(r.Options, ","))
 				continue
 			}
 			if target == model.TargetLoon && rt == "RULE-SET" && isHTTPRuleURL(r.Value) {
-				loonRemotes = append(loonRemotes, fmt.Sprintf("%s,policy=%s,enabled=true", r.Value, r.Policy))
+				loonRemotes = append(loonRemotes, fmt.Sprintf("%s,policy=%s%s,enabled=true", r.Value, r.Policy, optionSuffix(r.Options, ",")))
 				continue
 			}
 			if rt == "RULE-SET" && r.Behavior == "domain" && target != model.TargetLoon && isHTTPRuleURL(r.Value) {
@@ -1166,7 +1429,7 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 			if r.NoResolve && target != model.TargetSurfboard && supportsNoResolve(rt) {
 				ln += ",no-resolve"
 			}
-			ruleLines = append(ruleLines, ln)
+			ruleLines = append(ruleLines, ln+optionSuffix(r.Options, ","))
 		}
 		out = replaceINISection(out, "[Rule]", ruleLines)
 		if target == model.TargetLoon {
@@ -1176,7 +1439,33 @@ func applyINIModules(target model.Target, rendered string, mods TemplateModules,
 	return out
 }
 
-func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []string) string {
+func optionSuffix(options, sep string) string {
+	if options == "" {
+		return ""
+	}
+	return sep + options
+}
+
+// quanXLocalOptionSuffix 保留 QuanX 本地规则行尾的 no-resolve 与 force-cellular/via-interface 等本地选项。
+func quanXLocalOptionSuffix(r ModuleRule) string {
+	var parts []string
+	if r.NoResolve {
+		parts = append(parts, "no-resolve")
+	}
+	for _, opt := range strings.Split(r.Options, ",") {
+		if opt = strings.TrimSpace(opt); opt != "" {
+			parts = append(parts, opt)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ", " + strings.Join(parts, ", ")
+}
+
+func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []string, rep *report.Report) string {
+	remoteTags := quanXRemotePolicyTags(rendered)
+	mods = pruneModuleRefs(mods, exportedNames, rep, remoteTags)
 	out := rendered
 	if dnsText := strings.TrimSpace(mods.DNS); dnsText != "" {
 		var dnsLines []string
@@ -1188,9 +1477,69 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 		out = replaceINISection(out, "[dns]", dnsLines)
 	}
 	if len(mods.Groups) > 0 {
+		knownPolicy := iniNetworkGroupKnown(exportedNames, mods.Groups, remoteTags)
 		pLines := make([]string, 0, len(mods.Groups))
 		for _, g := range mods.Groups {
-			members := expandModuleMembers(g.Members, exportedNames, "direct")
+			gname := sanitizeQuanXToken(g.Name)
+			if gname == "" {
+				continue
+			}
+			kind := "static"
+			switch g.Type {
+			case "url-test":
+				kind = "url-latency-benchmark"
+			case "fallback":
+				kind = "available"
+			case "load-balance":
+				kind = "round-robin"
+			case "dest-hash":
+				kind = "dest-hash"
+			case "ssid":
+				kind = "ssid"
+			}
+			if g.Type == "ssid" || g.Type == "subnet" {
+				var conds []string
+				for idx, rawCond := range g.Members {
+					cond := cleanNetworkConditionText(rawCond)
+					if cond == "" {
+						continue
+					}
+					if idx < 2 && !strings.Contains(cond, ":") {
+						if !knownPolicy(unquoteScalarToken(cond)) {
+							cond = "direct"
+							if rep != nil {
+								rep.AddDegrade("group_member_missing")
+							}
+						}
+					} else if ci := strings.LastIndex(cond, ":"); ci >= 0 {
+						if !knownPolicy(unquoteScalarToken(strings.TrimSpace(cond[ci+1:]))) {
+							cond = strings.TrimSpace(cond[:ci+1]) + "direct"
+							if rep != nil {
+								rep.AddDegrade("group_member_missing")
+							}
+						}
+					} else if !knownPolicy(unquoteScalarToken(cond)) {
+						cond = "direct"
+						if rep != nil {
+							rep.AddDegrade("group_member_missing")
+						}
+					}
+					conds = append(conds, cond)
+				}
+				if len(conds) == 0 {
+					conds = []string{"direct"}
+					if rep != nil {
+						rep.AddDegrade("group_empty_direct")
+					}
+				}
+				line := kind + " = " + gname + ", " + strings.Join(conds, ", ")
+				pLines = append(pLines, line+iniExtraSuffix("quanx", g.Extra, rep))
+				continue
+			}
+			members, fellBack := expandModuleMembersResult(g.Members, exportedNames, "direct")
+			if fellBack && rep != nil {
+				rep.AddDegrade("group_empty_direct")
+			}
 			cleanMembers := make([]string, 0, len(members))
 			for _, mb := range members {
 				if strings.EqualFold(mb, "DIRECT") {
@@ -1203,18 +1552,18 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 			}
 			if len(cleanMembers) == 0 {
 				cleanMembers = []string{"direct"}
+				if rep != nil {
+					rep.AddDegrade("group_empty_direct")
+				}
 			}
-			kind := "static"
-			if g.Type == "url-test" {
-				kind = "url-latency-benchmark"
-			} else if g.Type == "fallback" {
-				kind = "available"
+			line := kind + " = " + gname + ", " + strings.Join(cleanMembers, ", ")
+			if g.Type == "url-test" && g.Interval > 0 {
+				line += ", check-interval=" + strconv.Itoa(g.Interval)
+				if g.Tolerance > 0 {
+					line += ", tolerance=" + strconv.Itoa(g.Tolerance)
+				}
 			}
-			gname := sanitizeQuanXToken(g.Name)
-			if gname == "" {
-				continue
-			}
-			pLines = append(pLines, kind+" = "+gname+", "+strings.Join(cleanMembers, ", "))
+			pLines = append(pLines, line+iniExtraSuffix("quanx", g.Extra, rep))
 		}
 		out = replaceINISection(out, "[policy]", pLines)
 	}
@@ -1229,11 +1578,11 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 				pol = "reject"
 			}
 			if rt == "match" || rt == "final" {
-				localLines = append(localLines, "final, "+pol)
+				localLines = append(localLines, "final, "+pol+quanXLocalOptionSuffix(r))
 				continue
 			}
-			if rt == "rule-set" && isHTTPRuleURL(r.Value) {
-				remoteLines = append(remoteLines, fmt.Sprintf("%s, force-policy=%s, enabled=true", r.Value, pol))
+			if rt == "rule-set" {
+				remoteLines = append(remoteLines, fmt.Sprintf("%s, force-policy=%s%s, enabled=true", r.Value, pol, optionSuffix(strings.ReplaceAll(r.Options, ",", ", "), ", ")))
 				continue
 			}
 			switch rt {
@@ -1248,7 +1597,7 @@ func applyQuanXModules(rendered string, mods TemplateModules, exportedNames []st
 			case "ip-cidr6":
 				rt = "ip6-cidr"
 			}
-			localLines = append(localLines, rt+", "+r.Value+", "+pol)
+			localLines = append(localLines, rt+", "+r.Value+", "+pol+quanXLocalOptionSuffix(r))
 		}
 		out = replaceINISection(out, "[filter_local]", localLines)
 		out = replaceINISection(out, "[filter_remote]", remoteLines)

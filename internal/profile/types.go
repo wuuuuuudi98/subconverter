@@ -13,18 +13,23 @@ import (
 )
 
 const (
-	MaxProfileJSONBytes = 1 << 20
-	MaxStaticNodesBytes = 128 << 10
+	MaxProfileJSONBytes = 2 << 20
+	MaxStaticNodesBytes = 512 << 10
 	MaxURLsPerProfile   = 10
 	MaxRenames          = 50
 	MaxChains           = 50
 	MaxFilters          = 50
-	MaxGroups           = 50
-	MaxGroupMembers     = 500
-	MaxRules            = 2000
-	MaxDNSBytes         = 32 << 10
+	MaxGroups           = 100
+	MaxGroupMembers     = 2000
+	MaxRegexMembers     = 200
+	MaxRules            = 10000
+	MaxBaseBytes        = 256 << 10
+	MaxDNSBytes         = 128 << 10
 	MaxCacheBytes       = 4 << 20
 )
+
+// ImportedTemplate 是“使用导入的完整配置做模板”时的模板名。
+const ImportedTemplate = "@imported"
 
 const spaceKeyAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
@@ -51,6 +56,7 @@ type ProxyGroupSpec struct {
 	URL       string   `json:"url,omitempty"`
 	Interval  int      `json:"interval,omitempty"`
 	Tolerance int      `json:"tolerance,omitempty"`
+	Extra     string   `json:"extra,omitempty"`
 }
 
 type RoutingRuleSpec struct {
@@ -60,12 +66,20 @@ type RoutingRuleSpec struct {
 	NoResolve bool   `json:"no_resolve,omitempty"`
 	Behavior  string `json:"behavior,omitempty"`
 	Format    string `json:"format,omitempty"`
+	Options   string `json:"options,omitempty"`
 }
 
 type ProfileModules struct {
 	DNS    string            `json:"dns,omitempty"`
 	Groups []ProxyGroupSpec  `json:"groups,omitempty"`
 	Rules  []RoutingRuleSpec `json:"rules,omitempty"`
+}
+
+// ProfileBase 保存导入配置中节点、节点组、规则与 DNS 之外的设置，生成订阅时作为模板。
+type ProfileBase struct {
+	Target   string `json:"target"`
+	Name     string `json:"name"`
+	Settings string `json:"settings,omitempty"`
 }
 
 type ProfileOptions struct {
@@ -100,6 +114,7 @@ type Profile struct {
 	Options       ProfileOptions  `json:"options"`
 	Chains        []ChainRuleSpec `json:"chains,omitempty"`
 	Modules       *ProfileModules `json:"modules,omitempty"`
+	Base          *ProfileBase    `json:"base,omitempty"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 	LastFetchedAt time.Time       `json:"last_fetched_at,omitempty"`
@@ -120,6 +135,10 @@ type ProfileInput struct {
 	Options     ProfileOptions  `json:"options"`
 	Chains      []ChainRuleSpec `json:"chains,omitempty"`
 	Modules     *ProfileModules `json:"modules,omitempty"`
+	ImportID    string          `json:"import_id,omitempty"`
+	// BaseSettings 是用户编辑后的其他设置；为 nil 时沿用导入或已保存的内容。
+	BaseSettings *string      `json:"base_settings,omitempty"`
+	Base         *ProfileBase `json:"-"`
 }
 
 type ProfileSummary struct {
@@ -172,6 +191,16 @@ type CachedSnapshot struct {
 	FetchedOK int           `json:"fetched_ok,omitempty"`
 	URLsHash  string        `json:"urls_hash"`
 	CachedAt  time.Time     `json:"cached_at"`
+	// Configs 记录哪些来源本身是完整配置，仅预览缓存使用。
+	Configs []SourceConfig `json:"configs,omitempty"`
+	// Warnings 记录预览来源提示，仅预览缓存使用；大小计入序列化后的缓存字节。
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// SourceConfig 表示第 Index 个订阅是可用作模板的完整配置。
+type SourceConfig struct {
+	Index  int    `json:"index"`
+	Target string `json:"target"`
 }
 
 type tokenRecord struct {
