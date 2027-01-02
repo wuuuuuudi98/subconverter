@@ -196,6 +196,7 @@ input, select, textarea, button, .group-card, .chain-item, .rule-row, .shortlink
   pointer-events: none;
 }
 .icon svg { display: block; }
+.with-icon { display: inline-flex; align-items: center; gap: var(--space-2); }
 html[data-theme="dark"] .icon-moon { display: none; }
 html:not([data-theme="dark"]) .icon-sun { display: none; }
 .code-selectable { user-select: all; word-break: break-all; }
@@ -1201,7 +1202,7 @@ input:disabled, textarea:disabled, select:disabled {
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14l-3.5-3.5M19 15H5l3.5 3.5"/></svg></span>
+      <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7L21 7M17 3L21 7L17 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 17L3 17M7 21L3 17L7 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <h1 class="brand-title">subconverter</h1>
     </div>
     <div class="mode-segment" role="radiogroup" aria-label="工作模式">
@@ -1211,8 +1212,8 @@ input:disabled, textarea:disabled, select:disabled {
     </div>
     <div class="header-actions">
       <button type="button" class="btn btn-sm btn-ghost" id="themeBtn" aria-label="切换深浅色主题" aria-pressed="false" title="切换深浅色主题">
-        <span class="icon icon-moon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
-        <span class="icon icon-sun" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
+        <span class="icon icon-moon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.358 1.887A9.725 9.725 0 1 0 22.113 12.642A8.36 8.36 0 0 1 11.358 1.887Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="icon icon-sun" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.125 12A4.875 4.875 0 1 1 16.875 12A4.875 4.875 0 1 1 7.125 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.175 12L22.125 12M18.488 18.488L19.159 19.159M12 21.175L12 22.125M5.512 18.488L4.841 19.159M2.825 12L1.875 12M5.512 5.512L4.841 4.841M12 2.825L12 1.875M18.488 5.512L19.159 4.841" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span id="themeLabel">深色</span>
       </button>
     </div>
@@ -1221,7 +1222,7 @@ input:disabled, textarea:disabled, select:disabled {
 
 <main class="page">
   <div class="alert" id="errorBox" role="alert" tabindex="-1" hidden>
-    <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg></span>
+    <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.506 6.625A1.494 1.494 0 1 1 13.494 6.625A1.494 1.494 0 1 1 10.506 6.625Z" fill="currentColor"/><path d="M12 10.875L12 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     <div class="alert-body"><span class="alert-title" id="errorTitle"></span><span id="errorDetail"></span></div>
   </div>
 
@@ -1229,7 +1230,7 @@ input:disabled, textarea:disabled, select:disabled {
     <div class="card">
       <div class="card-header">
         <div class="card-title-wrap">
-          <h2 class="card-title">订阅参数</h2>
+          <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 7L21.125 7M17.125 3L21.125 7L17.125 11" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.125 17L2.875 17M6.875 21L2.875 17L6.875 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>订阅参数</h2>
         </div>
         <span class="meta" id="modeDescText">基础转换</span>
       </div>
@@ -1238,13 +1239,15 @@ input:disabled, textarea:disabled, select:disabled {
           <span>订阅链接已就绪</span>
           <a href="#subResultCard" class="btn btn-sm btn-outline">
             <span>查看结果</span>
-            <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></span>
+            <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 14L2.875 15C2.875 16.624 3.52 18.182 4.669 19.331C5.818 20.48 7.376 21.125 9 21.125L15 21.125C16.624 21.125 18.182 20.48 19.331 19.331C20.48 18.182 21.125 16.624 21.125 15L21.125 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 2.875L12 16.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 10.7L12 16.2L17.5 10.7" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           </a>
         </div>
         <div class="field" id="linkRow">
           <label class="field-label" for="linkInput"><span>上游订阅链接</span><span class="opt">每行一个或用 | 分隔</span></label>
           <textarea id="linkInput" class="mono url-textarea" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="https://example.com/sub"></textarea>
-          <div class="field-foot"><span class="meta" id="linkCount">0 个链接</span><button type="button" class="btn btn-sm btn-ghost" id="clearLinkBtn" hidden>清空</button></div>
+          <div class="field-foot"><span class="meta" id="linkCount">0 个链接</span><button type="button" class="btn btn-sm btn-ghost" id="clearLinkBtn" hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">清空</span>
+        </button></div>
         </div>
         <div class="field-grid-auto field">
           <div id="targetRow">
@@ -1263,7 +1266,7 @@ input:disabled, textarea:disabled, select:disabled {
 
         <div id="advancedFields" hidden>
           <div class="form-section">
-            <h3 class="form-section-title">输出设置</h3>
+            <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>输出设置</h3>
             <div class="output-grid">
               <div>
                 <span class="field-label">输出模式</span>
@@ -1284,7 +1287,7 @@ input:disabled, textarea:disabled, select:disabled {
           </div>
 
           <div class="form-section">
-            <h3 class="form-section-title">节点过滤</h3>
+            <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 5L21.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.875 13L18.125 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 21L15.125 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>节点过滤</h3>
             <div class="field-grid-2">
               <div>
                 <label class="field-label" for="includeInput">包含节点正则</label>
@@ -1298,7 +1301,7 @@ input:disabled, textarea:disabled, select:disabled {
           </div>
 
           <div class="form-section">
-            <h3 class="form-section-title">高级选项</h3>
+            <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d14-sliders-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d14-sliders-m1" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d14-sliders-m2" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d14-sliders-m0)"><path d="M2.875 6L21.125 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d14-sliders-m1)"><path d="M2.875 18L21.125 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d14-sliders-m2)"><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>高级选项</h3>
             <div class="field">
               <label class="field-label" for="baseInput">后端地址</label>
               <input type="text" id="baseInput" class="mono" spellcheck="false" autocomplete="off" placeholder="留空使用当前站点">
@@ -1309,9 +1312,9 @@ input:disabled, textarea:disabled, select:disabled {
               <div class="option-buttons">
                 <div class="popover-wrap">
                   <button type="button" class="btn btn-sm" id="moreOptionsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreOptionsMenu">
-                    <span id="moreOptionsLabel">更多选项</span>
-                    <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                  </button>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label" id="moreOptionsLabel">更多选项</span>
+          <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
                   <div class="popover-menu" id="moreOptionsMenu" role="group" aria-label="更多选项" hidden>
                     <label class="check-label"><input type="checkbox" id="optEmoji">Emoji</label>
                     <label class="check-label"><input type="checkbox" id="optScv">跳过证书验证</label>
@@ -1326,14 +1329,16 @@ input:disabled, textarea:disabled, select:disabled {
                   </div>
                 </div>
                 <button type="button" class="btn btn-sm" id="customFuncBtn" aria-expanded="false" aria-controls="renamePanel">
-                  <span>正则重命名</span>
-                  <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                </button>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6L1.875 12L7 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 3L11 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 6L22.125 12L17 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>正则重命名</span>
+          <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
               </div>
               <div class="sub-panel" id="renamePanel" hidden>
                 <div class="sub-panel-head"><span>正则重命名</span><span class="meta" id="renameCountMeta">0 条规则</span></div>
                 <div id="renameList"></div>
-                <button type="button" class="btn btn-sm" id="addRenameBtn">添加重命名</button>
+                <button type="button" class="btn btn-sm" id="addRenameBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加重命名</span>
+        </button>
               </div>
             </div>
           </div>
@@ -1343,7 +1348,7 @@ input:disabled, textarea:disabled, select:disabled {
 
     <aside class="card result-sticky" id="subResultCard" aria-labelledby="subResultTitle">
       <div class="card-header">
-        <h2 class="card-title" id="subResultTitle">生成结果</h2>
+        <h2 class="card-title with-icon" id="subResultTitle"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.375 5.875H8A6.125 6.125 0 0 0 8 18.125H10.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.625 5.875H16A6.125 6.125 0 0 1 16 18.125H13.625" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 12L16.5 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>生成结果</h2>
         <span class="badge badge-neutral" id="subStatusBadge">等待输入</span>
       </div>
       <div class="card-body">
@@ -1351,20 +1356,33 @@ input:disabled, textarea:disabled, select:disabled {
           <div class="input-group">
             <input type="text" id="subUrlOutput" class="mono" readonly aria-label="生成的订阅地址" placeholder="填写上游订阅链接后实时生成">
             <button type="button" class="btn btn-primary" id="copyLinkBtn" disabled>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              <span>复制</span>
-            </button>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d30-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d30-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>复制</span>
+        </button>
           </div>
         </div>
         <div class="field" id="actionRow">
           <div class="import-grid">
-            <button type="button" class="btn" id="importClashBtn" disabled hidden>导入 Clash</button>
-            <button type="button" class="btn" id="importSurgeBtn" disabled hidden>导入 Surge</button>
-            <button type="button" class="btn" id="importSingboxBtn" disabled hidden>导入 sing-box</button>
-            <button type="button" class="btn" id="importLoonBtn" disabled hidden>导入 Loon</button>
-            <button type="button" class="btn" id="importQuanxBtn" disabled hidden>导入 Quantumult X</button>
-            <button type="button" class="btn" id="importShadowrocketBtn" disabled hidden>导入 Shadowrocket</button>
-            <button type="button" class="btn" id="importSurfboardBtn" disabled hidden>导入 Surfboard</button>
+            <button type="button" class="btn" id="importClashBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Clash</span>
+        </button>
+            <button type="button" class="btn" id="importSurgeBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Surge</span>
+        </button>
+            <button type="button" class="btn" id="importSingboxBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 sing-box</span>
+        </button>
+            <button type="button" class="btn" id="importLoonBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Loon</span>
+        </button>
+            <button type="button" class="btn" id="importQuanxBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Quantumult X</span>
+        </button>
+            <button type="button" class="btn" id="importShadowrocketBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Shadowrocket</span>
+        </button>
+            <button type="button" class="btn" id="importSurfboardBtn" disabled hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.34 13.66L17.262 6.738" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">导入 Surfboard</span>
+        </button>
           </div>
           <div class="field-hint" id="importFallbackHint" hidden>当前模式不支持直接唤起客户端，请复制上方地址手动添加。</div>
         </div>
@@ -1375,7 +1393,11 @@ input:disabled, textarea:disabled, select:disabled {
   <section id="expertPanel" class="expert-wrap" hidden aria-label="专家模式">
     <div class="banner-key" id="newKeyBanner" role="status" hidden>
       <div>新口令仅完整显示这一次，请立即复制保存：</div>
-      <div class="key-banner-row"><code class="mono code-selectable" id="newKeyValue"></code><div class="header-actions"><button type="button" class="btn btn-sm btn-primary" id="copyNewKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-ghost" id="dismissNewKeyBtn">知道了</button></div></div>
+      <div class="key-banner-row"><code class="mono code-selectable" id="newKeyValue"></code><div class="header-actions"><button type="button" class="btn btn-sm btn-primary" id="copyNewKeyBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d38-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d38-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制口令</span>
+        </button><button type="button" class="btn btn-sm btn-ghost" id="dismissNewKeyBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.865 11.786L9.279 18.199L21.115 5.201" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">知道了</span>
+        </button></div></div>
     </div>
     <div class="expert-command-bar" id="expertCommandBar">
       <div class="space-auth-panel" id="spaceAuthBox">
@@ -1386,8 +1408,12 @@ input:disabled, textarea:disabled, select:disabled {
         <div class="space-toolbar">
           <input type="text" id="spaceKeyInput" class="mono space-key-input" placeholder="输入已有专属口令" autocomplete="off" spellcheck="false" aria-label="专属口令">
           <div class="actions-grid">
-            <button type="button" class="btn btn-primary" id="loadSpaceBtn">载入空间</button>
-            <button type="button" class="btn btn-outline" id="createSpaceBtn">生成新口令</button>
+            <button type="button" class="btn btn-primary" id="loadSpaceBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 6.048C1.875 4.738 1.875 3.907 2.391 3.391C2.907 2.875 3.738 2.875 5.048 2.875L7.602 2.875C8.138 2.875 8.521 2.875 8.829 3.023C9.137 3.171 9.376 3.47 9.711 3.888L10.76 5.199C10.983 5.478 11.142 5.678 11.347 5.776C11.553 5.875 11.808 5.875 12.165 5.875L16.95 5.875C19.086 5.875 20.441 5.875 21.283 6.717C22.125 7.559 22.125 8.914 22.125 11.05L22.125 15.05C22.125 17.558 22.125 19.148 21.136 20.136C20.148 21.125 18.558 21.125 16.05 21.125L7.95 21.125C5.442 21.125 3.852 21.125 2.864 20.136C1.875 19.148 1.875 17.558 1.875 15.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 9.625L17.5 9.625" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">载入空间</span>
+        </button>
+            <button type="button" class="btn btn-outline" id="createSpaceBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.98 10.601L2.314 17.266C2.175 17.406 2.065 17.571 1.989 17.753C1.914 17.935 1.875 18.13 1.875 18.327L1.875 21.125C1.875 21.39 1.98 21.645 2.168 21.832C2.355 22.02 2.61 22.125 2.875 22.125L5.625 22.125C5.758 22.125 5.885 22.072 5.979 21.979C6.072 21.885 6.125 21.758 6.125 21.625L6.125 19.125L8.625 19.125C8.758 19.125 8.885 19.072 8.979 18.979C9.072 18.885 9.125 18.758 9.125 18.625L9.125 16.125L11.587 16.125L12.878 14.834A6.725 6.725 0 1 0 8.98 10.601Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.685 7.6A1.715 1.715 0 1 1 18.115 7.6A1.715 1.715 0 1 1 14.685 7.6Z" fill="currentColor"/></svg></span><span class="btn-label">生成新口令</span>
+        </button>
             <span class="meta" id="spaceStatusMeta" aria-live="polite"></span>
           </div>
         </div>
@@ -1396,14 +1422,22 @@ input:disabled, textarea:disabled, select:disabled {
         <div class="space-toolbar">
           <div class="space-toolbar-group">
             <span class="space-key-chip"><span class="mono" id="spaceKeyPreview"></span><span class="badge" id="spaceQuotaBadge">0 / 5</span></span>
-            <button type="button" class="btn btn-sm" id="copySpaceKeyBtn">复制口令</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="switchSpaceBtn">切换</button>
+            <button type="button" class="btn btn-sm" id="copySpaceKeyBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d42-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d42-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制口令</span>
+        </button>
+            <button type="button" class="btn btn-sm btn-ghost" id="switchSpaceBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">切换</span>
+        </button>
           </div>
           <div class="space-toolbar-group">
             <select id="profileSelect" aria-label="方案列表"></select>
-            <button type="button" class="btn btn-sm" id="newProfileBtn">新建方案</button>
+            <button type="button" class="btn btn-sm" id="newProfileBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">新建方案</span>
+        </button>
             <span class="meta" id="expertSaveMeta" aria-live="polite"></span>
-            <button type="button" class="btn btn-sm btn-primary" id="expertSaveBtn">保存方案</button>
+            <button type="button" class="btn btn-sm btn-primary" id="expertSaveBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L16.068 2.875C16.453 2.875 16.731 2.875 16.961 2.97C17.19 3.065 17.387 3.262 17.659 3.534L20.466 6.341C20.738 6.613 20.935 6.81 21.03 7.039C21.125 7.269 21.125 7.547 21.125 7.932L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 2.875L7 7C7 7.265 7.105 7.52 7.293 7.707C7.48 7.895 7.735 8 8 8L14 8C14.265 8 14.52 7.895 14.707 7.707C14.895 7.52 15 7.265 15 7L15 2.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 21.125L7 15C7 14.735 7.105 14.48 7.293 14.293C7.48 14.105 7.735 14 8 14L16 14C16.265 14 16.52 14.105 16.707 14.293C16.895 14.48 17 14.735 17 15L17 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">保存方案</span>
+        </button>
           </div>
         </div>
       </div>
@@ -1411,48 +1445,54 @@ input:disabled, textarea:disabled, select:disabled {
 
     <div class="shortlink-strip" id="expertShortLinkBox" hidden>
       <div class="shortlink-main">
-        <label class="shortlink-label" for="expertSubUrlOutput">固定短链</label>
+        <label class="shortlink-label with-icon" for="expertSubUrlOutput"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5.875L8 5.875C6.641 5.875 5.337 6.415 4.376 7.376C3.415 8.337 2.875 9.641 2.875 11L2.875 16C2.875 17.359 3.415 18.663 4.376 19.624C5.337 20.585 6.641 21.125 8 21.125L13 21.125C14.359 21.125 15.663 20.585 16.624 19.624C17.585 18.663 18.125 17.359 18.125 16L18.125 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14L21.125 2.875M14.761 2.875L21.125 2.875L21.125 9.239" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>固定短链</label>
         <div class="input-group">
           <input type="text" id="expertSubUrlOutput" class="mono" readonly placeholder="保存方案后生成固定短链">
-          <button type="button" class="btn btn-primary" id="expertCopySubBtn">复制</button>
+          <button type="button" class="btn btn-primary" id="expertCopySubBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d46-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d46-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制</span>
+        </button>
         </div>
       </div>
       <div class="shortlink-actions">
         <div class="actions-grid" id="expertImportBtns"></div>
-        <button type="button" class="btn btn-sm" id="rotateTokenBtn">重置订阅链接</button>
-        <button type="button" class="btn btn-sm btn-danger-outline" id="deleteProfileBtn">删除方案</button>
+        <button type="button" class="btn btn-sm" id="rotateTokenBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">重置订阅链接</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-danger-outline" id="deleteProfileBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">删除方案</span>
+        </button>
       </div>
     </div>
 
     <div id="expertEditor" class="expert-shell" hidden>
       <nav class="expert-nav" id="expertNav" role="tablist" aria-label="专家模式分区">
         <button type="button" class="expert-tab" role="tab" id="exp-tab-basic" aria-controls="exp-panel-basic" aria-selected="true" tabindex="0" data-section="basic">
-          <span>基础设置</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d67-sliders-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d67-sliders-m1" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d67-sliders-m2" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d67-sliders-m0)"><path d="M2.875 6L21.125 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d67-sliders-m1)"><path d="M2.875 18L21.125 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d67-sliders-m2)"><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>基础设置</span></span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-sources" aria-controls="exp-panel-sources" aria-selected="false" tabindex="-1" data-section="sources">
-          <span>节点来源</span><span class="expert-tab-count" id="navCountSources">0</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.04L12 20.82L21 17.04" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 12.44L12 16.22L21 12.44" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.265 9.211C4.308 8.389 3.423 8.018 3.423 7.22C3.423 6.422 4.308 6.051 6.265 5.229L10.954 3.259C11.386 3.078 11.698 2.947 12 2.947C12.302 2.947 12.614 3.078 13.046 3.259L17.735 5.229C19.692 6.051 20.577 6.422 20.577 7.22C20.577 8.018 19.692 8.389 17.735 9.211L13.046 11.181C12.614 11.362 12.302 11.493 12 11.493C11.698 11.493 11.386 11.362 10.954 11.181Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>节点来源</span></span><span class="expert-tab-count" id="navCountSources">0</span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-chains" aria-controls="exp-panel-chains" aria-selected="false" tabindex="-1" data-section="chains">
-          <span>代理链</span><span class="expert-tab-count" id="navCountChains">0</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.844 17.156L10.356 13.644M13.644 10.356L17.156 6.844" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.875 18.8A2.325 2.325 0 1 1 7.525 18.8A2.325 2.325 0 1 1 2.875 18.8Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.675 12A2.325 2.325 0 1 1 14.325 12A2.325 2.325 0 1 1 9.675 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.475 5.2A2.325 2.325 0 1 1 21.125 5.2A2.325 2.325 0 1 1 16.475 5.2Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>代理链</span></span><span class="expert-tab-count" id="navCountChains">0</span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-groups" aria-controls="exp-panel-groups" aria-selected="false" tabindex="-1" data-section="groups">
-          <span>节点组</span><span class="expert-tab-count" id="navCountGroups">0</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 8.076C2.875 7.235 2.875 5.291 4.083 4.083C5.291 2.875 7.235 2.875 8.076 2.875L8.076 2.875C8.407 2.875 9.173 2.875 9.649 3.351C10.125 3.827 10.125 4.593 10.125 4.924L10.125 7.2C10.125 8.407 10.125 9.173 9.649 9.649C9.173 10.125 8.407 10.125 7.2 10.125L4.924 10.125C4.593 10.125 3.827 10.125 3.351 9.649C2.875 9.173 2.875 8.407 2.875 8.076Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.875 4.924C13.875 4.593 13.875 3.827 14.351 3.351C14.827 2.875 15.593 2.875 15.924 2.875L15.924 2.875C16.765 2.875 18.709 2.875 19.917 4.083C21.125 5.291 21.125 7.235 21.125 8.076L21.125 8.076C21.125 8.407 21.125 9.173 20.649 9.649C20.173 10.125 19.407 10.125 19.076 10.125L16.8 10.125C15.593 10.125 14.827 10.125 14.351 9.649C13.875 9.173 13.875 8.407 13.875 7.2Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.875 15.924C2.875 15.593 2.875 14.827 3.351 14.351C3.827 13.875 4.593 13.875 4.924 13.875L7.2 13.875C8.407 13.875 9.173 13.875 9.649 14.351C10.125 14.827 10.125 15.593 10.125 16.8L10.125 19.076C10.125 19.407 10.125 20.173 9.649 20.649C9.173 21.125 8.407 21.125 8.076 21.125L8.076 21.125C7.235 21.125 5.291 21.125 4.083 19.917C2.875 18.709 2.875 16.765 2.875 15.924Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.875 16.8C13.875 15.593 13.875 14.827 14.351 14.351C14.827 13.875 15.593 13.875 16.8 13.875L19.076 13.875C19.407 13.875 20.173 13.875 20.649 14.351C21.125 14.827 21.125 15.593 21.125 15.924L21.125 15.924C21.125 16.765 21.125 18.709 19.917 19.917C18.709 21.125 16.765 21.125 15.924 21.125L15.924 21.125C15.593 21.125 14.827 21.125 14.351 20.649C13.875 20.173 13.875 19.407 13.875 19.076Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>节点组</span></span><span class="expert-tab-count" id="navCountGroups">0</span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-rules" aria-controls="exp-panel-rules" aria-selected="false" tabindex="-1" data-section="rules">
-          <span>分流规则</span><span class="expert-tab-count" id="navCountRules">0</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.125L12 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14L3 5M3 11.364L3 5L9.364 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14L21 5M14.636 5L21 5L21 11.364" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>分流规则</span></span><span class="expert-tab-count" id="navCountRules">0</span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-dns" aria-controls="exp-panel-dns" aria-selected="false" tabindex="-1" data-section="dns">
-          <span>DNS</span><span class="expert-tab-count" id="navCountDns">默认</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 1.875A4.95 10.125 0 0 0 12 22.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 1.875A4.95 10.125 0 0 1 12 22.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.125 12L21.875 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>DNS</span></span><span class="expert-tab-count" id="navCountDns">默认</span>
         </button>
         <button type="button" class="expert-tab" role="tab" id="exp-tab-settings" aria-controls="exp-panel-settings" aria-selected="false" tabindex="-1" data-section="settings" hidden>
-          <span>其他设置</span><span class="expert-tab-count">导入</span>
+          <span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.506 6.625A1.494 1.494 0 1 1 13.494 6.625A1.494 1.494 0 1 1 10.506 6.625Z" fill="currentColor"/><path d="M12 10.875L12 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>其他设置</span></span><span class="expert-tab-count">导入</span>
         </button>
       </nav>
 
       <div class="expert-stage">
         <section class="card" id="exp-panel-basic" role="tabpanel" aria-labelledby="exp-tab-basic">
           <div class="card-header">
-            <h2 class="card-title">基础设置</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.142 5.1C9.031 5.146 8.92 5.038 8.961 4.926L9.717 2.902C9.818 2.631 9.953 2.268 10.236 2.071C10.519 1.875 10.907 1.875 11.196 1.875L12.804 1.875C13.093 1.875 13.481 1.875 13.764 2.071C14.047 2.268 14.182 2.631 14.283 2.902L15.039 4.926C15.08 5.038 14.969 5.146 14.858 5.1L14.858 5.1C14.748 5.054 14.745 4.899 14.854 4.849L16.819 3.952C17.082 3.832 17.435 3.671 17.773 3.732C18.112 3.793 18.387 4.068 18.591 4.272L19.728 5.409C19.932 5.613 20.207 5.888 20.268 6.227C20.329 6.565 20.168 6.918 20.048 7.181L19.151 9.146C19.101 9.255 18.946 9.252 18.9 9.142L18.9 9.142C18.854 9.031 18.962 8.92 19.074 8.961L21.098 9.717C21.369 9.818 21.732 9.953 21.929 10.236C22.125 10.519 22.125 10.907 22.125 11.196L22.125 12.804C22.125 13.093 22.125 13.481 21.929 13.764C21.732 14.047 21.369 14.182 21.098 14.283L19.074 15.039C18.962 15.08 18.854 14.969 18.9 14.858L18.9 14.858C18.946 14.748 19.101 14.745 19.151 14.854L20.048 16.819C20.168 17.082 20.329 17.435 20.268 17.773C20.207 18.112 19.932 18.387 19.728 18.591L18.591 19.728C18.387 19.932 18.112 20.207 17.773 20.268C17.435 20.329 17.082 20.168 16.819 20.048L14.854 19.151C14.745 19.101 14.748 18.946 14.858 18.9L14.858 18.9C14.969 18.854 15.08 18.962 15.039 19.074L14.283 21.098C14.182 21.369 14.047 21.732 13.764 21.929C13.481 22.125 13.093 22.125 12.804 22.125L11.196 22.125C10.907 22.125 10.519 22.125 10.236 21.929C9.953 21.732 9.818 21.369 9.717 21.098L8.961 19.074C8.92 18.962 9.031 18.854 9.142 18.9L9.142 18.9C9.252 18.946 9.255 19.101 9.146 19.151L7.181 20.048C6.918 20.168 6.565 20.329 6.227 20.268C5.888 20.207 5.613 19.932 5.409 19.728L4.272 18.591C4.068 18.387 3.793 18.112 3.732 17.773C3.671 17.435 3.832 17.082 3.952 16.819L4.849 14.854C4.899 14.745 5.054 14.748 5.1 14.858L5.1 14.858C5.146 14.969 5.038 15.08 4.926 15.039L2.902 14.283C2.631 14.182 2.268 14.047 2.071 13.764C1.875 13.481 1.875 13.093 1.875 12.804L1.875 11.196C1.875 10.907 1.875 10.519 2.071 10.236C2.268 9.953 2.631 9.818 2.902 9.717L4.926 8.961C5.038 8.92 5.146 9.031 5.1 9.142L5.1 9.142C5.054 9.252 4.899 9.255 4.849 9.146L3.952 7.181C3.832 6.918 3.671 6.565 3.732 6.227C3.793 5.888 4.068 5.613 4.272 5.409L5.409 4.272C5.613 4.068 5.888 3.793 6.227 3.732C6.565 3.671 6.918 3.832 7.181 3.952L9.146 4.849C9.255 4.899 9.252 5.054 9.142 5.1Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 12A3.125 3.125 0 1 1 15.125 12A3.125 3.125 0 1 1 8.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>基础设置</h2>
             <span class="meta">切换客户端或模板会自动填充默认 DNS、节点组与规则</span>
           </div>
           <div class="card-body">
@@ -1480,13 +1520,17 @@ input:disabled, textarea:disabled, select:disabled {
             </div>
 
             <div class="form-section">
-              <h3 class="form-section-title">用自己的配置做模板</h3>
+              <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 7.95C3.875 5.442 3.875 3.852 4.864 2.864C5.852 1.875 7.442 1.875 9.95 1.875L14.05 1.875C16.558 1.875 18.148 1.875 19.136 2.864C20.125 3.852 20.125 5.442 20.125 7.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 8L16.375 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 12L16.375 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 16L12.438 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>用自己的配置做模板</h3>
               <div class="import-box" id="importBox">
                 <div class="import-head">
                   <span class="import-title" id="importTitle"></span>
                   <div class="actions-grid">
-                    <button type="button" class="btn btn-sm btn-outline" id="importPickBtn">上传配置文件</button>
-                    <button type="button" class="btn btn-sm" id="importDropBtn" hidden>改用内置模板</button>
+                    <button type="button" class="btn btn-sm btn-outline" id="importPickBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 14L2.875 15C2.875 16.624 3.52 18.182 4.669 19.331C5.818 20.48 7.376 21.125 9 21.125L15 21.125C16.624 21.125 18.182 20.48 19.331 19.331C20.48 18.182 21.125 16.624 21.125 15L21.125 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 16.2L12 2.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 8.375L12 2.875L17.5 8.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">上传配置文件</span>
+        </button>
+                    <button type="button" class="btn btn-sm" id="importDropBtn" hidden>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 7.95C3.875 5.442 3.875 3.852 4.864 2.864C5.852 1.875 7.442 1.875 9.95 1.875L14.05 1.875C16.558 1.875 18.148 1.875 19.136 2.864C20.125 3.852 20.125 5.442 20.125 7.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 8L16.375 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 12L16.375 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 16L12.438 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">改用内置模板</span>
+        </button>
                     <input type="file" id="importFile" accept=".yaml,.yml,.conf,.txt,.json" hidden aria-label="配置文件">
                   </div>
                 </div>
@@ -1497,7 +1541,7 @@ input:disabled, textarea:disabled, select:disabled {
             </div>
 
             <div class="form-section">
-              <h3 class="form-section-title">节点过滤</h3>
+              <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 5L21.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.875 13L18.125 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 21L15.125 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>节点过滤</h3>
               <div class="field-grid-2">
                 <div>
                   <label class="field-label" for="expertIncludeInput">包含节点正则</label>
@@ -1511,15 +1555,15 @@ input:disabled, textarea:disabled, select:disabled {
             </div>
 
             <div class="form-section">
-              <h3 class="form-section-title">高级选项</h3>
+              <h3 class="form-section-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d15-sliders-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d15-sliders-m1" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask><mask id="d15-sliders-m2" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d15-sliders-m0)"><path d="M2.875 6L21.125 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d15-sliders-m1)"><path d="M2.875 18L21.125 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><g mask="url(#d15-sliders-m2)"><path d="M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>高级选项</h3>
               <div class="field">
                 <span class="field-label">节点与规则处理</span>
                 <div class="option-buttons">
                   <div class="popover-wrap">
                     <button type="button" class="btn btn-sm" id="expertMoreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="expertMoreMenu">
-                      <span id="expertMoreLabel">更多选项</span>
-                      <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                    </button>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label" id="expertMoreLabel">更多选项</span>
+          <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
                     <div class="popover-menu" id="expertMoreMenu" role="group" aria-label="专家更多选项" hidden>
                       <label class="check-label"><input type="checkbox" id="expOptEmoji">Emoji</label>
                       <label class="check-label"><input type="checkbox" id="expOptScv">跳过证书验证</label>
@@ -1534,14 +1578,16 @@ input:disabled, textarea:disabled, select:disabled {
                     </div>
                   </div>
                   <button type="button" class="btn btn-sm" id="expertCustomBtn" aria-expanded="false" aria-controls="expertRenamePanel">
-                    <span>正则重命名</span>
-                    <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                  </button>
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6L1.875 12L7 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 3L11 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 6L22.125 12L17 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>正则重命名</span>
+          <span class="icon btn-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8L12 16L20 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
                 </div>
                 <div class="sub-panel" id="expertRenamePanel" hidden>
                   <div class="sub-panel-head"><span>正则重命名</span><span class="meta" id="expertRenameCountMeta">0 条规则</span></div>
                   <div id="expertRenameList"></div>
-                  <button type="button" class="btn btn-sm" id="expertAddRenameBtn">添加重命名</button>
+                  <button type="button" class="btn btn-sm" id="expertAddRenameBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加重命名</span>
+        </button>
                 </div>
               </div>
             </div>
@@ -1550,11 +1596,15 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-sources" role="tabpanel" aria-labelledby="exp-tab-sources" hidden>
           <div class="card-header">
-            <h2 class="card-title">节点来源</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L14.6 2.875C17.293 2.875 19.002 2.875 20.063 3.937C21.125 4.998 21.125 6.707 21.125 9.4L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.75 12L20.25 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.02 8A0.9799999999999999 0.9799999999999999 0 1 1 8.98 8A0.9799999999999999 0.9799999999999999 0 1 1 7.02 8Z" fill="currentColor"/><path d="M7.02 16A0.9799999999999999 0.9799999999999999 0 1 1 8.98 16A0.9799999999999999 0.9799999999999999 0 1 1 7.02 16Z" fill="currentColor"/><path d="M12 8L17.375 8M12 16L17.375 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>节点来源</h2>
             <div class="actions-grid">
               <span class="meta" id="nodeCountMeta" aria-live="polite">尚未同步</span>
-              <button type="button" class="btn btn-sm btn-outline" id="expertPreviewBtn">同步节点列表</button>
-              <button type="button" class="btn btn-sm" id="expertRefreshNodesBtn">强制刷新</button>
+              <button type="button" class="btn btn-sm btn-outline" id="expertPreviewBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">同步节点列表</span>
+        </button>
+              <button type="button" class="btn btn-sm" id="expertRefreshNodesBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">强制刷新</span>
+        </button>
             </div>
           </div>
           <div class="card-body">
@@ -1580,10 +1630,12 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-chains" role="tabpanel" aria-labelledby="exp-tab-chains" hidden>
           <div class="card-header">
-            <h2 class="card-title">代理链 · 派生节点</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.844 17.156L10.356 13.644M13.644 10.356L17.156 6.844" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.875 18.8A2.325 2.325 0 1 1 7.525 18.8A2.325 2.325 0 1 1 2.875 18.8Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.675 12A2.325 2.325 0 1 1 14.325 12A2.325 2.325 0 1 1 9.675 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.475 5.2A2.325 2.325 0 1 1 21.125 5.2A2.325 2.325 0 1 1 16.475 5.2Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>代理链 · 派生节点</h2>
             <div class="actions-grid">
               <span class="meta" id="chainSupportHint"></span>
-              <button type="button" class="btn btn-sm btn-outline" id="addChainBtn">添加新节点</button>
+              <button type="button" class="btn btn-sm btn-outline" id="addChainBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加新节点</span>
+        </button>
             </div>
           </div>
           <div class="card-body">
@@ -1595,12 +1647,18 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-groups" role="tabpanel" aria-labelledby="exp-tab-groups" hidden>
           <div class="card-header">
-            <h2 class="card-title">节点组 / 策略组</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 8.076C2.875 7.235 2.875 5.291 4.083 4.083C5.291 2.875 7.235 2.875 8.076 2.875L8.076 2.875C8.407 2.875 9.173 2.875 9.649 3.351C10.125 3.827 10.125 4.593 10.125 4.924L10.125 7.2C10.125 8.407 10.125 9.173 9.649 9.649C9.173 10.125 8.407 10.125 7.2 10.125L4.924 10.125C4.593 10.125 3.827 10.125 3.351 9.649C2.875 9.173 2.875 8.407 2.875 8.076Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.875 4.924C13.875 4.593 13.875 3.827 14.351 3.351C14.827 2.875 15.593 2.875 15.924 2.875L15.924 2.875C16.765 2.875 18.709 2.875 19.917 4.083C21.125 5.291 21.125 7.235 21.125 8.076L21.125 8.076C21.125 8.407 21.125 9.173 20.649 9.649C20.173 10.125 19.407 10.125 19.076 10.125L16.8 10.125C15.593 10.125 14.827 10.125 14.351 9.649C13.875 9.173 13.875 8.407 13.875 7.2Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.875 15.924C2.875 15.593 2.875 14.827 3.351 14.351C3.827 13.875 4.593 13.875 4.924 13.875L7.2 13.875C8.407 13.875 9.173 13.875 9.649 14.351C10.125 14.827 10.125 15.593 10.125 16.8L10.125 19.076C10.125 19.407 10.125 20.173 9.649 20.649C9.173 21.125 8.407 21.125 8.076 21.125L8.076 21.125C7.235 21.125 5.291 21.125 4.083 19.917C2.875 18.709 2.875 16.765 2.875 15.924Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.875 16.8C13.875 15.593 13.875 14.827 14.351 14.351C14.827 13.875 15.593 13.875 16.8 13.875L19.076 13.875C19.407 13.875 20.173 13.875 20.649 14.351C21.125 14.827 21.125 15.593 21.125 15.924L21.125 15.924C21.125 16.765 21.125 18.709 19.917 19.917C18.709 21.125 16.765 21.125 15.924 21.125L15.924 21.125C15.593 21.125 14.827 21.125 14.351 20.649C13.875 20.173 13.875 19.407 13.875 19.076Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>节点组 / 策略组</h2>
             <div class="actions-grid">
               <span class="meta" id="groupCountMeta"></span>
-              <button type="button" class="btn btn-sm" id="restoreGroupsBtn">恢复模板默认</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="clearGroupsBtn">清空</button>
-              <button type="button" class="btn btn-sm btn-outline" id="addGroupBtn">添加节点组</button>
+              <button type="button" class="btn btn-sm" id="restoreGroupsBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">恢复模板默认</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-ghost" id="clearGroupsBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">清空</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-outline" id="addGroupBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加节点组</span>
+        </button>
             </div>
           </div>
           <div class="card-body">
@@ -1610,14 +1668,24 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-rules" role="tabpanel" aria-labelledby="exp-tab-rules" hidden>
           <div class="card-header">
-            <h2 class="card-title">分流规则</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22.125L12 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14L3 5M3 11.364L3 5L9.364 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14L21 5M14.636 5L21 5L21 11.364" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>分流规则</h2>
             <div class="actions-grid">
               <span class="meta" id="ruleCountMeta"></span>
-              <button type="button" class="btn btn-sm" id="ruleModeBtn">文本编辑</button>
-              <button type="button" class="btn btn-sm btn-outline" id="addRemoteRuleBtn">添加远程规则</button>
-              <button type="button" class="btn btn-sm btn-outline" id="addRuleBtn">添加规则</button>
-              <button type="button" class="btn btn-sm" id="restoreRulesBtn">恢复模板默认</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="clearRulesBtn">清空</button>
+              <button type="button" class="btn btn-sm" id="ruleModeBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6L1.875 12L7 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 3L11 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 6L22.125 12L17 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">文本编辑</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-outline" id="addRemoteRuleBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加远程规则</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-outline" id="addRuleBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">添加规则</span>
+        </button>
+              <button type="button" class="btn btn-sm" id="restoreRulesBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">恢复模板默认</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-ghost" id="clearRulesBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">清空</span>
+        </button>
             </div>
           </div>
           <div class="card-body">
@@ -1641,11 +1709,15 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-dns" role="tabpanel" aria-labelledby="exp-tab-dns" hidden>
           <div class="card-header">
-            <h2 class="card-title">DNS 配置</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 1.875A4.95 10.125 0 0 0 12 22.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 1.875A4.95 10.125 0 0 1 12 22.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.125 12L21.875 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>DNS 配置</h2>
             <div class="actions-grid">
               <span class="meta" id="dnsMeta">留空将使用模板默认 DNS</span>
-              <button type="button" class="btn btn-sm" id="restoreDnsBtn">恢复模板默认</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="clearDnsBtn">清空</button>
+              <button type="button" class="btn btn-sm" id="restoreDnsBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">恢复模板默认</span>
+        </button>
+              <button type="button" class="btn btn-sm btn-ghost" id="clearDnsBtn">
+          <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">清空</span>
+        </button>
             </div>
           </div>
           <div class="card-body">
@@ -1656,7 +1728,7 @@ input:disabled, textarea:disabled, select:disabled {
 
         <section class="card" id="exp-panel-settings" role="tabpanel" aria-labelledby="exp-tab-settings" hidden>
           <div class="card-header">
-            <h2 class="card-title">其他设置</h2>
+            <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.506 6.625A1.494 1.494 0 1 1 13.494 6.625A1.494 1.494 0 1 1 10.506 6.625Z" fill="currentColor"/><path d="M12 10.875L12 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>其他设置</h2>
             <span class="meta" id="settingsMeta">来自导入的配置，可直接修改</span>
           </div>
           <div class="card-body">
@@ -1753,11 +1825,23 @@ input:disabled, textarea:disabled, select:disabled {
     if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
   }
+  var ICON_SVGS = {"convert":"<path d=\"M2.875 7L21.125 7M17.125 3L21.125 7L17.125 11\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M21.125 17L2.875 17M6.875 21L2.875 17L6.875 13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","link":"<path d=\"M10.375 5.875H8A6.125 6.125 0 0 0 8 18.125H10.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13.625 5.875H16A6.125 6.125 0 0 1 16 18.125H13.625\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.5 12L16.5 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","copy":"<defs><mask id=\"copy-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#copy-m0)\"><path d=\"M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","check":"<path d=\"M2.865 11.786L9.279 18.199L21.115 5.201\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","send":"<path d=\"M5.455 12.221C2.986 11.494 1.978 11.197 1.937 10.344C1.897 9.491 2.873 9.1 5.262 8.144L18.246 2.948C20.177 2.175 21.06 1.821 21.62 2.381C22.179 2.94 21.826 3.823 21.054 5.755L15.862 18.741C14.908 21.129 14.518 22.105 13.665 22.065C12.811 22.025 12.514 21.017 11.785 18.551L10.479 14.13C10.422 13.936 10.381 13.799 10.291 13.709C10.201 13.619 10.064 13.579 9.87 13.522Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.34 13.66L17.262 6.738\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","upload":"<path d=\"M2.875 14L2.875 15C2.875 16.624 3.52 18.182 4.669 19.331C5.818 20.48 7.376 21.125 9 21.125L15 21.125C16.624 21.125 18.182 20.48 19.331 19.331C20.48 18.182 21.125 16.624 21.125 15L21.125 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 16.2L12 2.875\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.5 8.375L12 2.875L17.5 8.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","download":"<path d=\"M2.875 14L2.875 15C2.875 16.624 3.52 18.182 4.669 19.331C5.818 20.48 7.376 21.125 9 21.125L15 21.125C16.624 21.125 18.182 20.48 19.331 19.331C20.48 18.182 21.125 16.624 21.125 15L21.125 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 2.875L12 16.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.5 10.7L12 16.2L17.5 10.7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","refresh":"<path d=\"M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M15.28 2.256L16.554 5.89L12.92 7.163\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","external-link":"<path d=\"M11 5.875L8 5.875C6.641 5.875 5.337 6.415 4.376 7.376C3.415 8.337 2.875 9.641 2.875 11L2.875 16C2.875 17.359 3.415 18.663 4.376 19.624C5.337 20.585 6.641 21.125 8 21.125L13 21.125C14.359 21.125 15.663 20.585 16.624 19.624C17.585 18.663 18.125 17.359 18.125 16L18.125 13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10 14L21.125 2.875M14.761 2.875L21.125 2.875L21.125 9.239\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","sun":"<path d=\"M7.125 12A4.875 4.875 0 1 1 16.875 12A4.875 4.875 0 1 1 7.125 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M21.175 12L22.125 12M18.488 18.488L19.159 19.159M12 21.175L12 22.125M5.512 18.488L4.841 19.159M2.825 12L1.875 12M5.512 5.512L4.841 4.841M12 2.825L12 1.875M18.488 5.512L19.159 4.841\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","moon":"<path d=\"M11.358 1.887A9.725 9.725 0 1 0 22.113 12.642A8.36 8.36 0 0 1 11.358 1.887Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","chevron-down":"<path d=\"M4 8L12 16L20 8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","chevron-up":"<path d=\"M20 16L12 8L4 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","chevron-right":"<path d=\"M8 20L16 12L8 4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","arrow-left":"<path d=\"M19.675 12L4.825 12M12.325 19.5L4.825 12L12.325 4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","x":"<path d=\"M3.875 3.875L20.125 20.125M20.125 3.875L3.875 20.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","plus":"<path d=\"M12 2.875L12 21.125M2.875 12L21.125 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","search":"<path d=\"M2.375 11A8.625 8.625 0 1 1 19.625 11A8.625 8.625 0 1 1 2.375 11Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17.099 17.099L21.125 21.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","log-out":"<path d=\"M11 2.875L7.5 2.875C6.539 2.875 5.617 3.257 4.937 3.937C4.257 4.617 3.875 5.539 3.875 6.5L3.875 17.5C3.875 18.461 4.257 19.383 4.937 20.063C5.617 20.743 6.539 21.125 7.5 21.125L11 21.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10 12L22.125 12M16.625 6.5L22.125 12L16.625 17.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","server":"<path d=\"M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L14.6 2.875C17.293 2.875 19.002 2.875 20.063 3.937C21.125 4.998 21.125 6.707 21.125 9.4L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.75 12L20.25 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.02 8A0.9799999999999999 0.9799999999999999 0 1 1 8.98 8A0.9799999999999999 0.9799999999999999 0 1 1 7.02 8Z\" fill=\"currentColor\"/><path d=\"M7.02 16A0.9799999999999999 0.9799999999999999 0 1 1 8.98 16A0.9799999999999999 0.9799999999999999 0 1 1 7.02 16Z\" fill=\"currentColor\"/><path d=\"M12 8L17.375 8M12 16L17.375 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","layers":"<path d=\"M3 17.04L12 20.82L21 17.04\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3 12.44L12 16.22L21 12.44\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.265 9.211C4.308 8.389 3.423 8.018 3.423 7.22C3.423 6.422 4.308 6.051 6.265 5.229L10.954 3.259C11.386 3.078 11.698 2.947 12 2.947C12.302 2.947 12.614 3.078 13.046 3.259L17.735 5.229C19.692 6.051 20.577 6.422 20.577 7.22C20.577 8.018 19.692 8.389 17.735 9.211L13.046 11.181C12.614 11.362 12.302 11.493 12 11.493C11.698 11.493 11.386 11.362 10.954 11.181Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","proxy-chain":"<path d=\"M6.844 17.156L10.356 13.644M13.644 10.356L17.156 6.844\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2.875 18.8A2.325 2.325 0 1 1 7.525 18.8A2.325 2.325 0 1 1 2.875 18.8Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.675 12A2.325 2.325 0 1 1 14.325 12A2.325 2.325 0 1 1 9.675 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M16.475 5.2A2.325 2.325 0 1 1 21.125 5.2A2.325 2.325 0 1 1 16.475 5.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","layout-grid":"<path d=\"M2.875 8.076C2.875 7.235 2.875 5.291 4.083 4.083C5.291 2.875 7.235 2.875 8.076 2.875L8.076 2.875C8.407 2.875 9.173 2.875 9.649 3.351C10.125 3.827 10.125 4.593 10.125 4.924L10.125 7.2C10.125 8.407 10.125 9.173 9.649 9.649C9.173 10.125 8.407 10.125 7.2 10.125L4.924 10.125C4.593 10.125 3.827 10.125 3.351 9.649C2.875 9.173 2.875 8.407 2.875 8.076Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13.875 4.924C13.875 4.593 13.875 3.827 14.351 3.351C14.827 2.875 15.593 2.875 15.924 2.875L15.924 2.875C16.765 2.875 18.709 2.875 19.917 4.083C21.125 5.291 21.125 7.235 21.125 8.076L21.125 8.076C21.125 8.407 21.125 9.173 20.649 9.649C20.173 10.125 19.407 10.125 19.076 10.125L16.8 10.125C15.593 10.125 14.827 10.125 14.351 9.649C13.875 9.173 13.875 8.407 13.875 7.2Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2.875 15.924C2.875 15.593 2.875 14.827 3.351 14.351C3.827 13.875 4.593 13.875 4.924 13.875L7.2 13.875C8.407 13.875 9.173 13.875 9.649 14.351C10.125 14.827 10.125 15.593 10.125 16.8L10.125 19.076C10.125 19.407 10.125 20.173 9.649 20.649C9.173 21.125 8.407 21.125 8.076 21.125L8.076 21.125C7.235 21.125 5.291 21.125 4.083 19.917C2.875 18.709 2.875 16.765 2.875 15.924Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13.875 16.8C13.875 15.593 13.875 14.827 14.351 14.351C14.827 13.875 15.593 13.875 16.8 13.875L19.076 13.875C19.407 13.875 20.173 13.875 20.649 14.351C21.125 14.827 21.125 15.593 21.125 15.924L21.125 15.924C21.125 16.765 21.125 18.709 19.917 19.917C18.709 21.125 16.765 21.125 15.924 21.125L15.924 21.125C15.593 21.125 14.827 21.125 14.351 20.649C13.875 20.173 13.875 19.407 13.875 19.076Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","filter":"<path d=\"M2.875 5L21.125 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.875 13L18.125 13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.875 21L15.125 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","split":"<path d=\"M12 22.125L12 14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 14L3 5M3 11.364L3 5L9.364 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 14L21 5M14.636 5L21 5L21 11.364\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","globe":"<path d=\"M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 1.875A4.95 10.125 0 0 0 12 22.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 1.875A4.95 10.125 0 0 1 12 22.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M2.125 12L21.875 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","sliders":"<defs><mask id=\"sliders-m0\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/><path d=\"M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/></mask><mask id=\"sliders-m1\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/><path d=\"M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/></mask><mask id=\"sliders-m2\" maskUnits=\"userSpaceOnUse\" x=\"-6\" y=\"-6\" width=\"36\" height=\"36\"><rect x=\"-6\" y=\"-6\" width=\"36\" height=\"36\" fill=\"#fff\"/><path d=\"M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z\" fill=\"#000\" stroke=\"#000\" stroke-width=\"5\" stroke-linejoin=\"round\"/></mask></defs><g mask=\"url(#sliders-m0)\"><path d=\"M2.875 6L21.125 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g mask=\"url(#sliders-m1)\"><path d=\"M2.875 18L21.125 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g mask=\"url(#sliders-m2)\"><path d=\"M13.375 6A3.125 3.125 0 1 1 19.625 6A3.125 3.125 0 1 1 13.375 6Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><path d=\"M4.375 18A3.125 3.125 0 1 1 10.625 18A3.125 3.125 0 1 1 4.375 18Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","code":"<path d=\"M7 6L1.875 12L7 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13 3L11 21\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M17 6L22.125 12L17 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","file-text":"<path d=\"M3.875 7.95C3.875 5.442 3.875 3.852 4.864 2.864C5.852 1.875 7.442 1.875 9.95 1.875L14.05 1.875C16.558 1.875 18.148 1.875 19.136 2.864C20.125 3.852 20.125 5.442 20.125 7.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.625 8L16.375 8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.625 12L16.375 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7.625 16L12.438 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","key":"<path d=\"M8.98 10.601L2.314 17.266C2.175 17.406 2.065 17.571 1.989 17.753C1.914 17.935 1.875 18.13 1.875 18.327L1.875 21.125C1.875 21.39 1.98 21.645 2.168 21.832C2.355 22.02 2.61 22.125 2.875 22.125L5.625 22.125C5.758 22.125 5.885 22.072 5.979 21.979C6.072 21.885 6.125 21.758 6.125 21.625L6.125 19.125L8.625 19.125C8.758 19.125 8.885 19.072 8.979 18.979C9.072 18.885 9.125 18.758 9.125 18.625L9.125 16.125L11.587 16.125L12.878 14.834A6.725 6.725 0 1 0 8.98 10.601Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14.685 7.6A1.715 1.715 0 1 1 18.115 7.6A1.715 1.715 0 1 1 14.685 7.6Z\" fill=\"currentColor\"/>","folder":"<path d=\"M1.875 6.048C1.875 4.738 1.875 3.907 2.391 3.391C2.907 2.875 3.738 2.875 5.048 2.875L7.602 2.875C8.138 2.875 8.521 2.875 8.829 3.023C9.137 3.171 9.376 3.47 9.711 3.888L10.76 5.199C10.983 5.478 11.142 5.678 11.347 5.776C11.553 5.875 11.808 5.875 12.165 5.875L16.95 5.875C19.086 5.875 20.441 5.875 21.283 6.717C22.125 7.559 22.125 8.914 22.125 11.05L22.125 15.05C22.125 17.558 22.125 19.148 21.136 20.136C20.148 21.125 18.558 21.125 16.05 21.125L7.95 21.125C5.442 21.125 3.852 21.125 2.864 20.136C1.875 19.148 1.875 17.558 1.875 15.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6.5 9.625L17.5 9.625\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","shield-check":"<path d=\"M3.875 5.25L3.875 5.25C3.875 3.386 5.386 1.875 7.25 1.875L16.75 1.875C17.645 1.875 18.504 2.231 19.136 2.864C19.769 3.496 20.125 4.355 20.125 5.25L20.125 12A10.371 10.371 0 0 1 12 22.125A10.371 10.371 0 0 1 3.875 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.04 11.61L10.79 14.36L15.96 9.19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","lock":"<path d=\"M7.875 8.875V6A4.125 4.125 0 0 1 16.125 6V8.875\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M3.875 14.95C3.875 12.442 3.875 10.852 4.864 9.864C5.852 8.875 7.442 8.875 9.95 8.875L14.05 8.875C16.558 8.875 18.148 8.875 19.136 9.864C20.125 10.852 20.125 12.442 20.125 14.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 13.6L12 17.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","settings":"<path d=\"M9.142 5.1C9.031 5.146 8.92 5.038 8.961 4.926L9.717 2.902C9.818 2.631 9.953 2.268 10.236 2.071C10.519 1.875 10.907 1.875 11.196 1.875L12.804 1.875C13.093 1.875 13.481 1.875 13.764 2.071C14.047 2.268 14.182 2.631 14.283 2.902L15.039 4.926C15.08 5.038 14.969 5.146 14.858 5.1L14.858 5.1C14.748 5.054 14.745 4.899 14.854 4.849L16.819 3.952C17.082 3.832 17.435 3.671 17.773 3.732C18.112 3.793 18.387 4.068 18.591 4.272L19.728 5.409C19.932 5.613 20.207 5.888 20.268 6.227C20.329 6.565 20.168 6.918 20.048 7.181L19.151 9.146C19.101 9.255 18.946 9.252 18.9 9.142L18.9 9.142C18.854 9.031 18.962 8.92 19.074 8.961L21.098 9.717C21.369 9.818 21.732 9.953 21.929 10.236C22.125 10.519 22.125 10.907 22.125 11.196L22.125 12.804C22.125 13.093 22.125 13.481 21.929 13.764C21.732 14.047 21.369 14.182 21.098 14.283L19.074 15.039C18.962 15.08 18.854 14.969 18.9 14.858L18.9 14.858C18.946 14.748 19.101 14.745 19.151 14.854L20.048 16.819C20.168 17.082 20.329 17.435 20.268 17.773C20.207 18.112 19.932 18.387 19.728 18.591L18.591 19.728C18.387 19.932 18.112 20.207 17.773 20.268C17.435 20.329 17.082 20.168 16.819 20.048L14.854 19.151C14.745 19.101 14.748 18.946 14.858 18.9L14.858 18.9C14.969 18.854 15.08 18.962 15.039 19.074L14.283 21.098C14.182 21.369 14.047 21.732 13.764 21.929C13.481 22.125 13.093 22.125 12.804 22.125L11.196 22.125C10.907 22.125 10.519 22.125 10.236 21.929C9.953 21.732 9.818 21.369 9.717 21.098L8.961 19.074C8.92 18.962 9.031 18.854 9.142 18.9L9.142 18.9C9.252 18.946 9.255 19.101 9.146 19.151L7.181 20.048C6.918 20.168 6.565 20.329 6.227 20.268C5.888 20.207 5.613 19.932 5.409 19.728L4.272 18.591C4.068 18.387 3.793 18.112 3.732 17.773C3.671 17.435 3.832 17.082 3.952 16.819L4.849 14.854C4.899 14.745 5.054 14.748 5.1 14.858L5.1 14.858C5.146 14.969 5.038 15.08 4.926 15.039L2.902 14.283C2.631 14.182 2.268 14.047 2.071 13.764C1.875 13.481 1.875 13.093 1.875 12.804L1.875 11.196C1.875 10.907 1.875 10.519 2.071 10.236C2.268 9.953 2.631 9.818 2.902 9.717L4.926 8.961C5.038 8.92 5.146 9.031 5.1 9.142L5.1 9.142C5.054 9.252 4.899 9.255 4.849 9.146L3.952 7.181C3.832 6.918 3.671 6.565 3.732 6.227C3.793 5.888 4.068 5.613 4.272 5.409L5.409 4.272C5.613 4.068 5.888 3.793 6.227 3.732C6.565 3.671 6.918 3.832 7.181 3.952L9.146 4.849C9.255 4.899 9.252 5.054 9.142 5.1Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M8.875 12A3.125 3.125 0 1 1 15.125 12A3.125 3.125 0 1 1 8.875 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","terminal":"<path d=\"M1.875 9.95C1.875 7.442 1.875 5.852 2.864 4.864C3.852 3.875 5.442 3.875 7.95 3.875L16.05 3.875C18.558 3.875 20.148 3.875 21.136 4.864C22.125 5.852 22.125 7.442 22.125 9.95L22.125 14.05C22.125 16.558 22.125 18.148 21.136 19.136C20.148 20.125 18.558 20.125 16.05 20.125L7.95 20.125C5.442 20.125 3.852 20.125 2.864 19.136C1.875 18.148 1.875 16.558 1.875 14.05Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M5.625 8L9.625 12L5.625 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12.125 16L18.375 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","chart-bar":"<path d=\"M2.875 21.125L21.125 21.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M6 18.25L6 2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M12 18.25L12 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/><path d=\"M18 18.25L18 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"butt\" stroke-linejoin=\"round\"/>","clock":"<path d=\"M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 12L12 5.875\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M12 12L16.5 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","info":"<path d=\"M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.506 6.625A1.494 1.494 0 1 1 13.494 6.625A1.494 1.494 0 1 1 10.506 6.625Z\" fill=\"currentColor\"/><path d=\"M12 10.875L12 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","save":"<path d=\"M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L16.068 2.875C16.453 2.875 16.731 2.875 16.961 2.97C17.19 3.065 17.387 3.262 17.659 3.534L20.466 6.341C20.738 6.613 20.935 6.81 21.03 7.039C21.125 7.269 21.125 7.547 21.125 7.932L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 2.875L7 7C7 7.265 7.105 7.52 7.293 7.707C7.48 7.895 7.735 8 8 8L14 8C14.265 8 14.52 7.895 14.707 7.707C14.895 7.52 15 7.265 15 7L15 2.875\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M7 21.125L7 15C7 14.735 7.105 14.48 7.293 14.293C7.48 14.105 7.735 14 8 14L16 14C16.265 14 16.52 14.105 16.707 14.293C16.895 14.48 17 14.735 17 15L17 21.125\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>","trash":"<path d=\"M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.963 11.5L9.963 18.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14.037 11.5L14.037 18.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"};
+  var ICON_ALIASES = {"<path d=\"m18 15-6-6-6 6\"/>":"chevron-up","<path d=\"M18 15l-6-6-6 6\"/>":"chevron-up","<path d=\"m6 9 6 6 6-6\"/>":"chevron-down","<path d=\"M6 9l6 6 6-6\"/>":"chevron-down","<path d=\"M18 6 6 18M6 6l12 12\"/>":"x","<path d=\"m9 18 6-6-6-6\"/>":"chevron-right","<path d=\"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14\"/>":"trash"};
+  var iconSeq = 0;
+  function iconMarkup(name, size) {
+    var seq = ++iconSeq;
+    var raw = ICON_SVGS[name].replace(/id="([^"]+)"/g, function (m, v) { return 'id="' + name + '-' + seq + '-' + v + '"'; }).replace(/url\(#([^)]+)\)/g, function (m, v) { return 'url(#' + name + '-' + seq + '-' + v + ')'; });
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true">' + raw + '</svg>';
+  }
+  function setBtnText(btn, text) {
+    var lbl = btn && btn.querySelector ? btn.querySelector('.btn-label') : null;
+    (lbl || btn).textContent = text;
+  }
   function iconHtml(pathMarkup) {
     var span = document.createElement('span');
     span.className = 'icon';
     span.setAttribute('aria-hidden', 'true');
-    span.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + pathMarkup + '</svg>';
+    span.innerHTML = iconMarkup(ICON_ALIASES[pathMarkup] || pathMarkup, 14);
     return span;
   }
   function reducedMotion() {
@@ -2109,10 +2193,10 @@ input:disabled, textarea:disabled, select:disabled {
       document.body.removeChild(helper);
     }
     if (!ok && btn === copyLinkBtn) { subUrlOutput.focus(); subUrlOutput.select(); }
-    labelEl.textContent = ok ? '已复制' : '复制失败';
+    setBtnText(labelEl, ok ? '已复制' : '复制失败');
     var prev = copyTimers ? copyTimers.get(btn) : null;
     if (prev) clearTimeout(prev);
-    var next = setTimeout(function () { labelEl.textContent = defaultLabel; }, 1800);
+    var next = setTimeout(function () { setBtnText(labelEl, defaultLabel); }, 1800);
     if (copyTimers) copyTimers.set(btn, next);
   }
   function createRenameEditor(listNode, countNode, addBtn) {
@@ -2872,7 +2956,7 @@ input:disabled, textarea:disabled, select:disabled {
     toggle.setAttribute('aria-controls', detailId);
     var chev = el('span', 'group-chevron');
     chev.setAttribute('aria-hidden', 'true');
-    chev.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+    chev.innerHTML = iconMarkup('chevron-down', 14);
     toggle.appendChild(chev);
     toggle.appendChild(el('span', 'group-summary-name', data.name || '未命名节点组'));
     toggle.appendChild(el('span', 'group-summary-type', normalizeGroupType(data.type)));
@@ -3299,7 +3383,7 @@ input:disabled, textarea:disabled, select:disabled {
   function syncRuleMode() {
     ruleTextWrap.hidden = !ruleTextMode; ruleTable.hidden = ruleTextMode;
     addRuleBtn.hidden = ruleTextMode; addRemoteRuleBtn.hidden = ruleTextMode;
-    ruleModeBtn.textContent = ruleTextMode ? '表格编辑' : '文本编辑';
+    setBtnText(ruleModeBtn, ruleTextMode ? '表格编辑' : '文本编辑');
   }
   function setRules(rules, textMode) {
     ruleTextMode = !!textMode;
@@ -3924,7 +4008,7 @@ input:disabled, textarea:disabled, select:disabled {
     importHint.textContent = !b ? '可拖入或上传 mihomo、sing-box、Surge、Surfboard、Loon、Quantumult X 的完整配置；订阅里的完整配置会在同步节点后列出。导入会替换当前的节点组、分流规则和 DNS，并与其他来源的节点合并。'
       : (b.id ? '原文件没有保存。拆分结果在服务器内存中暂存 30 分钟，保存方案或放弃后立即删除。' : '已随方案保存，原文件已删除。');
     importPickBtn.disabled = importBusy;
-    importPickBtn.textContent = importBusy ? '导入中…' : (b ? '换一个文件' : '上传配置文件');
+    setBtnText(importPickBtn, importBusy ? '导入中…' : (b ? '换一个文件' : '上传配置文件'));
     importDropBtn.hidden = !b;
     importWarnings.textContent = '';
     (b ? (b.notes || []) : importCleanupNotes).forEach(function (w) { importWarnings.appendChild(el('li', '', w)); });
@@ -4296,7 +4380,7 @@ input:disabled, textarea:disabled, select:disabled {
     var seq = ++nodesSeq, epoch = spaceEpoch, keyAtStart = spaceKey;
     nodesBusy = true;
     expertPreviewBtn.disabled = true; expertRefreshNodesBtn.disabled = true;
-    expertPreviewBtn.textContent = '同步中…';
+    setBtnText(expertPreviewBtn, '同步中…');
     try {
       var data = await expertApi('/api/expert/preview', 'POST', body);
       if (seq !== nodesSeq || epoch !== spaceEpoch || keyAtStart !== spaceKey) return;
@@ -4308,7 +4392,7 @@ input:disabled, textarea:disabled, select:disabled {
     } finally {
       nodesBusy = false;
       expertPreviewBtn.disabled = false; expertRefreshNodesBtn.disabled = false;
-      expertPreviewBtn.textContent = '同步节点列表';
+      setBtnText(expertPreviewBtn, '同步节点列表');
     }
   }
 
@@ -4330,7 +4414,7 @@ input:disabled, textarea:disabled, select:disabled {
     var visibleKinds = spec.target === 'auto' ? ['clash', 'surge'] : (importKindMap[spec.target] ? [importKindMap[spec.target]] : []);
     var labels = { clash: '导入 Clash', surge: '导入 Surge', singbox: '导入 sing-box', loon: '导入 Loon', quanx: '导入节点到 Quantumult X', shadowrocket: '导入 Shadowrocket', surfboard: '导入 Surfboard' };
     visibleKinds.forEach(function (kind) {
-      var btn = el('button', 'btn btn-sm btn-outline', labels[kind] || ('导入 ' + kind));
+      var btn = el('button', 'btn btn-sm btn-outline'); btn.appendChild(iconHtml('send')); btn.appendChild(el('span', 'btn-label', labels[kind] || ('导入 ' + kind)));
       btn.type = 'button';
       btn.disabled = !currentExpertShortUrl;
       btn.addEventListener('click', function () {
@@ -4376,7 +4460,7 @@ input:disabled, textarea:disabled, select:disabled {
         return;
       }
     }
-    expertBusy = true; expertSaveBtn.disabled = true; expertSaveBtn.textContent = '保存中…';
+    expertBusy = true; expertSaveBtn.disabled = true; setBtnText(expertSaveBtn, '保存中…');
     try {
       var path = editingId ? '/api/expert/profiles/' + encodeURIComponent(editingId) : '/api/expert/profiles';
       var data = await expertApi(path, editingId ? 'PUT' : 'POST', body);
@@ -4395,7 +4479,7 @@ input:disabled, textarea:disabled, select:disabled {
     } catch (err) {
       if (epoch === spaceEpoch && seqAtSave === profileLoadSeq) showError('保存方案失败', err.message);
     } finally {
-      expertBusy = false; expertSaveBtn.textContent = '保存方案'; setExpertWriteDisabled(profileLoading || profileLoadFailed);
+      expertBusy = false; setBtnText(expertSaveBtn, '保存方案'); setExpertWriteDisabled(profileLoading || profileLoadFailed);
     }
   }
 
@@ -4445,7 +4529,7 @@ input:disabled, textarea:disabled, select:disabled {
     if (expertBusy) return;
     clearError();
     var startEpoch = spaceEpoch;
-    expertBusy = true; createSpaceBtn.disabled = true; createSpaceBtn.textContent = '生成中…';
+    expertBusy = true; createSpaceBtn.disabled = true; setBtnText(createSpaceBtn, '生成中…');
     try {
       var data = await expertApi('/api/expert/spaces', 'POST', {});
       if (spaceEpoch !== startEpoch) return;
@@ -4456,7 +4540,7 @@ input:disabled, textarea:disabled, select:disabled {
     } catch (err) {
       if (spaceEpoch === startEpoch) showError('生成口令失败', err.message);
     } finally {
-      expertBusy = false; createSpaceBtn.disabled = false; createSpaceBtn.textContent = '生成专属口令'; setExpertWriteDisabled(profileLoading || profileLoadFailed);
+      expertBusy = false; createSpaceBtn.disabled = false; setBtnText(createSpaceBtn, '生成专属口令'); setExpertWriteDisabled(profileLoading || profileLoadFailed);
     }
   }
 
@@ -4565,7 +4649,7 @@ input:disabled, textarea:disabled, select:disabled {
   document.querySelectorAll('input[name="outputMode"]').forEach(function (radio) { radio.addEventListener('change', updateSubUrl); });
   clearLinkBtn.addEventListener('click', function () { linkInput.value = ''; updateSubUrl(); clearError(); linkInput.focus(); });
   subUrlOutput.addEventListener('click', function () { subUrlOutput.select(); });
-  copyLinkBtn.addEventListener('click', function () { copyText(currentSubUrl, copyLinkBtn, copyLinkBtn.querySelector('span'), '复制'); });
+  copyLinkBtn.addEventListener('click', function () { copyText(currentSubUrl, copyLinkBtn, copyLinkBtn, '复制'); });
   importButtons.forEach(function (pair) {
     var btn = document.getElementById(pair[0]);
     btn.addEventListener('click', function () {

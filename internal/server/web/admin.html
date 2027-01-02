@@ -193,6 +193,7 @@ input, select, textarea, button { scroll-margin-top: 80px; }
   pointer-events: none;
 }
 .icon svg { display: block; }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 html[data-theme="dark"] .icon-moon { display: none; }
 html:not([data-theme="dark"]) .icon-sun { display: none; }
 .code-selectable { user-select: all; word-break: break-all; }
@@ -762,52 +763,60 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14l-3.5-3.5M19 15H5l3.5 3.5"/></svg></span>
+      <span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7L21 7M17 3L21 7L17 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 17L3 17M7 21L3 17L7 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div class="brand-text"><span class="brand-title">subconverter</span><span class="brand-badge">Admin</span></div>
     </div>
     <div class="session-meta" id="sessionMeta" hidden><span>用户 <strong id="metaUser">-</strong></span><span>过期 <strong id="metaExpires">-</strong></span></div>
     <div class="topbar-actions" id="topbarActions">
       <a class="btn btn-sm btn-ghost" href="/">
-        <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7M19 12H5"/></svg></span>
+        <span class="icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.675 12L4.825 12M12.325 19.5L4.825 12L12.325 4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span>工作台</span>
       </a>
       <button type="button" class="btn btn-sm" id="refreshBtn" hidden>
-        <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></span>
+        <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span>刷新</span>
       </button>
       <button type="button" class="btn btn-sm btn-ghost" id="themeBtn" aria-label="切换深浅色主题" aria-pressed="false" title="切换深浅色主题">
-        <span class="icon icon-moon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
-        <span class="icon icon-sun" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
+        <span class="icon icon-moon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.358 1.887A9.725 9.725 0 1 0 22.113 12.642A8.36 8.36 0 0 1 11.358 1.887Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="icon icon-sun" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.125 12A4.875 4.875 0 1 1 16.875 12A4.875 4.875 0 1 1 7.125 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.175 12L22.125 12M18.488 18.488L19.159 19.159M12 21.175L12 22.125M5.512 18.488L4.841 19.159M2.825 12L1.875 12M5.512 5.512L4.841 4.841M12 2.825L12 1.875M18.488 5.512L19.159 4.841" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span id="themeLabel">深色</span>
       </button>
       <span class="topbar-sep" id="logoutSep" hidden aria-hidden="true"></span>
-      <button type="button" class="btn btn-sm btn-danger-outline" id="logoutBtn" hidden>退出</button>
+      <button type="button" class="btn btn-sm btn-danger-outline" id="logoutBtn" hidden>
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.875L7.5 2.875C6.539 2.875 5.617 3.257 4.937 3.937C4.257 4.617 3.875 5.539 3.875 6.5L3.875 17.5C3.875 18.461 4.257 19.383 4.937 20.063C5.617 20.743 6.539 21.125 7.5 21.125L11 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 12L22.125 12M16.625 6.5L22.125 12L16.625 17.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">退出</span>
+        </button>
     </div>
   </div>
 </header>
 
 <div class="login-wrap" id="loginView" hidden>
   <form class="login-card" id="loginForm" novalidate>
-    <h1>登录管理后台</h1>
+    <h1 class="with-icon"><span class="icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.875 8.875V6A4.125 4.125 0 0 1 16.125 6V8.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.875 14.95C3.875 12.442 3.875 10.852 4.864 9.864C5.852 8.875 7.442 8.875 9.95 8.875L14.05 8.875C16.558 8.875 18.148 8.875 19.136 9.864C20.125 10.852 20.125 12.442 20.125 14.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13.6L12 17.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>登录管理后台</h1>
     <div class="alert alert-error" id="loginError" role="alert"></div>
     <div class="field"><label class="field-label" for="usernameInput">用户名</label><input type="text" id="usernameInput" name="username" placeholder="请输入用户名" autocomplete="username" required spellcheck="false"></div>
     <div class="field"><label class="field-label" for="passwordInput">密码</label><input type="password" id="passwordInput" name="password" autocomplete="current-password" placeholder="请输入密码" required></div>
-    <button type="submit" class="btn btn-primary btn-block" id="loginBtn">登录</button>
+    <button type="submit" class="btn btn-primary btn-block" id="loginBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.875 8.875V6A4.125 4.125 0 0 1 16.125 6V8.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.875 14.95C3.875 12.442 3.875 10.852 4.864 9.864C5.852 8.875 7.442 8.875 9.95 8.875L14.05 8.875C16.558 8.875 18.148 8.875 19.136 9.864C20.125 10.852 20.125 12.442 20.125 14.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13.6L12 17.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">登录</span>
+        </button>
   </form>
 </div>
 
 <main class="container" id="dashView" hidden>
   <div class="alert alert-success" id="pathOnceBanner" role="status">
     <div>后台路径首次登录提示（仅显示这一次，请立即保存）：</div>
-    <div class="banner-actions"><code class="mono code-selectable" id="pathOnceValue"></code><button type="button" class="btn btn-sm" id="copyPathOnceBtn">复制路径</button><button type="button" class="btn btn-sm" id="dismissPathOnceBtn">知道了</button></div>
+    <div class="banner-actions"><code class="mono code-selectable" id="pathOnceValue"></code><button type="button" class="btn btn-sm" id="copyPathOnceBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d25-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d25-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制路径</span>
+        </button><button type="button" class="btn btn-sm" id="dismissPathOnceBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.865 11.786L9.279 18.199L21.115 5.201" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">知道了</span>
+        </button></div>
   </div>
 
   <nav class="tabs" role="tablist" aria-label="管理后台分区">
-    <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview">运行概览</button>
-    <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1">运行配置</button>
-    <button type="button" class="tab" role="tab" id="tab-expert" aria-controls="panel-expert" aria-selected="false" data-tab="expert" tabindex="-1">口令空间</button>
-    <button type="button" class="tab" role="tab" id="tab-templates" aria-controls="panel-templates" aria-selected="false" data-tab="templates" tabindex="-1">模板管理</button>
-    <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1">运行日志</button>
+    <button type="button" class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" data-tab="overview"><span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 21.125L21.125 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 18.25L6 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/><path d="M12 18.25L12 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/><path d="M18 18.25L18 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/></svg></span>运行概览</span></button>
+    <button type="button" class="tab" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="false" data-tab="config" tabindex="-1"><span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.142 5.1C9.031 5.146 8.92 5.038 8.961 4.926L9.717 2.902C9.818 2.631 9.953 2.268 10.236 2.071C10.519 1.875 10.907 1.875 11.196 1.875L12.804 1.875C13.093 1.875 13.481 1.875 13.764 2.071C14.047 2.268 14.182 2.631 14.283 2.902L15.039 4.926C15.08 5.038 14.969 5.146 14.858 5.1L14.858 5.1C14.748 5.054 14.745 4.899 14.854 4.849L16.819 3.952C17.082 3.832 17.435 3.671 17.773 3.732C18.112 3.793 18.387 4.068 18.591 4.272L19.728 5.409C19.932 5.613 20.207 5.888 20.268 6.227C20.329 6.565 20.168 6.918 20.048 7.181L19.151 9.146C19.101 9.255 18.946 9.252 18.9 9.142L18.9 9.142C18.854 9.031 18.962 8.92 19.074 8.961L21.098 9.717C21.369 9.818 21.732 9.953 21.929 10.236C22.125 10.519 22.125 10.907 22.125 11.196L22.125 12.804C22.125 13.093 22.125 13.481 21.929 13.764C21.732 14.047 21.369 14.182 21.098 14.283L19.074 15.039C18.962 15.08 18.854 14.969 18.9 14.858L18.9 14.858C18.946 14.748 19.101 14.745 19.151 14.854L20.048 16.819C20.168 17.082 20.329 17.435 20.268 17.773C20.207 18.112 19.932 18.387 19.728 18.591L18.591 19.728C18.387 19.932 18.112 20.207 17.773 20.268C17.435 20.329 17.082 20.168 16.819 20.048L14.854 19.151C14.745 19.101 14.748 18.946 14.858 18.9L14.858 18.9C14.969 18.854 15.08 18.962 15.039 19.074L14.283 21.098C14.182 21.369 14.047 21.732 13.764 21.929C13.481 22.125 13.093 22.125 12.804 22.125L11.196 22.125C10.907 22.125 10.519 22.125 10.236 21.929C9.953 21.732 9.818 21.369 9.717 21.098L8.961 19.074C8.92 18.962 9.031 18.854 9.142 18.9L9.142 18.9C9.252 18.946 9.255 19.101 9.146 19.151L7.181 20.048C6.918 20.168 6.565 20.329 6.227 20.268C5.888 20.207 5.613 19.932 5.409 19.728L4.272 18.591C4.068 18.387 3.793 18.112 3.732 17.773C3.671 17.435 3.832 17.082 3.952 16.819L4.849 14.854C4.899 14.745 5.054 14.748 5.1 14.858L5.1 14.858C5.146 14.969 5.038 15.08 4.926 15.039L2.902 14.283C2.631 14.182 2.268 14.047 2.071 13.764C1.875 13.481 1.875 13.093 1.875 12.804L1.875 11.196C1.875 10.907 1.875 10.519 2.071 10.236C2.268 9.953 2.631 9.818 2.902 9.717L4.926 8.961C5.038 8.92 5.146 9.031 5.1 9.142L5.1 9.142C5.054 9.252 4.899 9.255 4.849 9.146L3.952 7.181C3.832 6.918 3.671 6.565 3.732 6.227C3.793 5.888 4.068 5.613 4.272 5.409L5.409 4.272C5.613 4.068 5.888 3.793 6.227 3.732C6.565 3.671 6.918 3.832 7.181 3.952L9.146 4.849C9.255 4.899 9.252 5.054 9.142 5.1Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 12A3.125 3.125 0 1 1 15.125 12A3.125 3.125 0 1 1 8.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>运行配置</span></button>
+    <button type="button" class="tab" role="tab" id="tab-expert" aria-controls="panel-expert" aria-selected="false" data-tab="expert" tabindex="-1"><span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.98 10.601L2.314 17.266C2.175 17.406 2.065 17.571 1.989 17.753C1.914 17.935 1.875 18.13 1.875 18.327L1.875 21.125C1.875 21.39 1.98 21.645 2.168 21.832C2.355 22.02 2.61 22.125 2.875 22.125L5.625 22.125C5.758 22.125 5.885 22.072 5.979 21.979C6.072 21.885 6.125 21.758 6.125 21.625L6.125 19.125L8.625 19.125C8.758 19.125 8.885 19.072 8.979 18.979C9.072 18.885 9.125 18.758 9.125 18.625L9.125 16.125L11.587 16.125L12.878 14.834A6.725 6.725 0 1 0 8.98 10.601Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.685 7.6A1.715 1.715 0 1 1 18.115 7.6A1.715 1.715 0 1 1 14.685 7.6Z" fill="currentColor"/></svg></span>口令空间</span></button>
+    <button type="button" class="tab" role="tab" id="tab-templates" aria-controls="panel-templates" aria-selected="false" data-tab="templates" tabindex="-1"><span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 7.95C3.875 5.442 3.875 3.852 4.864 2.864C5.852 1.875 7.442 1.875 9.95 1.875L14.05 1.875C16.558 1.875 18.148 1.875 19.136 2.864C20.125 3.852 20.125 5.442 20.125 7.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 8L16.375 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 12L16.375 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 16L12.438 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>模板管理</span></button>
+    <button type="button" class="tab" role="tab" id="tab-logs" aria-controls="panel-logs" aria-selected="false" data-tab="logs" tabindex="-1"><span class="with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 9.95C1.875 7.442 1.875 5.852 2.864 4.864C3.852 3.875 5.442 3.875 7.95 3.875L16.05 3.875C18.558 3.875 20.148 3.875 21.136 4.864C22.125 5.852 22.125 7.442 22.125 9.95L22.125 14.05C22.125 16.558 22.125 18.148 21.136 19.136C20.148 20.125 18.558 20.125 16.05 20.125L7.95 20.125C5.442 20.125 3.852 20.125 2.864 19.136C1.875 18.148 1.875 16.558 1.875 14.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.625 8L9.625 12L5.625 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.125 16L18.375 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>运行日志</span></button>
   </nav>
 
   <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
@@ -823,19 +832,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       <div class="kpi-card"><div class="kpi-label">降级参数</div><div class="kpi-value" id="kpiDegraded">-</div></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2 class="card-title">目标客户端分布</h2><span class="muted" id="targetDistSub">-</span></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 21.125L21.125 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 18.25L6 2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/><path d="M12 18.25L12 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/><path d="M18 18.25L18 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round"/></svg></span>目标客户端分布</h2><span class="muted" id="targetDistSub">-</span></div>
       <div class="card-body"><div class="target-dist-grid" id="targetDistBars"></div></div>
     </div>
     <div class="two-col">
-      <div class="card"><div class="card-head"><h2 class="card-title">跳过原因分布</h2><span class="muted" id="skippedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="skippedReasonsBody"></tbody></table></div></div>
-      <div class="card"><div class="card-head"><h2 class="card-title">降级原因分布</h2><span class="muted" id="degradedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="degradedReasonsBody"></tbody></table></div></div>
+      <div class="card"><div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 5L21.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.875 13L18.125 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 21L15.125 21" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>跳过原因分布</h2><span class="muted" id="skippedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="skippedReasonsBody"></tbody></table></div></div>
+      <div class="card"><div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.506 6.625A1.494 1.494 0 1 1 13.494 6.625A1.494 1.494 0 1 1 10.506 6.625Z" fill="currentColor"/><path d="M12 10.875L12 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>降级原因分布</h2><span class="muted" id="degradedTotalLabel"></span></div><div class="table-wrap"><table><thead><tr><th>原因代码</th><th class="num">次数</th><th class="num">占比</th></tr></thead><tbody id="degradedReasonsBody"></tbody></table></div></div>
     </div>
   </section>
 
   <section id="panel-config" role="tabpanel" aria-labelledby="tab-config" hidden>
     <div class="alert" id="configFeedback" role="status"></div>
     <div class="card">
-      <div class="card-head"><h2 class="card-title">运行策略</h2></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.142 5.1C9.031 5.146 8.92 5.038 8.961 4.926L9.717 2.902C9.818 2.631 9.953 2.268 10.236 2.071C10.519 1.875 10.907 1.875 11.196 1.875L12.804 1.875C13.093 1.875 13.481 1.875 13.764 2.071C14.047 2.268 14.182 2.631 14.283 2.902L15.039 4.926C15.08 5.038 14.969 5.146 14.858 5.1L14.858 5.1C14.748 5.054 14.745 4.899 14.854 4.849L16.819 3.952C17.082 3.832 17.435 3.671 17.773 3.732C18.112 3.793 18.387 4.068 18.591 4.272L19.728 5.409C19.932 5.613 20.207 5.888 20.268 6.227C20.329 6.565 20.168 6.918 20.048 7.181L19.151 9.146C19.101 9.255 18.946 9.252 18.9 9.142L18.9 9.142C18.854 9.031 18.962 8.92 19.074 8.961L21.098 9.717C21.369 9.818 21.732 9.953 21.929 10.236C22.125 10.519 22.125 10.907 22.125 11.196L22.125 12.804C22.125 13.093 22.125 13.481 21.929 13.764C21.732 14.047 21.369 14.182 21.098 14.283L19.074 15.039C18.962 15.08 18.854 14.969 18.9 14.858L18.9 14.858C18.946 14.748 19.101 14.745 19.151 14.854L20.048 16.819C20.168 17.082 20.329 17.435 20.268 17.773C20.207 18.112 19.932 18.387 19.728 18.591L18.591 19.728C18.387 19.932 18.112 20.207 17.773 20.268C17.435 20.329 17.082 20.168 16.819 20.048L14.854 19.151C14.745 19.101 14.748 18.946 14.858 18.9L14.858 18.9C14.969 18.854 15.08 18.962 15.039 19.074L14.283 21.098C14.182 21.369 14.047 21.732 13.764 21.929C13.481 22.125 13.093 22.125 12.804 22.125L11.196 22.125C10.907 22.125 10.519 22.125 10.236 21.929C9.953 21.732 9.818 21.369 9.717 21.098L8.961 19.074C8.92 18.962 9.031 18.854 9.142 18.9L9.142 18.9C9.252 18.946 9.255 19.101 9.146 19.151L7.181 20.048C6.918 20.168 6.565 20.329 6.227 20.268C5.888 20.207 5.613 19.932 5.409 19.728L4.272 18.591C4.068 18.387 3.793 18.112 3.732 17.773C3.671 17.435 3.832 17.082 3.952 16.819L4.849 14.854C4.899 14.745 5.054 14.748 5.1 14.858L5.1 14.858C5.146 14.969 5.038 15.08 4.926 15.039L2.902 14.283C2.631 14.182 2.268 14.047 2.071 13.764C1.875 13.481 1.875 13.093 1.875 12.804L1.875 11.196C1.875 10.907 1.875 10.519 2.071 10.236C2.268 9.953 2.631 9.818 2.902 9.717L4.926 8.961C5.038 8.92 5.146 9.031 5.1 9.142L5.1 9.142C5.054 9.252 4.899 9.255 4.849 9.146L3.952 7.181C3.832 6.918 3.671 6.565 3.732 6.227C3.793 5.888 4.068 5.613 4.272 5.409L5.409 4.272C5.613 4.068 5.888 3.793 6.227 3.732C6.565 3.671 6.918 3.832 7.181 3.952L9.146 4.849C9.255 4.899 9.252 5.054 9.142 5.1Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.875 12A3.125 3.125 0 1 1 15.125 12A3.125 3.125 0 1 1 8.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>运行策略</h2></div>
       <div class="card-body"><form id="configForm" novalidate>
         <div class="form-grid">
           <div><label class="field-label" for="cfgLogLevel">日志级别</label><select id="cfgLogLevel"><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></select></div>
@@ -843,18 +852,24 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
           <div><label class="field-label" for="cfgMaxBody">最大请求体积 (MB)</label><input type="number" id="cfgMaxBody" min="1" max="100" step="1" required></div>
           <div><label class="field-label" for="cfgFetchTimeout">上游拉取超时 (秒)</label><input type="number" id="cfgFetchTimeout" min="1" max="120" step="1" required></div>
         </div>
-        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveConfigBtn">保存策略</button><button type="button" class="btn" id="reloadEnvBtn">重新加载 .env</button></div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveConfigBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L16.068 2.875C16.453 2.875 16.731 2.875 16.961 2.97C17.19 3.065 17.387 3.262 17.659 3.534L20.466 6.341C20.738 6.613 20.935 6.81 21.03 7.039C21.125 7.269 21.125 7.547 21.125 7.932L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 2.875L7 7C7 7.265 7.105 7.52 7.293 7.707C7.48 7.895 7.735 8 8 8L14 8C14.265 8 14.52 7.895 14.707 7.707C14.895 7.52 15 7.265 15 7L15 2.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 21.125L7 15C7 14.735 7.105 14.48 7.293 14.293C7.48 14.105 7.735 14 8 14L16 14C16.265 14 16.52 14.105 16.707 14.293C16.895 14.48 17 14.735 17 15L17 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">保存策略</span>
+        </button><button type="button" class="btn" id="reloadEnvBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">重新加载 .env</span>
+        </button></div>
       </form></div>
     </div>
 
     <div class="card">
-      <div class="card-head"><h2 class="card-title">后台入口路径</h2></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.375 5.875H8A6.125 6.125 0 0 0 8 18.125H10.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.625 5.875H16A6.125 6.125 0 0 1 16 18.125H13.625" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 12L16.5 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>后台入口路径</h2></div>
       <div class="card-body">
         <form id="adminPathForm" novalidate>
           <label class="field-label" for="adminPathInput">自定义入口路径</label>
           <div class="inline-form-row">
             <input type="text" id="adminPathInput" class="mono" placeholder="/my-secret-entry" required spellcheck="false" autocomplete="off">
-            <button type="submit" class="btn btn-primary" id="saveAdminPathBtn">修改后台路径</button>
+            <button type="submit" class="btn btn-primary" id="saveAdminPathBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.375 5.875H8A6.125 6.125 0 0 0 8 18.125H10.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.625 5.875H16A6.125 6.125 0 0 1 16 18.125H13.625" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.5 12L16.5 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">修改后台路径</span>
+        </button>
           </div>
           <p class="field-hint">修改后立即生效，并尝试写入 .env 持久化。</p>
         </form>
@@ -862,7 +877,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     </div>
 
     <div class="card">
-      <div class="card-head"><h2 class="card-title">启动配置（只读）</h2><span class="badge badge-off" id="envBadge">未加载</span></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 7.95C3.875 5.442 3.875 3.852 4.864 2.864C5.852 1.875 7.442 1.875 9.95 1.875L14.05 1.875C16.558 1.875 18.148 1.875 19.136 2.864C20.125 3.852 20.125 5.442 20.125 7.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 8L16.375 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 12L16.375 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.625 16L12.438 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>启动配置（只读）</h2><span class="badge badge-off" id="envBadge">未加载</span></div>
       <div class="card-body">
         <dl class="kv-list" id="readonlyGrid">
           <div class="kv-row"><dt>env_file</dt><dd id="roEnvFile">-</dd></div>
@@ -881,13 +896,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     </div>
 
     <div class="card card-danger">
-      <div class="card-head"><h2 class="card-title">危险操作</h2></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>危险操作</h2></div>
       <div class="card-body">
         <p class="danger-desc">后台密码仅保存在内存中且不可回查。重置后旧密码与当前所有会话立即失效，新密码仅显示这一次。</p>
-        <button type="button" class="btn btn-danger-outline" id="resetPasswordBtn">重置后台密码</button>
+        <button type="button" class="btn btn-danger-outline" id="resetPasswordBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.875 8.875V6A4.125 4.125 0 0 1 16.125 6V8.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.875 14.95C3.875 12.442 3.875 10.852 4.864 9.864C5.852 8.875 7.442 8.875 9.95 8.875L14.05 8.875C16.558 8.875 18.148 8.875 19.136 9.864C20.125 10.852 20.125 12.442 20.125 14.95L20.125 16.05C20.125 18.558 20.125 20.148 19.136 21.136C18.148 22.125 16.558 22.125 14.05 22.125L9.95 22.125C7.442 22.125 5.852 22.125 4.864 21.136C3.875 20.148 3.875 18.558 3.875 16.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13.6L12 17.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">重置后台密码</span>
+        </button>
         <div class="alert alert-success alert-inset" id="resetPassBox" role="status">
           <div>新后台密码（仅此一次显示，请立即复制保存）：</div>
-          <div class="banner-actions"><code class="mono code-selectable" id="resetPassValue"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">复制密码</button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">使用新密码重新登录</button></div>
+          <div class="banner-actions"><code class="mono code-selectable" id="resetPassValue"></code><button type="button" class="btn btn-sm" id="copyResetPassBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d31-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d31-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制密码</span>
+        </button><button type="button" class="btn btn-sm btn-primary" id="reloginAfterResetBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2.875L7.5 2.875C6.539 2.875 5.617 3.257 4.937 3.937C4.257 4.617 3.875 5.539 3.875 6.5L3.875 17.5C3.875 18.461 4.257 19.383 4.937 20.063C5.617 20.743 6.539 21.125 7.5 21.125L11 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 12L22.125 12M16.625 6.5L22.125 12L16.625 17.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">使用新密码重新登录</span>
+        </button></div>
         </div>
       </div>
     </div>
@@ -896,7 +917,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   <section id="panel-expert" role="tabpanel" aria-labelledby="tab-expert" hidden>
     <div class="alert" id="expertFeedback" role="status"></div>
     <div class="card">
-      <div class="card-head"><h2 class="card-title">权限与治理开关</h2><span class="badge badge-off" id="expertCapBadge">未加载</span></div>
+      <div class="card-head"><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 5.25L3.875 5.25C3.875 3.386 5.386 1.875 7.25 1.875L16.75 1.875C17.645 1.875 18.504 2.231 19.136 2.864C19.769 3.496 20.125 4.355 20.125 5.25L20.125 12A10.371 10.371 0 0 1 12 22.125A10.371 10.371 0 0 1 3.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.04 11.61L10.79 14.36L15.96 9.19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>权限与治理开关</h2><span class="badge badge-off" id="expertCapBadge">未加载</span></div>
       <div class="card-body"><form id="expertConfigForm" novalidate>
         <div class="switch-grid">
           <label class="switch-row" for="cfgExpertEnabled"><div class="switch-text"><strong>专家模式总开关</strong></div><input type="checkbox" id="cfgExpertEnabled"></label>
@@ -910,27 +931,39 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
           <div><label class="field-label" for="cfgExpertMaxSpaces">全局空间总数上限</label><input type="number" id="cfgExpertMaxSpaces" min="1" max="10000" step="1" required></div>
           <div><label class="field-label" for="cfgExpertExpireDays">僵尸空间清理天数</label><input type="number" id="cfgExpertExpireDays" min="1" max="3650" step="1" required></div>
           <div><label class="field-label" for="cfgExpertCacheMode">缓存模式</label><select id="cfgExpertCacheMode"><option value="memory" selected>仅内存</option><option value="disk">磁盘缓存</option><option value="off">关闭</option></select></div>
-          <div><label class="field-label" for="cfgExpertCacheTtl">缓存有效期（秒）</label><input type="number" id="cfgExpertCacheTtl" min="30" max="86400" step="1" required></div>
+          <div><label class="field-label with-icon" for="cfgExpertCacheTtl"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 12A10.125 10.125 0 1 1 22.125 12A10.125 10.125 0 1 1 1.875 12Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12L12 5.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12L16.5 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>缓存有效期（秒）</label><input type="number" id="cfgExpertCacheTtl" min="30" max="86400" step="1" required></div>
         </div>
-        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveExpertConfigBtn">保存权限配置</button></div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary" id="saveExpertConfigBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L16.068 2.875C16.453 2.875 16.731 2.875 16.961 2.97C17.19 3.065 17.387 3.262 17.659 3.534L20.466 6.341C20.738 6.613 20.935 6.81 21.03 7.039C21.125 7.269 21.125 7.547 21.125 7.932L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 2.875L7 7C7 7.265 7.105 7.52 7.293 7.707C7.48 7.895 7.735 8 8 8L14 8C14.265 8 14.52 7.895 14.707 7.707C14.895 7.52 15 7.265 15 7L15 2.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 21.125L7 15C7 14.735 7.105 14.48 7.293 14.293C7.48 14.105 7.735 14 8 14L16 14C16.265 14 16.52 14.105 16.707 14.293C16.895 14.48 17 14.735 17 15L17 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">保存权限配置</span>
+        </button></div>
       </form></div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <div><h2 class="card-title">空间治理列表</h2><p class="card-sub" id="spaceSummary">尚未加载</p></div>
-        <div class="topbar-actions"><button type="button" class="btn btn-sm" id="reloadSpacesBtn">刷新列表</button><button type="button" class="btn btn-sm btn-danger-outline" id="cleanupSpacesBtn">清理僵尸空间</button></div>
+        <div><h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 6.048C1.875 4.738 1.875 3.907 2.391 3.391C2.907 2.875 3.738 2.875 5.048 2.875L7.602 2.875C8.138 2.875 8.521 2.875 8.829 3.023C9.137 3.171 9.376 3.47 9.711 3.888L10.76 5.199C10.983 5.478 11.142 5.678 11.347 5.776C11.553 5.875 11.808 5.875 12.165 5.875L16.95 5.875C19.086 5.875 20.441 5.875 21.283 6.717C22.125 7.559 22.125 8.914 22.125 11.05L22.125 15.05C22.125 17.558 22.125 19.148 21.136 20.136C20.148 21.125 18.558 21.125 16.05 21.125L7.95 21.125C5.442 21.125 3.852 21.125 2.864 20.136C1.875 19.148 1.875 17.558 1.875 15.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 9.625L17.5 9.625" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>空间治理列表</h2><p class="card-sub" id="spaceSummary">尚未加载</p></div>
+        <div class="topbar-actions"><button type="button" class="btn btn-sm" id="reloadSpacesBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">刷新列表</span>
+        </button><button type="button" class="btn btn-sm btn-danger-outline" id="cleanupSpacesBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">清理僵尸空间</span>
+        </button></div>
       </div>
       <div class="card-body">
         <div class="alert alert-success" id="issuedKeyBanner" role="status">
           <div>新签发的口令仅完整显示这一次，请立即复制保存：</div>
-          <div class="banner-actions"><code class="mono code-selectable" id="issuedKeyValue"></code><button type="button" class="btn btn-sm" id="copyIssuedKeyBtn">复制口令</button><button type="button" class="btn btn-sm btn-primary" id="dismissIssuedKeyBtn">关闭</button></div>
+          <div class="banner-actions"><code class="mono code-selectable" id="issuedKeyValue"></code><button type="button" class="btn btn-sm" id="copyIssuedKeyBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="d36-copy-m0" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g mask="url(#d36-copy-m0)"><path d="M2.875 7.6C2.875 5.65 2.875 4.413 3.644 3.644C4.413 2.875 5.65 2.875 7.6 2.875L11.4 2.875C13.35 2.875 14.587 2.875 15.356 3.644C16.125 4.413 16.125 5.65 16.125 7.6L16.125 11.4C16.125 13.35 16.125 14.587 15.356 15.356C14.587 16.125 13.35 16.125 11.4 16.125L7.6 16.125C5.65 16.125 4.413 16.125 3.644 15.356C2.875 14.587 2.875 13.35 2.875 11.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M7.875 12.6C7.875 10.65 7.875 9.413 8.644 8.644C9.413 7.875 10.65 7.875 12.6 7.875L16.4 7.875C18.35 7.875 19.587 7.875 20.356 8.644C21.125 9.413 21.125 10.65 21.125 12.6L21.125 16.4C21.125 18.35 21.125 19.587 20.356 20.356C19.587 21.125 18.35 21.125 16.4 21.125L12.6 21.125C10.65 21.125 9.413 21.125 8.644 20.356C7.875 19.587 7.875 18.35 7.875 16.4Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">复制口令</span>
+        </button><button type="button" class="btn btn-sm btn-primary" id="dismissIssuedKeyBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.875 3.875L20.125 20.125M20.125 3.875L3.875 20.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">关闭</span>
+        </button></div>
         </div>
         <form id="issueSpaceForm" novalidate>
           <div class="issue-form-row">
             <div><label class="field-label" for="issueNoteInput">备注</label><input type="text" id="issueNoteInput" placeholder="选填备注" maxlength="120" autocomplete="off" spellcheck="false"></div>
             <div><label class="field-label" for="issueQuotaInput">单空间配额</label><input type="number" id="issueQuotaInput" min="1" max="100" step="1" placeholder="默认配额"></div>
-            <button type="submit" class="btn btn-primary" id="issueSpaceBtn">签发口令</button>
+            <button type="submit" class="btn btn-primary" id="issueSpaceBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.98 10.601L2.314 17.266C2.175 17.406 2.065 17.571 1.989 17.753C1.914 17.935 1.875 18.13 1.875 18.327L1.875 21.125C1.875 21.39 1.98 21.645 2.168 21.832C2.355 22.02 2.61 22.125 2.875 22.125L5.625 22.125C5.758 22.125 5.885 22.072 5.979 21.979C6.072 21.885 6.125 21.758 6.125 21.625L6.125 19.125L8.625 19.125C8.758 19.125 8.885 19.072 8.979 18.979C9.072 18.885 9.125 18.758 9.125 18.625L9.125 16.125L11.587 16.125L12.878 14.834A6.725 6.725 0 1 0 8.98 10.601Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.685 7.6A1.715 1.715 0 1 1 18.115 7.6A1.715 1.715 0 1 1 14.685 7.6Z" fill="currentColor"/></svg></span><span class="btn-label">签发口令</span>
+        </button>
           </div>
         </form>
         <div class="table-wrap table-spaced">
@@ -949,8 +982,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
             <option value="mihomo" selected>mihomo</option><option value="singbox">sing-box</option><option value="surge">surge</option>
             <option value="loon">loon</option><option value="quanx">quanx</option><option value="surfboard">surfboard</option>
           </select>
-          <button type="button" class="btn btn-sm" id="tplNewBtn">新建模板</button>
-          <button type="button" class="btn btn-sm" id="tplReloadBtn">热重载</button>
+          <button type="button" class="btn btn-sm" id="tplNewBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.875L12 21.125M2.875 12L21.125 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">新建模板</span>
+        </button>
+          <button type="button" class="btn btn-sm" id="tplReloadBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">热重载</span>
+        </button>
         </div>
         <div class="tpl-meta-bar"><span class="muted mono" id="tplDirLabel">-</span><span class="badge badge-ok" id="tplDefaultBadge">默认 -</span></div>
       </div>
@@ -962,9 +999,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
             <div class="field"><label class="field-label" for="tplContentInput">模板内容</label><textarea id="tplContentInput" spellcheck="false" placeholder="模板内容"></textarea></div>
             <div class="ph-row" id="tplPhRow" hidden></div>
             <div class="form-actions form-actions-flush">
-              <button type="button" class="btn btn-primary" id="tplSaveBtn">保存模板</button>
-              <button type="button" class="btn" id="tplDefaultBtn" disabled>设为默认</button>
-              <button type="button" class="btn btn-danger-outline" id="tplDeleteBtn" hidden>删除</button>
+              <button type="button" class="btn btn-primary" id="tplSaveBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.875 9.4C2.875 6.707 2.875 4.998 3.937 3.937C4.998 2.875 6.707 2.875 9.4 2.875L16.068 2.875C16.453 2.875 16.731 2.875 16.961 2.97C17.19 3.065 17.387 3.262 17.659 3.534L20.466 6.341C20.738 6.613 20.935 6.81 21.03 7.039C21.125 7.269 21.125 7.547 21.125 7.932L21.125 14.6C21.125 17.293 21.125 19.002 20.063 20.063C19.002 21.125 17.293 21.125 14.6 21.125L9.4 21.125C6.707 21.125 4.998 21.125 3.937 20.063C2.875 19.002 2.875 17.293 2.875 14.6Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 2.875L7 7C7 7.265 7.105 7.52 7.293 7.707C7.48 7.895 7.735 8 8 8L14 8C14.265 8 14.52 7.895 14.707 7.707C14.895 7.52 15 7.265 15 7L15 2.875" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 21.125L7 15C7 14.735 7.105 14.48 7.293 14.293C7.48 14.105 7.735 14 8 14L16 14C16.265 14 16.52 14.105 16.707 14.293C16.895 14.48 17 14.735 17 15L17 21.125" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">保存模板</span>
+        </button>
+              <button type="button" class="btn" id="tplDefaultBtn" disabled>
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.865 11.786L9.279 18.199L21.115 5.201" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">设为默认</span>
+        </button>
+              <button type="button" class="btn btn-danger-outline" id="tplDeleteBtn" hidden>
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.963 11.5L9.963 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.037 11.5L14.037 18.375" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">删除</span>
+        </button>
             </div>
           </div>
         </div>
@@ -975,12 +1018,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   <section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs" hidden>
     <div class="card">
       <div class="card-head">
-        <h2 class="card-title">运行日志</h2>
+        <h2 class="card-title with-icon"><span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.875 9.95C1.875 7.442 1.875 5.852 2.864 4.864C3.852 3.875 5.442 3.875 7.95 3.875L16.05 3.875C18.558 3.875 20.148 3.875 21.136 4.864C22.125 5.852 22.125 7.442 22.125 9.95L22.125 14.05C22.125 16.558 22.125 18.148 21.136 19.136C20.148 20.125 18.558 20.125 16.05 20.125L7.95 20.125C5.442 20.125 3.852 20.125 2.864 19.136C1.875 18.148 1.875 16.558 1.875 14.05Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.625 8L9.625 12L5.625 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.125 16L18.375 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span>运行日志</h2>
         <div class="log-toolbar">
           <label for="logLevel">级别 <select id="logLevel"><option value="ALL">ALL</option><option value="DEBUG">DEBUG</option><option value="INFO">INFO</option><option value="WARN">WARN</option><option value="ERROR">ERROR</option></select></label>
           <label for="logLimit">条数 <select id="logLimit"><option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option></select></label>
           <label class="log-check"><input type="checkbox" id="logAuto">自动刷新</label>
-          <button type="button" class="btn btn-sm btn-primary" id="logRefreshBtn">刷新日志</button>
+          <button type="button" class="btn btn-sm btn-primary" id="logRefreshBtn">
+      <span class="icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.463 9.485A8.375 8.375 0 1 1 16.554 5.89" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.28 2.256L16.554 5.89L12.92 7.163" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="btn-label">刷新日志</span>
+        </button>
         </div>
       </div>
       <div class="card-body"><div class="muted log-meta" id="logMeta">尚未加载日志</div><div class="log-list" id="logList" role="log" aria-live="polite" aria-label="运行日志列表"></div></div>
@@ -1138,7 +1183,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   loginForm.addEventListener('submit', async function (ev) {
     ev.preventDefault(); hideAlert(loginError); var username = usernameInput.value.trim(), password = passwordInput.value;
     if (!username || !password) { showAlert(loginError, '请输入用户名和密码。', 'error'); return; }
-    loginBtn.disabled = true; loginBtn.textContent = '正在验证…';
+    loginBtn.disabled = true; setBtnText(loginBtn, '正在验证…');
     try {
       var data = await api('/api/admin/login', { method: 'POST', body: { username: username, password: password } });
       var info = { user: data.user || username, expires_at: data.expires_at };
@@ -1148,7 +1193,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       if (err.status === 401) showAlert(loginError, '用户名或密码错误', 'error'); else if (err.status === 429) showAlert(loginError, '尝试过于频繁，请稍后再试', 'error');
       else showAlert(loginError, '登录失败：' + err.message, 'error');
     } finally {
-      loginBtn.disabled = false; loginBtn.textContent = '登录'; }
+      loginBtn.disabled = false; setBtnText(loginBtn, '登录'); }
   });
   logoutBtn.addEventListener('click', async function () {
     logoutBtn.disabled = true;
@@ -1257,6 +1302,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     } catch (err) { handleApiError(err, fb, '保存策略'); }
     finally { saveBtn.disabled = false; saveBtn.textContent = '保存策略'; }
   });
+  var ICON_SVGS = {"trash":"<path d=\"M4.875 8.75L4.875 19.5C4.875 20.196 5.152 20.864 5.644 21.356C6.136 21.848 6.804 22.125 7.5 22.125L16.5 22.125C17.196 22.125 17.864 21.848 18.356 21.356C18.848 20.864 19.125 20.196 19.125 19.5L19.125 8.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9.963 11.5L9.963 18.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M14.037 11.5L14.037 18.375\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 5L9 2.875C9 2.61 9.105 2.355 9.293 2.168C9.48 1.98 9.735 1.875 10 1.875L14 1.875C14.265 1.875 14.52 1.98 14.707 2.168C14.895 2.355 15 2.61 15 2.875L15 5M3.875 5L20.125 5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"};
+  function iconEl(name, size) {
+    var s = document.createElement('span'); s.className = 'icon'; s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON_SVGS[name] + '</svg>';
+    return s;
+  }
+  function setBtnText(btn, text) {
+    var lbl = btn && btn.querySelector ? btn.querySelector('.btn-label') : null;
+    (lbl || btn).textContent = text;
+  }
   async function copyToClipboard(text, btn, label) {
     var ok = false;
     try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
@@ -1267,8 +1322,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(ta);
     }
-    btn.textContent = ok ? '已复制' : '复制失败';
-    setTimeout(function () { btn.textContent = label; }, 1500);
+    setBtnText(btn, ok ? '已复制' : '复制失败');
+    setTimeout(function () { setBtnText(btn, label); }, 1500);
   }
   $('copyPathOnceBtn').addEventListener('click', function () { copyToClipboard($('pathOnceValue').textContent, this, '复制路径'); });
   $('dismissPathOnceBtn').addEventListener('click', function () { setBanner('pathOnceBanner', false, 'pathOnceValue', ''); });
@@ -1296,11 +1351,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   $('reloginAfterResetBtn').addEventListener('click', function () {
     setBanner('resetPassBox', false, 'resetPassValue', ''); setLoggedOut('密码已重置，请使用新密码登录。'); });
   $('reloadEnvBtn').addEventListener('click', async function () {
-    var fb = $('configFeedback'), btn = $('reloadEnvBtn'); btn.disabled = true; btn.textContent = '加载中…';
+    var fb = $('configFeedback'), btn = $('reloadEnvBtn'); btn.disabled = true; setBtnText(btn, '加载中…');
     try {
       var data = await api('/api/admin/reload-env', { method: 'POST' }); if (data.config) renderConfig(data.config); showAlert(fb, '已重新加载 .env', 'ok');
     } catch (err) { handleApiError(err, fb, '重新加载 .env'); }
-    finally { btn.disabled = false; btn.textContent = '重新加载 .env'; }
+    finally { btn.disabled = false; setBtnText(btn, '重新加载 .env'); }
   });
   function safeStringify(val) {
     if (val === null || val === undefined) return String(val);
@@ -1466,7 +1521,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       $('tplNameInput').value = tplSelectedName; $('tplNameInput').readOnly = true;
       $('tplContentInput').value = data.content || '';
       $('tplDeleteBtn').hidden = isBuiltinItem(data);
-      $('tplDeleteBtn').textContent = isOverrideItem(data) ? '恢复内置' : '删除';
+      setBtnText($('tplDeleteBtn'), isOverrideItem(data) ? '恢复内置' : '删除');
       setTplBusy(false);
       $('tplDefaultBtn').disabled = !!data.is_default || data.name === tplDefaultName;
       renderPlaceholders(data.placeholders);
@@ -1522,13 +1577,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     var saveTarget = tplCreating ? $('tplTargetSelect').value : tplLoadedTarget;
     if (!saveTarget) { showAlert(fb, '请先等待当前模板加载完成', 'error'); return; }
     if (!name || name === 'default' || /[\/\\]/.test(name)) { showAlert(fb, '请填写有效的模板名称', 'error'); return; }
-    btn.disabled = true; btn.textContent = '保存中…';
+    btn.disabled = true; setBtnText(btn, '保存中…');
     try {
       await api(tplBasePath(saveTarget, name), { method: 'PUT', body: { content: $('tplContentInput').value } });
       tplLoadedTarget = saveTarget; tplSelectedName = name; tplCreating = false;
       if (await loadTemplates(name)) showAlert(fb, '已保存', 'ok');
     } catch (err) { handleApiError(err, fb, '保存模板'); }
-    finally { btn.textContent = '保存模板'; setTplBusy(tplLoading); }
+    finally { setBtnText(btn, '保存模板'); setTplBusy(tplLoading); }
   });
   $('tplDefaultBtn').addEventListener('click', async function () {
     if (tplLoading) return;
@@ -1543,7 +1598,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   });
   $('tplDeleteBtn').addEventListener('click', async function () {
     if (tplLoading || !tplSelectedName || !tplLoadedTarget) return;
-    var isOverride = $('tplDeleteBtn').textContent === '恢复内置', fb = $('tplFeedback'), btn = $('tplDeleteBtn');
+    var isOverride = ($('tplDeleteBtn').querySelector('.btn-label') || $('tplDeleteBtn')).textContent === '恢复内置', fb = $('tplFeedback'), btn = $('tplDeleteBtn');
     if (!window.confirm(isOverride ? '确定恢复内置模板？' : '确定删除该模板？')) return;
     btn.disabled = true;
     try {
@@ -1554,12 +1609,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     finally { setTplBusy(tplLoading); }
   });
   $('tplReloadBtn').addEventListener('click', async function () {
-    var fb = $('tplFeedback'), btn = $('tplReloadBtn'); btn.disabled = true; btn.textContent = '重载中…';
+    var fb = $('tplFeedback'), btn = $('tplReloadBtn'); btn.disabled = true; setBtnText(btn, '重载中…');
     try {
       await api('/api/admin/templates/reload', { method: 'POST', body: {} });
       if (await loadTemplates()) showAlert(fb, '已热重载', 'ok');
     } catch (err) { handleApiError(err, fb, '热重载'); }
-    finally { btn.disabled = false; btn.textContent = '热重载'; }
+    finally { btn.disabled = false; setBtnText(btn, '热重载'); }
   });
   $('expertConfigForm').addEventListener('input', function () { expertConfigDirty = true; });
   $('expertConfigForm').addEventListener('change', function () { expertConfigDirty = true; });
@@ -1583,7 +1638,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       expert_cache_mode: $('cfgExpertCacheMode').value,
       expert_cache_ttl_sec: ttl
     };
-    var btn = $('saveExpertConfigBtn'); btn.disabled = true; btn.textContent = '保存中…';
+    var btn = $('saveExpertConfigBtn'); btn.disabled = true; setBtnText(btn, '保存中…');
     try {
       var data;
       try { data = await api('/api/admin/config', { method: 'PUT', body: body }); }
@@ -1592,7 +1647,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       if (data.config) renderConfig(data.config);
       showAlert(fb, '权限配置已保存并热生效', 'ok');
     } catch (err) { handleApiError(err, fb, '保存权限配置'); }
-    finally { btn.disabled = false; btn.textContent = '保存权限配置'; }
+    finally { btn.disabled = false; setBtnText(btn, '保存权限配置'); }
   });
   function spaceSourceLabel(s) {
     var src = String(s.issued_by || s.source || s.origin || '').toLowerCase();
@@ -1616,7 +1671,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       row.appendChild(el('td', '', spaceSourceLabel(s)));
       row.appendChild(el('td', 'mono', String(Number(s.profile_count) || 0) + ' / ' + (s.max_profiles != null ? String(s.max_profiles) : '—')));
       row.appendChild(el('td', '', fmtTime(s.last_active_at || s.last_active || s.last_used_at || s.updated_at)));
-      var opTd = el('td'), btn = el('button', 'btn btn-sm btn-danger-outline', '吊销');
+      var opTd = el('td'), btn = el('button', 'btn btn-sm btn-danger-outline'); btn.appendChild(iconEl('trash', 14)); btn.appendChild(el('span', 'btn-label', '吊销'));
       btn.type = 'button';
       btn.addEventListener('click', function () { revokeExpertSpace(fullOwner || prefix, prefix, btn); });
       opTd.appendChild(btn); row.appendChild(opTd);
@@ -1656,7 +1711,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       if (!Number.isInteger(q) || q < 1 || q > 100) { showAlert(fb, '单空间配额须为 1–100 整数，或留空使用默认值。', 'error'); return; }
       body.max_profiles = q;
     }
-    var btn = $('issueSpaceBtn'); btn.disabled = true; btn.textContent = '签发中…';
+    var btn = $('issueSpaceBtn'); btn.disabled = true; setBtnText(btn, '签发中…');
     try {
       var data = await api('/api/admin/expert/spaces', { method: 'POST', body: body });
       var key = data.space_key || data.key || data.token || (data.space && data.space.space_key) || '';
@@ -1665,17 +1720,17 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       $('issueNoteInput').value = ''; $('issueQuotaInput').value = '';
       await loadExpertSpaces(true);
     } catch (err) { handleApiError(err, fb, '签发口令'); }
-    finally { btn.disabled = false; btn.textContent = '签发口令'; }
+    finally { btn.disabled = false; setBtnText(btn, '签发口令'); }
   });
   $('cleanupSpacesBtn').addEventListener('click', async function () {
-    var btn = $('cleanupSpacesBtn'); btn.disabled = true; btn.textContent = '清理中…';
+    var btn = $('cleanupSpacesBtn'); btn.disabled = true; setBtnText(btn, '清理中…');
     try {
       var data = await api('/api/admin/expert/cleanup', { method: 'POST', body: { force: true } });
       var removed = data.removed != null ? data.removed : (data.removed_spaces != null ? data.removed_spaces : (data.deleted != null ? data.deleted : (data.cleaned != null ? data.cleaned : 0)));
       showAlert($('expertFeedback'), '僵尸空间清理完成，共清理 ' + removed + ' 个空间。', 'ok');
       await loadExpertSpaces(true);
     } catch (err) { handleApiError(err, $('expertFeedback'), '清理僵尸空间'); }
-    finally { btn.disabled = false; btn.textContent = '清理僵尸空间'; }
+    finally { btn.disabled = false; setBtnText(btn, '清理僵尸空间'); }
   });
   $('reloadSpacesBtn').addEventListener('click', function () { loadExpertSpaces(); });
   $('copyIssuedKeyBtn').addEventListener('click', function () { copyToClipboard($('issuedKeyValue').textContent, this, '复制口令'); });
