@@ -20,7 +20,6 @@ import (
 	"subconverter/internal/logging"
 	"subconverter/internal/metrics"
 	"subconverter/internal/model"
-	"subconverter/internal/parser"
 	"subconverter/internal/profile"
 	"subconverter/internal/report"
 )
@@ -31,6 +30,7 @@ type expertHandler struct {
 	metricsStore *metrics.Store
 	store        *profile.Store
 	limiter      *profile.RateLimiter
+	imports      importCache
 }
 
 func newExpertHandler(cfgMgr *config.Manager, logMgr *logging.Manager, metricsStore *metrics.Store, store *profile.Store) *expertHandler {
@@ -64,7 +64,12 @@ func mapProfileErr(err error) (int, string) {
 		return http.StatusNotFound, err.Error()
 	case errors.Is(err, profile.ErrQuotaExceeded):
 		return http.StatusTooManyRequests, err.Error()
+	case errors.Is(err, errImportedModulesMissing):
+		return http.StatusBadRequest, err.Error()
 	case errors.Is(err, profile.ErrInvalidInput):
+		if err.Error() == profile.ErrInvalidInput.Error() {
+			return http.StatusBadRequest, "请求参数不合法，请检查填写内容"
+		}
 		return http.StatusBadRequest, err.Error()
 	default:
 		return http.StatusInternalServerError, "internal profile error"
@@ -231,11 +236,36 @@ func (eh *expertHandler) handleProfilesRoot(w http.ResponseWriter, r *http.Reque
 		writeExpertErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	created, err := eh.store.CreateProfile(sp.OwnerID, in)
+	if len(in.StaticNodes) > profile.MaxStaticNodesBytes {
+		writeExpertErr(w, http.StatusBadRequest, staticNodesTooLargeMsg())
+		return
+	}
+	finish, err := eh.resolveBase(sp.OwnerID, "", &in, true)
 	if err != nil {
+		writeExpertErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := cleanModulesInput(&in); err != nil {
+		if finish != nil {
+			finish(false)
+		}
 		code, msg := mapProfileErr(err)
 		writeExpertErr(w, code, msg)
 		return
+	}
+	created, err := eh.store.CreateProfile(sp.OwnerID, in)
+	if err != nil {
+		if finish != nil {
+			finish(false)
+		}
+		code, msg := mapProfileErr(err)
+		writeExpertErr(w, code, msg)
+		return
+	}
+	if finish != nil {
+		finish(true)
+	} else if in.ImportID != "" {
+		eh.imports.burn(sp.OwnerID, in.ImportID)
 	}
 	writeExpertJSON(w, http.StatusOK, created)
 }
@@ -308,11 +338,36 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 			writeExpertErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		updated, err := eh.store.UpdateProfile(sp.OwnerID, id, in)
+		if len(in.StaticNodes) > profile.MaxStaticNodesBytes {
+			writeExpertErr(w, http.StatusBadRequest, staticNodesTooLargeMsg())
+			return
+		}
+		finish, err := eh.resolveBase(sp.OwnerID, id, &in, true)
 		if err != nil {
+			writeExpertErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := cleanModulesInput(&in); err != nil {
+			if finish != nil {
+				finish(false)
+			}
 			code, msg := mapProfileErr(err)
 			writeExpertErr(w, code, msg)
 			return
+		}
+		updated, err := eh.store.UpdateProfile(sp.OwnerID, id, in)
+		if err != nil {
+			if finish != nil {
+				finish(false)
+			}
+			code, msg := mapProfileErr(err)
+			writeExpertErr(w, code, msg)
+			return
+		}
+		if finish != nil {
+			finish(true)
+		} else if in.ImportID != "" {
+			eh.imports.burn(sp.OwnerID, in.ImportID)
 		}
 		writeExpertJSON(w, http.StatusOK, updated)
 	case http.MethodDelete:
@@ -334,7 +389,8 @@ func (eh *expertHandler) handleProfileItem(w http.ResponseWriter, r *http.Reques
 
 type previewRequest struct {
 	profile.ProfileInput
-	Refresh bool `json:"refresh"`
+	Refresh   bool   `json:"refresh"`
+	ProfileID string `json:"profile_id"`
 }
 
 type previewNodeItem struct {
@@ -351,7 +407,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		writeExpertErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	_, _, ok := eh.authSpace(w, r)
+	sp, _, ok := eh.authSpace(w, r)
 	if !ok {
 		return
 	}
@@ -371,7 +427,16 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.StaticNodes) > profile.MaxStaticNodesBytes {
-		writeExpertErr(w, http.StatusBadRequest, "static_nodes exceeds 128 KiB limit")
+		writeExpertErr(w, http.StatusBadRequest, staticNodesTooLargeMsg())
+		return
+	}
+	if _, err := eh.resolveBase(sp.OwnerID, req.ProfileID, &req.ProfileInput, false); err != nil {
+		writeExpertErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := cleanModulesInput(&req.ProfileInput); err != nil {
+		code, msg := mapProfileErr(err)
+		writeExpertErr(w, code, msg)
 		return
 	}
 	draft := profile.Profile{
@@ -388,6 +453,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		Options:     req.Options,
 		Chains:      req.Chains,
 		Modules:     req.Modules,
+		Base:        req.Base,
 	}
 	if len(draft.URLs) == 0 && strings.TrimSpace(draft.StaticNodes) == "" {
 		writeExpertErr(w, http.StatusBadRequest, "at least one subscription URL or static node is required")
@@ -403,6 +469,9 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 	var userInfo string
 	badLines := 0
 	cacheHit := false
+	configs := []profile.SourceConfig{}
+	warnings := []string{}
+	p.DetectConfig = true
 	if len(p.URLs) > 0 {
 		if !cfg.AllowGetFetch {
 			writeExpertErr(w, http.StatusForbidden, "server-side URL fetch is disabled")
@@ -415,6 +484,8 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 				allNodes = append(allNodes, snap.Nodes...)
 				userInfo = snap.UserInfo
 				badLines += snap.BadLines
+				configs = append(configs, snap.Configs...)
+				warnings = append(warnings, snap.Warnings...)
 				cacheHit = true
 			}
 		}
@@ -429,6 +500,14 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 			}
 			tmp := &convRun{p: p}
 			fetched := tmp.mergeSources(r, eh.logMgr, srcs)
+			if tmp.warnings != nil {
+				warnings = tmp.warnings
+			}
+			for i, src := range srcs {
+				if src.config != "" {
+					configs = append(configs, profile.SourceConfig{Index: i, Target: src.config})
+				}
+			}
 			eh.store.PutPreviewCache(urlsHash, profile.CachedSnapshot{
 				Nodes:     fetched,
 				UserInfo:  tmp.userInfo,
@@ -436,6 +515,8 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 				FetchedOK: tmp.fetchedOK,
 				URLsHash:  urlsHash,
 				CachedAt:  time.Now().UTC(),
+				Configs:   configs,
+				Warnings:  warnings,
 			})
 			allNodes = append(allNodes, fetched...)
 			userInfo = tmp.userInfo
@@ -443,7 +524,7 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if strings.TrimSpace(draft.StaticNodes) != "" {
-		pr := parser.ParseSubscription(draft.StaticNodes)
+		pr := parseStaticNodes(draft.StaticNodes)
 		badLines += pr.BadLines
 		srcID := len(p.URLs) + 1
 		for i := range pr.Nodes {
@@ -491,6 +572,8 @@ func (eh *expertHandler) handlePreview(w http.ResponseWriter, r *http.Request) {
 		"user_info":          userInfo,
 		"cache_hit":          cacheHit,
 		"config_preview":     cfgPreview,
+		"configs":            configs,
+		"warnings":           warnings,
 	})
 }
 
@@ -596,7 +679,7 @@ func (eh *expertHandler) runShortSub(w http.ResponseWriter, r *http.Request, st 
 		}
 	}
 	if strings.TrimSpace(prof.StaticNodes) != "" && cfg.ExpertAllowStaticNodes {
-		pr := parser.ParseSubscription(prof.StaticNodes)
+		pr := parseStaticNodes(prof.StaticNodes)
 		st.badLines += pr.BadLines
 		st.rawNodeCount += len(pr.Nodes)
 		srcID := len(p.URLs) + 1
@@ -649,7 +732,7 @@ func validateProfileTargetAndTemplate(rawTarget, rawTemplate string) error {
 		return err
 	}
 	tmpl := strings.TrimSpace(rawTemplate)
-	if tmpl == "" || strings.EqualFold(tmpl, "default") {
+	if tmpl == "" || strings.EqualFold(tmpl, "default") || tmpl == profile.ImportedTemplate {
 		return nil
 	}
 	if strings.EqualFold(strings.TrimSpace(rawTarget), "auto") || t == model.TargetMixed || t == model.TargetShadowrocket {
@@ -762,7 +845,7 @@ func convertParamsFromProfile(prof profile.Profile, ua string, overrides url.Val
 	for _, spec := range prof.Options.Rename {
 		rr, rerr := filter.ParseRenameSpec(spec)
 		if rerr != nil {
-			return convertParams{}, rerr
+			return convertParams{}, errors.New("invalid rename rule")
 		}
 		p.Renames = append(p.Renames, rr)
 	}
@@ -789,6 +872,99 @@ func convertParamsFromProfile(prof profile.Profile, ua string, overrides url.Val
 	p.AppendType = prof.Options.AppendType
 	p.Sort = prof.Options.Sort
 	p.Expand = prof.Options.Expand
+
+	if prof.Base != nil {
+		if string(p.Target) == prof.Base.Target && (overrides == nil || !overrides.Has("template")) {
+			p.ResolvedTemplate = emit.ResolveImportedTemplate(prof.Base.Target, prof.Base.Settings)
+			p.Template = p.ResolvedTemplate.Name()
+			p.Modules.PruneRefs = true
+			return p, nil
+		}
+		// 导入的规则会引用原配置里的规则集，换客户端或模板后不再成立，整体改用内置模板。
+		if string(p.Target) != prof.Base.Target && strings.TrimSpace(p.Modules.DNS) != "" {
+			p.DropTargetDNS = true
+		}
+		p.Modules = emit.TemplateModules{}
+		prof.Template = ""
+	} else {
+		rt, rtErr := resolveTargetString(prof.Target, ua)
+		targetChanged := rtErr == nil && rt != p.Target
+		rawProfTarget := strings.ToLower(strings.TrimSpace(prof.Target))
+		autoModuleTarget := rawProfTarget == "" || rawProfTarget == "auto"
+		if targetChanged || (autoModuleTarget && prof.Modules != nil) {
+			// auto/空来源的模块按 mihomo 语法处理；仅语法兼容且校验通过才保留 DNS，否则清空并记降级。
+			if dns := p.Modules.DNS; strings.TrimSpace(dns) != "" {
+				srcTarget := rt
+				if autoModuleTarget {
+					srcTarget = model.TargetMihomo
+				}
+				keepDNS := false
+				switch {
+				case srcTarget == model.TargetMihomo && p.Target == model.TargetMihomo:
+					keepDNS = emit.CheckModuleDNS("mihomo", dns) == nil
+				case !autoModuleTarget && targetChanged &&
+					(srcTarget == model.TargetSurge || srcTarget == model.TargetSurfboard) &&
+					(p.Target == model.TargetSurge || p.Target == model.TargetSurfboard):
+					keepDNS = emit.CheckModuleDNS(string(p.Target), dns) == nil
+				}
+				if !keepDNS {
+					p.Modules.DNS = ""
+					p.DropTargetDNS = true
+				}
+			}
+		}
+		if targetChanged {
+			// 换客户端后原客户端的组附加参数、专属组类型与 JSON 规则不再适用；先复制切片避免改动已保存方案。
+			groups := make([]emit.ModuleGroup, len(p.Modules.Groups))
+			for i, g := range p.Modules.Groups {
+				g.Members = append([]string(nil), g.Members...)
+				g.Extra = ""
+				switch strings.ToLower(strings.TrimSpace(g.Type)) {
+				case "smart":
+					g.Type = "url-test"
+				case "dest-hash":
+					g.Type = "load-balance"
+				case "subnet", "ssid":
+					g.Type = "select"
+					seen := make(map[string]bool, len(g.Members))
+					extracted := make([]string, 0, len(g.Members))
+					for mi, m := range g.Members {
+						policy := ""
+						if rt == model.TargetQuanX && mi < 2 {
+							policy = strings.TrimSpace(m)
+						} else if rt == model.TargetQuanX {
+							if idx := strings.LastIndex(m, ":"); idx >= 0 {
+								policy = strings.TrimSpace(m[idx+1:])
+							} else {
+								policy = strings.TrimSpace(m)
+							}
+						} else if idx := strings.LastIndex(m, "="); idx >= 0 {
+							policy = strings.TrimSpace(m[idx+1:])
+						} else {
+							policy = strings.TrimSpace(m)
+						}
+						if policy != "" && !seen[policy] {
+							seen[policy] = true
+							extracted = append(extracted, policy)
+						}
+					}
+					g.Members = extracted
+				}
+				groups[i] = g
+			}
+			rules := make([]emit.ModuleRule, 0, len(p.Modules.Rules))
+			for _, r := range p.Modules.Rules {
+				if strings.ToUpper(strings.TrimSpace(r.Type)) == "JSON" {
+					p.DroppedJSONRules++
+					continue
+				}
+				r.Options = ""
+				rules = append(rules, r)
+			}
+			p.Modules.Groups = groups
+			p.Modules.Rules = rules
+		}
+	}
 
 	rawTmpl := prof.Template
 	if overrides != nil && overrides.Has("template") {
@@ -826,6 +1002,7 @@ func toEmitModules(pm *profile.ProfileModules) emit.TemplateModules {
 				URL:       g.URL,
 				Interval:  g.Interval,
 				Tolerance: g.Tolerance,
+				Extra:     g.Extra,
 			}
 		}
 	}
@@ -839,6 +1016,7 @@ func toEmitModules(pm *profile.ProfileModules) emit.TemplateModules {
 				NoResolve: r.NoResolve,
 				Behavior:  r.Behavior,
 				Format:    r.Format,
+				Options:   r.Options,
 			}
 		}
 	}

@@ -68,6 +68,7 @@ func newRouterWithGate(cfgMgr *config.Manager, logMgr *logging.Manager, metricsS
 	mux.HandleFunc("/api/expert/spaces", eh.handleSpaces)
 	mux.HandleFunc("/api/expert/spaces/me", eh.handleSpaceMe)
 	mux.HandleFunc("/api/expert/preview", gate.wrapFunc(eh.handlePreview))
+	mux.HandleFunc("/api/expert/import", gate.wrapFunc(eh.handleImport))
 	mux.HandleFunc("/api/expert/profiles", eh.handleProfilesRoot)
 	mux.HandleFunc("/api/expert/profiles/", eh.handleProfileItem)
 	mux.HandleFunc("/p/", gate.wrapFunc(eh.handleShortSub))
@@ -157,6 +158,7 @@ type convRun struct {
 	inputBytes, rawNodeCount, badLines int
 	fetchedOK                          int
 	userInfo                           string
+	warnings                           []string
 	upstreamElapsed                    time.Duration
 }
 
@@ -229,6 +231,16 @@ func (st *convRun) mergeSources(r *http.Request, logMgr *logging.Manager, srcs [
 	var nodes []model.Proxy
 	for i, src := range srcs {
 		st.badLines += src.badLines
+		if src.err == nil && len(src.nodes) == 0 && src.providersOnly {
+			st.warnings = append(st.warnings, fmt.Sprintf("第 %d 个来源是仅含节点提供者的配置，没有直接节点，已跳过节点合并（可将该来源选作模板）", i+1))
+			logWarn(logMgr, r, "upstream source has only node providers and no direct nodes", "source", logging.RedactURL(st.p.URLs[i]), "reason", src.skipReason())
+			continue
+		}
+		if src.err == nil && len(src.nodes) == 0 && src.endpointsOnly {
+			st.warnings = append(st.warnings, fmt.Sprintf("第 %d 个来源是仅含 endpoints 的 sing-box 配置，没有可合并的节点，已跳过节点合并（可将该来源选作模板）", i+1))
+			logWarn(logMgr, r, "upstream source has only sing-box endpoints and no direct nodes", "source", logging.RedactURL(st.p.URLs[i]), "reason", src.skipReason())
+			continue
+		}
 		if src.err != nil || len(src.nodes) == 0 {
 			logWarn(logMgr, r, "skipping failed upstream source", "source", logging.RedactURL(st.p.URLs[i]), "reason", src.skipReason())
 			continue
@@ -366,6 +378,12 @@ func renderExport(r *http.Request, cfg config.Config, st *convRun) (string, int,
 	if !p.List && !p.Modules.IsEmpty() && (p.Target == model.TargetSurge || p.Target == model.TargetSurfboard || p.Target == model.TargetLoon || p.Target == model.TargetQuanX) {
 		out = emit.ApplyTemplateModules(p.Target, out, p.Modules, exportedNames, &st.rep)
 	}
+	for i := 0; i < p.DroppedJSONRules; i++ {
+		st.rep.AddDegrade("rule_json_dropped")
+	}
+	if p.DropTargetDNS {
+		st.rep.AddDegrade("dns_target_dropped")
+	}
 	if p.FDN != nil && !*p.FDN && st.rep.SkippedNodes > 0 {
 		return "", http.StatusBadRequest, fmt.Sprintf("fdn=false: %d unsupported or invalid nodes cannot be exported", st.rep.SkippedNodes)
 	}
@@ -410,6 +428,9 @@ type sourceFetch struct {
 	userInfo        string
 	err             error
 	badLines, bytes int
+	config          string
+	providersOnly   bool
+	endpointsOnly   bool
 }
 
 var (
@@ -420,6 +441,12 @@ var (
 func (s sourceFetch) skipReason() string {
 	if s.err != nil {
 		return classifyFetchError(s.err)
+	}
+	if s.providersOnly {
+		return "providers_only"
+	}
+	if s.endpointsOnly {
+		return "endpoints_only"
 	}
 	return "zero_nodes"
 }
@@ -451,6 +478,15 @@ func fetchSources(ctx context.Context, p convertParams, ua string, fetchTimeout 
 			}
 			pr := parser.ParseSubscription(string(res.Body))
 			out[i] = sourceFetch{nodes: pr.Nodes, userInfo: res.UserInfo, badLines: pr.BadLines, bytes: len(res.Body)}
+			if len(pr.Nodes) == 0 && emit.ConfigHasProviders(string(res.Body)) {
+				out[i].providersOnly = true
+			}
+			if len(pr.Nodes) == 0 && !out[i].providersOnly && isSingBoxEndpointsOnlyBody(string(res.Body)) {
+				out[i].endpointsOnly = true
+			}
+			if p.DetectConfig {
+				out[i].config = emit.DetectFullConfig(string(res.Body))
+			}
 		}(i, rawURL)
 	}
 	wg.Wait()
@@ -465,13 +501,38 @@ func fetchSources(ctx context.Context, p convertParams, ua string, fetchTimeout 
 				continue
 			case src.err != nil:
 				return nil, src.err
-			case len(src.nodes) == 0:
+			case len(src.nodes) == 0 && !src.providersOnly && !src.endpointsOnly:
 				return nil, errZeroNodes
 			}
 		}
 	}
 	return out, nil
 }
+
+// isSingBoxEndpointsOnlyBody 窄判断是 outbounds 缺省/为空且 endpoints 非空的 sing-box 完整配置。
+func isSingBoxEndpointsOnlyBody(raw string) bool {
+	v, err := parser.ParseJSONCBounded(raw, 8<<20, 64, 1_000_000)
+	if err != nil {
+		return false
+	}
+	m, ok := v.(map[string]any)
+	if !ok || m == nil {
+		return false
+	}
+	route, ok := m["route"].(map[string]any)
+	if !ok || route == nil {
+		return false
+	}
+	if rawOut, exists := m["outbounds"]; exists {
+		arr, ok := rawOut.([]any)
+		if !ok || len(arr) != 0 {
+			return false
+		}
+	}
+	eps, ok := m["endpoints"].([]any)
+	return ok && len(eps) > 0
+}
+
 func isFatalFetchErr(err error) bool {
 	return errors.Is(err, fetch.ErrTooLarge) || errors.Is(err, fetch.ErrInvalidScheme) || errors.Is(err, fetch.ErrPrivateIP)
 }

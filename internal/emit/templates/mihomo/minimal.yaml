@@ -17,8 +17,19 @@ proxies:
   {{PROXIES}}
 
 proxy-groups:
-  - {name: Proxy, type: select, proxies: [Auto, DIRECT, {{ALL_NODES}}]}
-  - {name: Auto, type: url-test, url: http://www.gstatic.com/generate_204, interval: 300, tolerance: 50, proxies: [{{AUTO_NODES}}]}
+  - name: Proxy
+    type: select
+    proxies:
+      - Auto
+      - DIRECT
+      {{ALL_NODES}}
+  - name: Auto
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    proxies:
+      {{AUTO_NODES}}
 
 rules:
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve

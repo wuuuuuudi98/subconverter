@@ -204,7 +204,7 @@ func parseSubscriptionText(s string) (ParseResult, bool) {
 			return res, true
 		}
 	}
-	for _, fn := range []func(string) (ParseResult, bool){parseSIP008, parseClashYAML, parseSurge} {
+	for _, fn := range []func(string) (ParseResult, bool){parseSingBox, parseSIP008, parseClashYAML, parseQuanX, parseLoon, parseSurge} {
 		if res, ok := fn(s); ok {
 			return res, true
 		}

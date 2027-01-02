@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"subconverter/internal/config"
+	"subconverter/internal/emit"
 	"subconverter/internal/filter"
 )
 
@@ -1014,11 +1015,20 @@ func applyInput(p *Profile, in ProfileInput, cfg config.Config) error {
 	}
 	var mods *ProfileModules
 	if in.Modules != nil {
-		cleaned, merr := cleanProfileModules(in.Modules)
+		cleaned, merr := CleanModules(in.Modules, in.Target)
 		if merr != nil {
 			return merr
 		}
 		mods = cleaned
+	}
+	var base *ProfileBase
+	if strings.TrimSpace(in.Template) == ImportedTemplate {
+		// 导入的模板不含节点组与规则，缺少任意一项都无法生成可用配置；sing-box 允许无节点组。
+		if in.Base == nil || len(in.Base.Settings) > MaxBaseBytes || mods == nil || (len(mods.Groups) == 0 && in.Base.Target != "singbox") || len(mods.Rules) == 0 {
+			return ErrInvalidInput
+		}
+		b := *in.Base
+		base = &b
 	}
 	if in.Interval < 0 || in.Interval > maxIntervalSec {
 		return ErrInvalidInput
@@ -1069,65 +1079,196 @@ func applyInput(p *Profile, in ProfileInput, cfg config.Config) error {
 	}
 	p.Chains = chains
 	p.Modules = mods
+	p.Base = base
 	return nil
 }
 
-func cleanProfileModules(in *ProfileModules) (*ProfileModules, error) {
+// invalidModulesError 包装 ErrInvalidInput 但只把具体中文原因暴露给 Error()。
+type invalidModulesError struct{ msg string }
+
+func (e *invalidModulesError) Error() string { return e.msg }
+func (e *invalidModulesError) Unwrap() error { return ErrInvalidInput }
+
+func invalidModulef(format string, a ...any) error {
+	return &invalidModulesError{msg: fmt.Sprintf(format, a...)}
+}
+
+func hasBadModuleChars(s string) bool {
+	if strings.ContainsAny(s, "\u0085\u2028\u2029") {
+		return true
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] == 127 {
+			return true
+		}
+	}
+	return false
+}
+
+func isINIModulesTarget(target string) bool {
+	switch normalizeModulesTarget(target) {
+	case "surge", "surfboard", "loon", "quanx":
+		return true
+	}
+	return false
+}
+
+func normalizeModulesTarget(target string) string {
+	switch t := strings.ToLower(strings.TrimSpace(target)); t {
+	case "sing-box", "hiddify":
+		return "singbox"
+	case "clash", "clashr", "clash-verge", "flclash", "clash-party", "stash":
+		return "mihomo"
+	case "surge5", "surge6":
+		return "surge"
+	case "qx", "quantumult-x":
+		return "quanx"
+	default:
+		return t
+	}
+}
+
+func groupTypesForModulesTarget(target string) []string {
+	base := []string{"select", "url-test", "fallback", "load-balance"}
+	switch normalizeModulesTarget(target) {
+	case "surge":
+		return append(base, "smart", "subnet")
+	case "surfboard":
+		return append(base, "subnet")
+	case "loon":
+		return append(base, "ssid")
+	case "quanx":
+		return append(base, "dest-hash", "ssid")
+	case "singbox":
+		return []string{"select", "url-test"}
+	default:
+		return base
+	}
+}
+
+// CleanModules 校验并规范化用户提交的模块配置。返回的错误满足 errors.Is(err, ErrInvalidInput)，
+// 且 Error() 为具体中文原因（哪个组/第几条规则、哪个字段、什么原因），不含 Go 内部错误原文。
+func CleanModules(in *ProfileModules, target string) (*ProfileModules, error) {
 	if in == nil {
 		return nil, nil
 	}
+	tkey := normalizeModulesTarget(target)
+	isINI := isINIModulesTarget(tkey)
+	rawDNSLines := strings.Split(strings.ReplaceAll(in.DNS, "\r\n", "\n"), "\n")
+	for i, ln := range rawDNSLines {
+		if hasBadModuleChars(ln) {
+			return nil, invalidModulef("DNS 第 %d 行包含控制字符或非法行分隔符", i+1)
+		}
+	}
 	dns := strings.TrimSpace(in.DNS)
 	if len(dns) > MaxDNSBytes {
-		return nil, ErrInvalidInput
+		return nil, invalidModulef("DNS 配置长度超过 %d KB 上限", MaxDNSBytes>>10)
 	}
-	if len(in.Groups) > MaxGroups || len(in.Rules) > MaxRules {
-		return nil, ErrInvalidInput
+	for i, ln := range strings.Split(dns, "\n") {
+		ln = strings.TrimRight(ln, "\r")
+		if ln == "" {
+			continue
+		}
+		if isINI && strings.HasPrefix(strings.TrimSpace(ln), "[") {
+			return nil, invalidModulef("DNS 第 %d 行不能以 [ 开头注入区段", i+1)
+		}
+	}
+	if len(in.Groups) > MaxGroups {
+		return nil, invalidModulef("节点组数量为 %d，超过上限 %d", len(in.Groups), MaxGroups)
+	}
+	if len(in.Rules) > MaxRules {
+		return nil, invalidModulef("分流规则数量为 %d，超过上限 %d", len(in.Rules), MaxRules)
+	}
+	allowedTypes := groupTypesForModulesTarget(tkey)
+	typeSet := make(map[string]bool, len(allowedTypes))
+	for _, t := range allowedTypes {
+		typeSet[t] = true
 	}
 	var groups []ProxyGroupSpec
+	regexMembers := 0
 	if len(in.Groups) > 0 {
 		groups = make([]ProxyGroupSpec, 0, len(in.Groups))
-		for _, g := range in.Groups {
+		for gi, g := range in.Groups {
+			if hasBadModuleChars(g.Name) {
+				return nil, invalidModulef("第 %d 个节点组的 name 名称包含控制字符或换行符", gi+1)
+			}
 			name := strings.TrimSpace(g.Name)
-			if name == "" || len(name) > maxNameBytes || strings.ContainsAny(name, "\r\n,") {
-				return nil, ErrInvalidInput
+			if name == "" {
+				return nil, invalidModulef("第 %d 个节点组的 name 名称不能为空", gi+1)
+			}
+			if len(name) > maxNameBytes {
+				return nil, invalidModulef("第 %d 个节点组的 name 名称长度超过 %d 字节上限", gi+1, maxNameBytes)
+			}
+			if strings.ContainsRune(name, ',') || (isINI && strings.ContainsRune(name, '=')) {
+				return nil, invalidModulef("第 %d 个节点组的 name 名称包含逗号、等号或控制字符等非法字符", gi+1)
 			}
 			gtype := strings.ToLower(strings.TrimSpace(g.Type))
 			if gtype == "" {
 				gtype = "select"
 			}
-			switch gtype {
-			case "select", "url-test", "fallback", "load-balance":
-			default:
-				return nil, ErrInvalidInput
+			if !typeSet[gtype] {
+				return nil, invalidModulef("节点组「%s」的 type 类型 %s 不支持，可用类型：%s", name, gtype, strings.Join(allowedTypes, ", "))
 			}
+			isNetGroup := gtype == "subnet" || gtype == "ssid"
 			if len(g.Members) > MaxGroupMembers {
-				return nil, ErrInvalidInput
+				return nil, invalidModulef("节点组「%s」的成员/条件数量超过上限 %d", name, MaxGroupMembers)
 			}
 			members := make([]string, 0, len(g.Members))
-			for _, m := range g.Members {
+			for mi, m := range g.Members {
+				if hasBadModuleChars(m) {
+					return nil, invalidModulef("节点组「%s」的第 %d 个成员包含控制字符或换行符", name, mi+1)
+				}
 				ms := strings.TrimSpace(m)
 				if ms == "" {
 					continue
 				}
-				if len(ms) > maxNameBytes || strings.ContainsAny(ms, "\r\n") {
-					return nil, ErrInvalidInput
+				if isNetGroup {
+					if len(ms) > maxNameBytes {
+						return nil, invalidModulef("节点组「%s」的第 %d 条网络条件过长", name, mi+1)
+					}
+				} else if emit.IsBackendFilterMember(ms) {
+					// 后端以负向匹配等价处理的否定前瞻 FILTER：保留原表达式，按成员长度与筛选数量限额校验。
+					if len(ms) > 2*maxPatternBytes || regexMembers >= MaxRegexMembers {
+						return nil, invalidModulef("节点组「%s」的筛选成员过长或正则筛选总数超过上限 %d", name, MaxRegexMembers)
+					}
+					regexMembers++
+				} else if pat, ok := emit.IsRegexMember(ms); ok {
+					// 正则长度与数量限制必须先于编译检查。
+					if len(pat) > maxPatternBytes {
+						return nil, invalidModulef("节点组「%s」的正则成员长度超过 %d 字节上限", name, maxPatternBytes)
+					}
+					if regexMembers++; regexMembers > MaxRegexMembers {
+						return nil, invalidModulef("正则筛选成员总数超过上限 %d", MaxRegexMembers)
+					}
+					if _, err := regexp.Compile(pat); err != nil {
+						return nil, invalidModulef("节点组「%s」的第 %d 个正则成员语法无效", name, mi+1)
+					}
+				} else if len(ms) > maxNameBytes {
+					return nil, invalidModulef("节点组「%s」的第 %d 个成员名称过长", name, mi+1)
 				}
 				members = append(members, ms)
 			}
 			if len(members) == 0 {
-				return nil, ErrInvalidInput
+				return nil, invalidModulef("节点组「%s」的 members 成员不能为空", name)
+			}
+			if hasBadModuleChars(g.URL) {
+				return nil, invalidModulef("节点组「%s」的 url 测速地址包含控制字符或换行符", name)
 			}
 			testURL := strings.TrimSpace(g.URL)
-			if len(testURL) > 1024 || strings.ContainsAny(testURL, "\r\n") {
-				return nil, ErrInvalidInput
+			if len(testURL) > 1024 || strings.ContainsAny(testURL, " \t") || (isINI && strings.ContainsRune(testURL, ',')) {
+				return nil, invalidModulef("节点组「%s」的 url 测速地址过长或包含非法字符", name)
 			}
 			interval := g.Interval
 			if interval < 0 || interval > 86400 {
-				return nil, ErrInvalidInput
+				return nil, invalidModulef("节点组「%s」的 interval 测速间隔须在 0~86400 秒之间（当前 %d）", name, interval)
 			}
 			tol := g.Tolerance
 			if tol < 0 || tol > 60000 {
-				return nil, ErrInvalidInput
+				return nil, invalidModulef("节点组「%s」的 tolerance 容差须在 0~60000 毫秒之间（当前 %d）", name, tol)
+			}
+			extra, err := emit.CleanGroupExtra(tkey, g.Extra)
+			if err != nil {
+				return nil, invalidModulef("节点组「%s」的 Extra 附加参数无效：%s", name, err.Error())
 			}
 			groups = append(groups, ProxyGroupSpec{
 				Name:      name,
@@ -1136,51 +1277,72 @@ func cleanProfileModules(in *ProfileModules) (*ProfileModules, error) {
 				URL:       testURL,
 				Interval:  interval,
 				Tolerance: tol,
+				Extra:     extra,
 			})
 		}
 	}
 	var rules []RoutingRuleSpec
 	if len(in.Rules) > 0 {
 		rules = make([]RoutingRuleSpec, 0, len(in.Rules))
-		for _, r := range in.Rules {
+		for ri, r := range in.Rules {
+			rn := ri + 1
+			if hasBadModuleChars(r.Type) || hasBadModuleChars(r.Value) || hasBadModuleChars(r.Policy) || hasBadModuleChars(r.Options) {
+				return nil, invalidModulef("第 %d 条规则的 Type/Value/Policy/Options 字段包含控制字符或换行符", rn)
+			}
 			rt := strings.ToUpper(strings.TrimSpace(r.Type))
 			val := strings.TrimSpace(r.Value)
 			pol := strings.TrimSpace(r.Policy)
-			if rt == "" || len(rt) > 64 || strings.ContainsAny(rt, "\r\n,") {
-				return nil, ErrInvalidInput
+			if rt == "" {
+				return nil, invalidModulef("第 %d 条规则的 Type 类型不能为空", rn)
 			}
-			if len(val) > 2048 || strings.ContainsAny(val, "\r\n") {
-				return nil, ErrInvalidInput
+			if len(rt) > 64 || strings.ContainsRune(rt, ',') {
+				return nil, invalidModulef("第 %d 条规则的 Type 类型包含非法字符或过长", rn)
+			}
+			if rt == "JSON" {
+				compact, err := emit.CleanSingBoxRule(val)
+				if err != nil {
+					return nil, invalidModulef("第 %d 条规则的 JSON Value 无效：%s", rn, err.Error())
+				}
+				val = compact
+			} else if len(val) > 2048 {
+				return nil, invalidModulef("第 %d 条规则（%s）的 Value 内容过长或包含控制字符", rn, rt)
 			}
 			switch rt {
 			case "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-WILDCARD", "IP-CIDR", "IP-CIDR6", "GEOIP", "RULE-SET":
 				if strings.ContainsRune(val, ',') {
-					return nil, ErrInvalidInput
+					return nil, invalidModulef("第 %d 条规则（%s）的 Value 不能包含逗号", rn, rt)
 				}
 			}
-			if pol == "" || len(pol) > maxNameBytes || strings.ContainsAny(pol, "\r\n,") {
-				return nil, ErrInvalidInput
+			if pol == "" {
+				return nil, invalidModulef("第 %d 条规则（%s）的 Policy 策略不能为空", rn, rt)
+			}
+			if len(pol) > maxNameBytes || strings.ContainsRune(pol, ',') || hasBadModuleChars(pol) {
+				return nil, invalidModulef("第 %d 条规则（%s）的 Policy 策略名过长或包含非法字符", rn, rt)
 			}
 			if rt != "MATCH" && rt != "FINAL" && val == "" {
-				return nil, ErrInvalidInput
+				return nil, invalidModulef("第 %d 条规则（%s）的 Value 内容不能为空", rn, rt)
+			}
+			options := strings.TrimSpace(r.Options)
+			if len(options) > 512 {
+				return nil, invalidModulef("第 %d 条规则（%s）的 Options 附加选项过长或包含非法换行、控制字符", rn, rt)
 			}
 			behavior, format := "", ""
 			if rt == "RULE-SET" && strings.Contains(val, "://") {
 				u, err := url.Parse(val)
 				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.ContainsAny(val, " \t") {
-					return nil, ErrInvalidInput
+					return nil, invalidModulef("第 %d 条远程规则的 Value 不是有效的 http(s) 规则链接", rn)
 				}
 				behavior = strings.ToLower(strings.TrimSpace(r.Behavior))
 				format = strings.ToLower(strings.TrimSpace(r.Format))
 				switch behavior {
 				case "", "classical", "domain", "ipcidr":
 				default:
-					return nil, ErrInvalidInput
+					return nil, invalidModulef("第 %d 条远程规则的 Behavior 内容类型 %s 不支持", rn, behavior)
 				}
 				switch format {
 				case "", "yaml", "text", "mrs", "binary", "source":
 				default:
-					return nil, ErrInvalidInput
+					return nil, invalidModulef("第 %d 条远程规则的 Format 格式 %s 不支持", rn, format)
 				}
 			}
 			rules = append(rules, RoutingRuleSpec{
@@ -1190,6 +1352,7 @@ func cleanProfileModules(in *ProfileModules) (*ProfileModules, error) {
 				NoResolve: r.NoResolve,
 				Behavior:  behavior,
 				Format:    format,
+				Options:   options,
 			})
 		}
 	}

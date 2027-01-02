@@ -31,6 +31,9 @@ type convertParams struct {
 	FDN                      *bool
 	AppendType, Sort, Expand bool
 	SkipFailed, List, Strict bool
+	DetectConfig             bool
+	DroppedJSONRules         int
+	DropTargetDNS            bool
 	IntervalSec              int
 	Filename, Template       string
 	ResolvedTemplate         emit.ResolvedTemplate
