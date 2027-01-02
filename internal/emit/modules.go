@@ -88,7 +88,27 @@ func restoreModuleSentinel(s string) string {
 	return s
 }
 
-func ExtractTemplateModules(target, templateName string) (TemplateModules, error) {
+func cloneTemplateModules(src TemplateModules) TemplateModules {
+	dst := TemplateModules{
+		Target:    src.Target,
+		Template:  src.Template,
+		DNS:       src.DNS,
+		Groups:    make([]ModuleGroup, len(src.Groups)),
+		Rules:     make([]ModuleRule, len(src.Rules)),
+		PruneRefs: src.PruneRefs,
+	}
+	for i, g := range src.Groups {
+		gCopy := g
+		if g.Members != nil {
+			gCopy.Members = append([]string(nil), g.Members...)
+		}
+		dst.Groups[i] = gCopy
+	}
+	copy(dst.Rules, src.Rules)
+	return dst
+}
+
+func resolveTemplateModulesEntry(target, templateName string) (*templateEntry, error) {
 	t := strings.ToLower(strings.TrimSpace(target))
 	switch t {
 	case "mihomo", "clash", "clashr", "clash-verge", "flclash", "clash-party", "stash":
@@ -106,7 +126,7 @@ func ExtractTemplateModules(target, templateName string) (TemplateModules, error
 	case "mixed", "shadowrocket", "auto", "":
 		t = "mihomo"
 	default:
-		return TemplateModules{}, fmt.Errorf("unsupported target %q", target)
+		return nil, fmt.Errorf("unsupported target %q", target)
 	}
 
 	trimmedName := strings.TrimSpace(templateName)
@@ -117,31 +137,50 @@ func ExtractTemplateModules(target, templateName string) (TemplateModules, error
 		var ok bool
 		norm, ok = NormalizeTemplateFor(t, trimmedName)
 		if !ok {
-			return TemplateModules{}, fmt.Errorf("template %q not found for %s", trimmedName, t)
+			return nil, fmt.Errorf("template %q not found for %s", trimmedName, t)
 		}
 	}
-	raw, ok := GetTemplateRaw(t, norm)
-	if !ok {
-		return TemplateModules{}, fmt.Errorf("template %q not found for %s", norm, t)
+	normKey, entry, ok := getTemplateEntry(t, norm)
+	if !ok || entry == nil {
+		return nil, fmt.Errorf("template %q not found for %s", norm, t)
 	}
+	entry.modulesOnce.Do(func() {
+		out := TemplateModules{
+			Target:   t,
+			Template: normKey,
+			Groups:   []ModuleGroup{},
+			Rules:    []ModuleRule{},
+		}
+		switch t {
+		case "mihomo":
+			extractMihomoModules(entry.raw, &out)
+		case "singbox":
+			extractSingBoxModules(entry.raw, &out)
+		case "surge", "surfboard", "loon":
+			extractINIModules(entry.raw, t == "loon", &out)
+		case "quanx":
+			extractQuanXModules(entry.raw, &out)
+		}
+		entry.modules = out
+		entry.modulesJSON, entry.modulesGzip, entry.modulesETag = encodeModulesPayload(out)
+	})
+	return entry, nil
+}
 
-	out := TemplateModules{
-		Target:   t,
-		Template: norm,
-		Groups:   []ModuleGroup{},
-		Rules:    []ModuleRule{},
+func ExtractTemplateModules(target, templateName string) (TemplateModules, error) {
+	entry, err := resolveTemplateModulesEntry(target, templateName)
+	if err != nil {
+		return TemplateModules{}, err
 	}
-	switch t {
-	case "mihomo":
-		extractMihomoModules(raw, &out)
-	case "singbox":
-		extractSingBoxModules(raw, &out)
-	case "surge", "surfboard", "loon":
-		extractINIModules(raw, t == "loon", &out)
-	case "quanx":
-		extractQuanXModules(raw, &out)
+	return cloneTemplateModules(entry.modules), nil
+}
+
+func ExtractTemplateModulesJSON(target, templateName string) (rawJSON, gzipJSON []byte, etag string, err error) {
+	entry, err := resolveTemplateModulesEntry(target, templateName)
+	if err != nil {
+		return nil, nil, "", err
 	}
-	return out, nil
+	return entry.modulesJSON, entry.modulesGzip, entry.modulesETag, nil
 }
 
 func extractMihomoModules(raw string, out *TemplateModules) {

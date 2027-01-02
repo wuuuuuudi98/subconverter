@@ -1,9 +1,13 @@
 package emit
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -101,6 +105,12 @@ type templateEntry struct {
 	compiled  compiledTmpl
 	source    string
 	updatedAt time.Time
+
+	modulesOnce sync.Once
+	modules     TemplateModules
+	modulesJSON []byte
+	modulesGzip []byte
+	modulesETag string
 }
 
 type targetTemplates struct {
@@ -926,11 +936,11 @@ func GetTemplate(target, name string) (TemplateDetail, bool) {
 	}, true
 }
 
-func GetTemplateRaw(target, name string) (string, bool) {
+func getTemplateEntry(target, name string) (string, *templateEntry, bool) {
 	target = strings.ToLower(strings.TrimSpace(target))
 	reg := activeTemplates.Load()
 	if reg == nil || reg.targets[target] == nil {
-		return "", false
+		return "", nil, false
 	}
 	k := strings.ToLower(strings.TrimSpace(name))
 	if k == "" || k == "default" {
@@ -938,9 +948,45 @@ func GetTemplateRaw(target, name string) (string, bool) {
 	}
 	e, ok := reg.targets[target].items[k]
 	if !ok {
+		return "", nil, false
+	}
+	return k, e, true
+}
+
+func GetTemplateRaw(target, name string) (string, bool) {
+	_, e, ok := getTemplateEntry(target, name)
+	if !ok {
 		return "", false
 	}
 	return e.raw, true
+}
+
+func compressBestGzip(raw []byte) []byte {
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return nil
+	}
+	if _, err := zw.Write(raw); err != nil {
+		return nil
+	}
+	if err := zw.Close(); err != nil {
+		return nil
+	}
+	return buf.Bytes()
+}
+
+func computeETag(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return `"` + hex.EncodeToString(sum[:12]) + `"`
+}
+
+func encodeModulesPayload(m TemplateModules) ([]byte, []byte, string) {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return nil, nil, ""
+	}
+	return raw, compressBestGzip(raw), computeETag(raw)
 }
 
 func extractTemplatePlaceholders(raw string) []string {

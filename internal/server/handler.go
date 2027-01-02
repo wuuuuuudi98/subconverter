@@ -97,11 +97,7 @@ func serveIndex(w http.ResponseWriter, r *http.Request) {
 		writeConvertError(w, r, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(indexHTML)
-	}
+	writePrecompressed(w, r, "text/html; charset=utf-8", "no-cache", indexHTMLETag, indexHTML, indexHTMLGzip)
 }
 
 func serveTemplateModules(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +112,7 @@ func serveTemplateModules(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = strings.TrimSpace(q.Get("template"))
 	}
-	mods, err := emit.ExtractTemplateModules(target, name)
+	rawJSON, gzJSON, etag, err := emit.ExtractTemplateModulesJSON(target, name)
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.Contains(err.Error(), "not found") {
@@ -125,12 +121,7 @@ func serveTemplateModules(w http.ResponseWriter, r *http.Request) {
 		writeConvertError(w, r, status, err.Error())
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_ = json.NewEncoder(w).Encode(mods)
-	}
+	writePrecompressed(w, r, "application/json; charset=utf-8", "no-cache", etag, rawJSON, gzJSON)
 }
 
 func serveTemplatesMeta(w http.ResponseWriter, r *http.Request) {
@@ -143,12 +134,17 @@ func serveTemplatesMeta(w http.ResponseWriter, r *http.Request) {
 	for _, k := range emit.TemplateTargets() {
 		targets[k] = emit.ListTemplates(k)
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_ = json.NewEncoder(w).Encode(map[string]any{"default": emit.DefaultTemplateName(), "targets": targets})
+	rawJSON, err := json.Marshal(map[string]any{"default": emit.DefaultTemplateName(), "targets": targets})
+	if err != nil {
+		writeConvertError(w, r, http.StatusInternalServerError, "failed to encode templates metadata")
+		return
 	}
+	etag := computeStrongETag(rawJSON)
+	var gzJSON []byte
+	if len(rawJSON) >= 512 && acceptsGzip(r) {
+		gzJSON = precompressGzip(rawJSON)
+	}
+	writePrecompressed(w, r, "application/json; charset=utf-8", "no-cache", etag, rawJSON, gzJSON)
 }
 
 type convRun struct {
